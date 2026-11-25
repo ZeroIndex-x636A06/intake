@@ -236,14 +236,12 @@ data class SessionSummary(
 
 /** The numbers on the post-workout summary. Pure: the repository feeds it this session's sets and the history before it. */
 object SessionSummaries {
-    fun build(
-        sets: List<SummarySet>,
-        historyBefore: Map<String, List<SetResult>>,
-        startedAt: Long,
-        finishedAt: Long,
-    ): SessionSummary {
-        val working = sets.filter { !it.isWarmup }
-        val volume = working.sumOf { it.weightKg * it.reps }
+    /**
+     * The records a session set, by kind and deduplicated the same way everywhere: at most one estimated max and one heaviest
+     * weight per exercise, one rep record per weight, one best volume per exercise. The summary lists these and History
+     * counts them ([recordCount]), so the two always agree (Q13-3). [working] holds working sets only.
+     */
+    fun records(working: List<SummarySet>, historyBefore: Map<String, List<SetResult>>): List<RecordLine> {
         val records = mutableListOf<RecordLine>()
         working.groupBy { it.exerciseId }.forEach { (id, exerciseSets) ->
             val before = historyBefore[id].orEmpty().filter { it.weightKg >= 0 && it.reps >= 1 }
@@ -277,6 +275,22 @@ object SessionSummaries {
                 records += RecordLine(name, PrKind.BEST_VOLUME, it.volumeKg, it.previousKg, 0.0)
             }
         }
+        return records
+    }
+
+    /** How many records a session set: the one count behind "N new records" on the summary and "N records" in History. */
+    fun recordCount(working: List<SummarySet>, historyBefore: Map<String, List<SetResult>>): Int =
+        records(working.filter { !it.isWarmup }, historyBefore).size
+
+    fun build(
+        sets: List<SummarySet>,
+        historyBefore: Map<String, List<SetResult>>,
+        startedAt: Long,
+        finishedAt: Long,
+    ): SessionSummary {
+        val working = sets.filter { !it.isWarmup }
+        val volume = working.sumOf { it.weightKg * it.reps }
+        val records = records(working, historyBefore)
         val regionSets = linkedMapOf<BodyRegion, Double>()
         working.forEach { s ->
             MuscleWeights.regionCredit(s.primaryMuscle, s.secondaryMuscles).forEach { (r, w) -> regionSets[r] = (regionSets[r] ?: 0.0) + w }
@@ -304,13 +318,13 @@ object SessionSummaries {
 
     /**
      * The set-level record each working set of [exerciseName] set, by its index among that exercise's working sets. A set
-     * that earns more than one kind shows the first in [PrKind] order. The session's best volume is not here: it belongs to
-     * the session, not to a set (Q11-3).
+     * that earns more than one kind lists all of them, in [PrKind] order (Q13-2). The session's best volume is not here: it
+     * belongs to the exercise, not to a set (Q11-3).
      */
-    fun setRecords(records: List<RecordLine>, exerciseName: String): Map<Int, PrKind> =
+    fun setRecords(records: List<RecordLine>, exerciseName: String): Map<Int, List<PrKind>> =
         records.filter { it.exerciseName == exerciseName && it.setIndex != null }
             .groupBy { it.setIndex!! }
-            .mapValues { (_, lines) -> lines.minOf { it.kind } }
+            .mapValues { (_, lines) -> lines.map { it.kind }.distinct().sorted() }
 
     /** "Bench press next time: 142.5 lb × 8", or null when the prescription did not change. */
     fun nextTime(

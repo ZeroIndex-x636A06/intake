@@ -79,6 +79,13 @@ class VideoDetailViewModel @Inject constructor(
         }
     }
 
+    init {
+        // The workout made from this video follows the database, so the line appears right after Save (Q13-10).
+        viewModelScope.launch {
+            videos.observeWorkoutIdFor(videoId).collect { id -> _state.update { it.copy(workoutId = id) } }
+        }
+    }
+
     fun load() {
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {

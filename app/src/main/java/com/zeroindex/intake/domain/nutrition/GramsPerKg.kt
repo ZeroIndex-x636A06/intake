@@ -16,4 +16,8 @@ object GramsPerKg {
         val perKg = if (weightKg != null && weightKg > 0.0) grams / weightKg else fallbackPerKg
         return "%.1f".format(java.util.Locale.US, round1(perKg))
     }
+
+    /** The same figure when the target may not be known yet: the setting is shown, rounded the same way (Q13-4). */
+    fun textOrSetting(grams: Double?, weightKg: Double?, fallbackPerKg: Double): String =
+        if (grams == null) "%.1f".format(java.util.Locale.US, round1(fallbackPerKg)) else text(grams, weightKg, fallbackPerKg)
 }

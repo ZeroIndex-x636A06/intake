@@ -47,7 +47,7 @@ data class SummaryExercise(
 )
 
 /** One set line of the summary that can be tapped to edit it. */
-data class SummarySetRow(val setId: String, val label: String, val weightKg: Double, val reps: Int, val isWarmup: Boolean, val record: PrKind = PrKind.NONE)
+data class SummarySetRow(val setId: String, val label: String, val weightKg: Double, val reps: Int, val isWarmup: Boolean, val records: List<PrKind> = emptyList())
 
 data class WorkoutSummaryState(
     val loading: Boolean = true,
@@ -144,7 +144,7 @@ class WorkoutSummaryViewModel @Inject constructor(
             val setRows = every.map { s ->
                 val weight = if (s.weightKg > 0) "${WeightText.format(s.weightKg, unit)} × ${s.reps}" else "${s.reps} reps"
                 val label = if (s.isWarmup) "Warm-up: $weight" else "Set ${++n}: $weight"
-                SummarySetRow(setIdByIndex[s]!!, label, s.weightKg, s.reps, s.isWarmup, recordKindBySetId[setIdByIndex[s]!!] ?: PrKind.NONE)
+                SummarySetRow(setIdByIndex[s]!!, label, s.weightKg, s.reps, s.isWarmup, recordKindBySetId[setIdByIndex[s]!!].orEmpty())
             }
             SummaryExercise(
                 exerciseId = list.first().exerciseId,

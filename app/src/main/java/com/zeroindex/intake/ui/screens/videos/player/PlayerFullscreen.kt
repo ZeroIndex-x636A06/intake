@@ -14,6 +14,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -80,6 +82,9 @@ fun FullscreenLayer(host: FullscreenHost, modifier: Modifier = Modifier) {
 @Composable
 private fun FullscreenWindowState() {
     val context = LocalContext.current
+    // The same rule MainActivity applies: the bar icons follow the app's own theme, light icons on a dark app (Q10-6, Q13-6).
+    val appDark = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val darkNow by rememberUpdatedState(appDark)
     DisposableEffect(context) {
         val activity = context.findActivity()
         val window = activity?.window
@@ -90,6 +95,14 @@ private fun FullscreenWindowState() {
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
+            // Showing the bars does not bring back the icon colours: on some exits the navigation icons stayed white on the
+            // light bar. Set them again from the theme, now and once more when the bars and the rotation have settled.
+            val restore = {
+                controller?.isAppearanceLightStatusBars = !darkNow
+                controller?.isAppearanceLightNavigationBars = !darkNow
+            }
+            restore()
+            window?.decorView?.post(restore)
             activity?.requestedOrientation = before
         }
     }

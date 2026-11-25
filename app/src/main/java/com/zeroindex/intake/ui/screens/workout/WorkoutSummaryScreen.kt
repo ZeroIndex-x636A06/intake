@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.zeroindex.intake.ui.screens.workout
 
 import com.zeroindex.intake.domain.time.DateText
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -57,6 +60,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroindex.intake.domain.training.NextTimeChange
@@ -153,7 +157,7 @@ fun WorkoutSummaryScreen(
                         item(key = "records") { RecordsCard(summary.records, state.unit) }
                     }
                     if (summary.regionSets.isNotEmpty()) {
-                        item(key = "muscles") { MusclesCard(summary, state.week, state.hint) }
+                        item(key = "muscles") { MusclesCard(summary, state.week, state.hint, com.zeroindex.intake.domain.training.SessionDayLabel.label(state.session?.startedAt ?: System.currentTimeMillis(), System.currentTimeMillis(), java.time.ZoneId.systemDefault())) }
                     }
                     item(key = "exercises-head") { Text("Exercises", style = MaterialTheme.typography.titleLarge) }
                     item(key = "exercises") {
@@ -166,31 +170,42 @@ fun WorkoutSummaryScreen(
                                         if (i > 0) ListDivider()
                                         Row(Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ListRowPadH, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
-                                                Text(
-                                                    e.name,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    modifier = Modifier
-                                                        .heightIn(min = 48.dp)
-                                                        .clickable(role = Role.Button, onClickLabel = "Open ${e.name}") { detailFor = e.exerciseId }
-                                                        .wrapContentHeight(Alignment.CenterVertically),
-                                                )
+                                                // The exercise's own record (best session volume) sits on its header row (Q13-1).
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        e.name,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .clickable(role = Role.Button, onClickLabel = "Open ${e.name}") { detailFor = e.exerciseId }
+                                                            .wrapContentHeight(Alignment.CenterVertically),
+                                                    )
+                                                    com.zeroindex.intake.domain.training.RecordText.chipLabel(e.records)?.let { IntakeChip(it, tone = ChipTone.Ok) }
+                                                }
                                                 Text(e.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 e.setRows.forEach { row ->
-                                                    Row(
+                                                    // One line for the numbers; the record chip drops below them when there is no room (Q13-5).
+                                                    FlowRow(
                                                         Modifier
                                                             .fillMaxWidth()
                                                             .heightIn(min = 48.dp)
                                                             .clickable(role = Role.Button, onClickLabel = "Change this set") { editing = row },
-                                                        verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalArrangement = Arrangement.Center,
                                                     ) {
                                                         Text(
                                                             row.label,
                                                             style = MaterialTheme.typography.labelMedium,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.weight(1f, fill = false),
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                            modifier = Modifier.align(Alignment.CenterVertically),
                                                         )
-                                                        com.zeroindex.intake.domain.training.RecordText.setChipLabel(row.record)?.let { IntakeChip(it, tone = ChipTone.Ok) }
+                                                        com.zeroindex.intake.domain.training.RecordText.setChipLabel(row.records)?.let {
+                                                            IntakeChip(it, tone = ChipTone.Ok, modifier = Modifier.align(Alignment.CenterVertically))
+                                                        }
                                                     }
                                                 }
                                                 if (state.session?.finishedAt != null) {
@@ -199,8 +214,6 @@ fun WorkoutSummaryScreen(
                                                     }
                                                 }
                                             }
-                                            // Only the session's volume record belongs to the exercise; set records sit on their set (Q11-3).
-                                            com.zeroindex.intake.domain.training.RecordText.chipLabel(e.records)?.let { IntakeChip(it, tone = ChipTone.Ok) }
                                         }
                                     }
                                 }
@@ -518,7 +531,7 @@ private fun StatBlock(modifier: Modifier, value: String, label: String) {
 
 /** Muscles worked: the body map lit by this session, and this week's sets per region with today's share highlighted. */
 @Composable
-private fun MusclesCard(summary: SessionSummary, week: List<RegionVolume>, hint: String?) {
+private fun MusclesCard(summary: SessionSummary, week: List<RegionVolume>, hint: String?, whenLabel: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text("Muscles worked", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -532,7 +545,7 @@ private fun MusclesCard(summary: SessionSummary, week: List<RegionVolume>, hint:
             val worked = week.filter { w -> (summary.regionSets[w.region] ?: 0.0) > 0.0 }.ifEmpty { week.filter { it.sets > 0.0 } }
             worked.forEach { v ->
                 val today = summary.regionSets[v.region] ?: 0.0
-                RegionBar(v, today)
+                RegionBar(v, today, whenLabel)
                 Spacer(Modifier.height(8.dp))
             }
             hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -542,13 +555,16 @@ private fun MusclesCard(summary: SessionSummary, week: List<RegionVolume>, hint:
 
 /** A thin bar: this week's sets against the target, with the part this session added in the stronger colour. */
 @Composable
-private fun RegionBar(v: RegionVolume, today: Double) {
+private fun RegionBar(v: RegionVolume, today: Double, whenLabel: String) {
     val full = maxOf(v.target.toDouble(), v.sets, 1.0)
     val total = (v.sets / full).toFloat().coerceIn(0f, 1f)
     val share = (today.coerceAtMost(v.sets) / full).toFloat().coerceIn(0f, 1f)
-    val text = "${v.region.label}: ${WeeklyVolume.formatSets(v.sets)} of ${v.target} sets this week, ${WeeklyVolume.formatSets(today)} today, ${WeeklyVolume.words(v.status)}"
+    val text = "${v.region.label}: ${WeeklyVolume.formatSets(v.sets)} of ${v.target} sets this week, ${WeeklyVolume.formatSets(today)} $whenLabel, ${WeeklyVolume.words(v.status)}"
     Row(Modifier.fillMaxWidth().semantics { contentDescription = text }, verticalAlignment = Alignment.CenterVertically) {
-        Text(v.region.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(92.dp))
+        // Widths follow the font scale (sp, not dp), and the label never breaks inside a word (Q13-5).
+        val labelWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 92.sp.toDp() }
+        val countWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 76.sp.toDp() }
+        Text(v.region.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.width(labelWidth))
         Box(Modifier.weight(1f).height(10.dp).clip(IntakeShape.Pill).background(MaterialTheme.intake.soft)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(total).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)))
             Box(Modifier.fillMaxHeight().fillMaxWidth(share).background(MaterialTheme.colorScheme.onSurface))
@@ -558,7 +574,9 @@ private fun RegionBar(v: RegionVolume, today: Double) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(76.dp),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.width(countWidth),
         )
     }
 }

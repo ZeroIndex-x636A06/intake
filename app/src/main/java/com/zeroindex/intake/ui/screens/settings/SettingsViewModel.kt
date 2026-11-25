@@ -54,6 +54,8 @@ data class SettingsUiState(
     val presets: List<HydrationPresetEntity> = emptyList(),
     val currentKcal: Int? = null,
     val latestWeightKg: Double? = null,
+    /** The protein in today's target, for the Settings > Food summary to quote grams per kg the same way as You (Q13-4). */
+    val currentProteinG: Int? = null,
     val usdaTest: KeyTestResult = KeyTestResult.Untested,
     val youtubeTest: KeyTestResult = KeyTestResult.Untested,
     val message: String? = null,
@@ -94,7 +96,7 @@ class SettingsViewModel @Inject constructor(
             usdaTest,
             message,
             youtubeTest,
-        ) { target, latest, test, msg, yt -> arrayOf(target?.kcal, latest?.weightKg, test, msg, yt) },
+        ) { target, latest, test, msg, yt -> arrayOf(target?.kcal, latest?.weightKg, test, msg, yt, target?.proteinG) },
     ) { settings, food, keys, presets, rest ->
         SettingsUiState(
             settings = settings,
@@ -106,6 +108,7 @@ class SettingsViewModel @Inject constructor(
             usdaTest = rest[2] as KeyTestResult,
             message = rest[3] as String?,
             youtubeTest = rest[4] as KeyTestResult,
+            currentProteinG = rest[5] as Int?,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 

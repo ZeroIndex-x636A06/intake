@@ -437,7 +437,7 @@ private fun SpeedControl(controller: PlayerController, open: Boolean, onMenu: (B
 private fun ElapsedText(controller: PlayerController, scrub: ScrubState) {
     val f = scrub.fraction
     val ms = if (f != null) PlayerSeek.positionAt(f, controller.durationMs) else controller.positionMs
-    Text(PlayerTime.format(ms), style = MaterialTheme.typography.labelLarge.tabular(), color = Color.White, maxLines = 1)
+    Text(PlayerTime.elapsed(ms, controller.durationMs), style = MaterialTheme.typography.labelLarge.tabular(), color = Color.White, maxLines = 1)
 }
 
 @Composable

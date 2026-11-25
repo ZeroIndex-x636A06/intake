@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.zeroindex.intake.ui.screens.videos
 
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.isImeVisible
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -75,9 +81,13 @@ fun MakeWorkoutScreen(
         return
     }
 
-    Column(modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
+    // The keyboard lifts the whole screen, the pinned bar with it, so the list is what is left above both. (The padding used to
+    // sit on the list alone: the bar stayed under the keyboard's top edge and the list lost the keyboard's height as well, which
+    // left no room for the field being typed in, Q13-8.)
+    val imeOpen = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    Column(modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding()).imePadding()) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().imePadding(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -180,6 +190,8 @@ fun MakeWorkoutScreen(
             }
             item(key = "paste") {
                 var pasted by remember { mutableStateOf("") }
+                val pasteVisible = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                val pasteScope = androidx.compose.runtime.rememberCoroutineScope()
                 IntakeCard {
                     Text("What is in the video itself", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -196,7 +208,13 @@ fun MakeWorkoutScreen(
                         label = { Text("Transcript or exercise list") },
                         minLines = 3,
                         maxLines = 6,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewRequester(pasteVisible)
+                            .onFocusEvent { f ->
+                                // Once the keyboard has opened and the list has shrunk, bring the box into view.
+                                if (f.isFocused) pasteScope.launch { kotlinx.coroutines.delay(350); pasteVisible.bringIntoView() }
+                            },
                     )
                     OutlinedButton(
                         onClick = { viewModel.usePastedText(pasted) },
@@ -263,7 +281,8 @@ fun MakeWorkoutScreen(
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
             Column(
                 // Keeps the buttons clear of the system navigation bar.
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp + contentPadding.calculateBottomPadding()),
+                // With the keyboard open its inset already covers the navigation bar.
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp + if (imeOpen) 0.dp else contentPadding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -274,7 +293,8 @@ fun MakeWorkoutScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Only the name stays while the keyboard is open, so the list above has room (Q13-8).
+                if (!imeOpen) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.save(false, onSaved) },
                         enabled = state.includedCount > 0 && !state.saving && state.name.isNotBlank(),
@@ -288,7 +308,9 @@ fun MakeWorkoutScreen(
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                     ) { Text("Save and start") }
                 }
-                if (state.workoutRunning) {
+                if (imeOpen) {
+                    // nothing: see above
+                } else if (state.workoutRunning) {
                     Text(
                         "A workout is already running, so it cannot be started now. Save it and start it after.",
                         style = MaterialTheme.typography.labelSmall,

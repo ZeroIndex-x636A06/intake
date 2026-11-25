@@ -5,7 +5,9 @@ import com.zeroindex.intake.domain.training.ExerciseRecordsCalc
 import com.zeroindex.intake.domain.training.OneRepMax
 import com.zeroindex.intake.domain.training.PrDetector
 import com.zeroindex.intake.domain.training.PrKind
+import com.zeroindex.intake.domain.training.SessionSummaries
 import com.zeroindex.intake.domain.training.SetResult
+import com.zeroindex.intake.domain.training.SummarySet
 import com.zeroindex.intake.domain.training.WeeklyVolume
 import java.time.Instant
 import java.time.ZoneId
@@ -77,17 +79,22 @@ object TrainingLog {
         }
     }
 
-    /** Records per session, counted in the order the sets were done: a set is a record against everything before it. */
+    /**
+     * Records per session: the same count as the summary's "N new records" ([SessionSummaries.recordCount]), taking each
+     * session against the working sets of every session that started before it.
+     */
     fun prCounts(sessions: List<LogSession>, sets: List<LogSet>): Map<String, Int> {
         val startOf = sessions.associate { it.id to it.startedAt }
-        val ordered = sets.filter { !it.isWarmup && it.sessionId in startOf }
-            .sortedWith(compareBy({ startOf.getValue(it.sessionId) }, { it.completedAt }, { it.setIndex }))
+        val working = sets.filter { !it.isWarmup && it.sessionId in startOf }
+        val bySession = working.groupBy { it.sessionId }
         val history = HashMap<String, MutableList<SetResult>>()
         val out = HashMap<String, Int>()
-        for (s in ordered) {
-            val past = history.getOrPut(s.exerciseId) { mutableListOf() }
-            if (PrDetector.check(s.weightKg, s.reps, past) != PrKind.NONE) out[s.sessionId] = (out[s.sessionId] ?: 0) + 1
-            past += SetResult(s.weightKg, s.reps)
+        for (session in sessions.filter { it.id in bySession }.sortedBy { it.startedAt }) {
+            val mine = bySession.getValue(session.id).sortedWith(compareBy({ it.completedAt }, { it.setIndex }))
+            val summarySets = mine.map { SummarySet(it.exerciseId, it.exerciseId, "", emptyList(), it.weightKg, it.reps) }
+            val count = SessionSummaries.recordCount(summarySets, history)
+            if (count > 0) out[session.id] = count
+            for (s in mine) history.getOrPut(s.exerciseId) { mutableListOf() } += SetResult(s.weightKg, s.reps)
         }
         return out
     }

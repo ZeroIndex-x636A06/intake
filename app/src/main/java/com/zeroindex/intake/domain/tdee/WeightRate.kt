@@ -33,6 +33,15 @@ object WeightRate {
         return WeightTrend.slopeKgPerDay(window)?.times(7.0)
     }
 
+    /**
+     * The trend value as of today, smoothed over the fixed last [SMOOTHING_DAYS] days whatever range the chart shows, so the
+     * "Trend" figure is the same on 1M and on All (Q13-9). Null without a weigh-in in that window.
+     */
+    fun latestTrendKg(points: List<WeightPoint>, todayIndex: Long): Double? {
+        val recent = points.filter { it.dayIndex in (todayIndex - SMOOTHING_DAYS + 1)..todayIndex }
+        return WeightTrend.smoothByTime(recent).lastOrNull()?.trendKg
+    }
+
     /** "−0.3 lb/week", "+0.4 kg/week", or "0.0 lb/week" with no sign when it rounds to nothing. */
     fun text(kgPerWeek: Double, unit: WeightUnit): String {
         val value = unit.fromKg(kgPerWeek)

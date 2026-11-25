@@ -42,7 +42,12 @@ class TrainingLogTest {
         assertThat(r2.minutes).isEqualTo(62)
         assertThat(r2.workingSets).isEqualTo(2)
         assertThat(r2.volumeKg).isWithin(0.001).of(60.0 * 9 + 65.0 * 8)
-        assertThat(r2.prCount).isEqualTo(2)
+        // Q13-3: the count is the summary's count: estimated max, heaviest weight, rep record and best volume.
+        val summarySets = sets.filter { it.sessionId == "s2" && !it.isWarmup }
+            .map { com.zeroindex.intake.domain.training.SummarySet(it.exerciseId, it.exerciseId, "", emptyList(), it.weightKg, it.reps) }
+        val history = mapOf("bench" to listOf(com.zeroindex.intake.domain.training.SetResult(60.0, 8), com.zeroindex.intake.domain.training.SetResult(60.0, 8)))
+        assertThat(r2.prCount).isEqualTo(com.zeroindex.intake.domain.training.SessionSummaries.recordCount(summarySets, history))
+        assertThat(r2.prCount).isEqualTo(4)
         val r1 = rows.first { it.sessionId == "s1" }
         assertThat(r1.prCount).isEqualTo(0) // the first time ever is never a record
         val r3 = rows.first { it.sessionId == "s3" }

@@ -13,7 +13,15 @@ class SetRecordPlacementTest {
         val summary = SessionSummaries.build(listOf(set(72.5, 7), set(72.5, 6), set(72.5, 5)), before, 0L, 900_000L)
         val bySet = SessionSummaries.setRecords(summary.records, "Back Squat")
         assertThat(bySet.keys).containsExactly(0)
-        assertThat(bySet[0]).isEqualTo(PrKind.ESTIMATED_MAX)
+        // Q13-2: the same set is also the heaviest weight, so it shows both kinds.
+        assertThat(bySet[0]).containsExactly(PrKind.ESTIMATED_MAX, PrKind.HEAVIEST_WEIGHT).inOrder()
+    }
+
+    @Test fun `History and the summary count records the same way`() {
+        val sets = listOf(set(72.5, 7), set(72.5, 6), set(72.5, 5), set(72.5, 5), set(72.5, 5), set(72.5, 5))
+        val summary = SessionSummaries.build(sets, before, 0L, 900_000L)
+        assertThat(SessionSummaries.recordCount(sets, before)).isEqualTo(summary.records.size)
+        assertThat(summary.records.size).isAtLeast(2)
     }
 
     @Test fun `a later set that earns the record gets it`() {

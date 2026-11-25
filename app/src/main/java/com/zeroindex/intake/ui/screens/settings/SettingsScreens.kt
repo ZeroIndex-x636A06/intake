@@ -88,9 +88,12 @@ private fun groupChip(group: SettingsGroup, s: AppSettings, hasOpenRouter: Boole
 }
 
 /** The one-line summary under a group's name on the Settings home, from the live settings. */
-internal fun groupSummary(group: SettingsGroup, s: AppSettings, hasOpenRouter: Boolean, hasYoutube: Boolean, hasUsda: Boolean): String = when (group) {
+internal fun groupSummary(
+    group: SettingsGroup, s: AppSettings, hasOpenRouter: Boolean, hasYoutube: Boolean, hasUsda: Boolean,
+    proteinG: Int? = null, weightKg: Double? = null,
+): String = when (group) {
     SettingsGroup.APPEARANCE -> "${s.weightUnit.label} · ${s.lengthUnit.label} · ${s.volumeUnit.label} · ${s.portionUnit.label} · ${s.themeMode.name.lowercase().replaceFirstChar(Char::uppercase)}"
-    SettingsGroup.NUTRITION -> (if (s.autoCalculateTargets) "Auto targets" else "Targets by hand") + " · ${s.proteinGramsPerKg} g protein per kg"
+    SettingsGroup.NUTRITION -> (if (s.autoCalculateTargets) "Auto targets" else "Targets by hand") + " · ${com.zeroindex.intake.domain.nutrition.GramsPerKg.textOrSetting(proteinG?.toDouble(), weightKg, s.proteinGramsPerKg)} g protein per kg"
     SettingsGroup.WATER -> (s.hydrationBaseMl?.let { s.volumeUnit.format(it) } ?: "Target from your weight") + if (s.hydrationDynamic) " · adjusts daily" else ""
     SettingsGroup.TRAINING -> "${s.defaultRestSec / 60}:${"%02d".format(s.defaultRestSec % 60)} rest · ${s.weightUnit.format(s.barWeightKg)} bar"
     SettingsGroup.HEALTH -> "Read and write switches per record type"
@@ -181,7 +184,7 @@ fun SettingsHomeScreen(
                             section.groups.forEachIndexed { index, group ->
                                 GroupRow(
                                     group = group,
-                                    summary = groupSummary(group, state.settings, state.keys.hasOpenRouterKey, state.keys.hasYoutubeKey, state.keys.hasUsdaKey),
+                                    summary = groupSummary(group, state.settings, state.keys.hasOpenRouterKey, state.keys.hasYoutubeKey, state.keys.hasUsdaKey, state.currentProteinG, state.latestWeightKg),
                                     chip = groupChip(group, state.settings, state.keys.hasOpenRouterKey, state.keys.hasYoutubeKey, state.keys.hasUsdaKey),
                                     onClick = { onOpenGroup(group.id, null) },
                                 )

@@ -25,6 +25,16 @@ class WeightRateTest {
         assertThat(WeightRate.weeklyKg(long, today)).isEqualTo(WeightRate.weeklyKg(short, today))
     }
 
+    @Test fun `the latest trend value does not depend on how much history is passed (Q13-9)`() {
+        val long = daily(today - 400, today) { 200.0 - 0.07 * (it - (today - 400)) + if (it % 5L == 0L) 1.5 else 0.0 }
+        val month = long.filter { it.dayIndex > today - 30 }
+        val all = WeightRate.latestTrendKg(long, today)!!
+        // One month of history alone gives the same number once the window is fixed.
+        assertThat(WeightRate.latestTrendKg(month, today)).isNotNull()
+        assertThat(WeightRate.latestTrendKg(long.filter { it.dayIndex >= today - WeightRate.SMOOTHING_DAYS + 1 }, today)).isEqualTo(all)
+        assertThat(WeightRate.latestTrendKg(emptyList(), today)).isNull()
+    }
+
     @Test fun `too few weigh-ins or too short a span gives no rate`() {
         assertThat(WeightRate.weeklyKg(listOf(WeightPoint(today, 80.0), WeightPoint(today - 10, 81.0)), today)).isNull()
         assertThat(WeightRate.weeklyKg(daily(today - 3, today) { 80.0 }, today)).isNull()

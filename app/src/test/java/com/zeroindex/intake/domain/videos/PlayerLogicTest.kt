@@ -18,6 +18,22 @@ class PlayerLogicTest {
         assertThat(PlayerTime.spoken(65_000, 0)).isEqualTo("Elapsed 1:05")
     }
 
+    @Test fun elapsedNeverPassesTheLengthAndRoundsLikeRemaining() {
+        // Q13-7: a position a little past the end of a 2:00 video read "2:01".
+        assertThat(PlayerTime.elapsed(121_300, 120_400)).isEqualTo("2:00")
+        assertThat(PlayerTime.elapsed(120_400, 120_400)).isEqualTo("2:00")
+        assertThat(PlayerTime.remaining(121_300, 120_400)).isEqualTo("-0:00")
+        assertThat(PlayerTime.elapsed(500, 120_000)).isEqualTo("0:00")
+        assertThat(PlayerTime.remaining(500, 120_000)).isEqualTo("-2:00")
+        assertThat(PlayerTime.elapsed(1_900, 0)).isEqualTo("0:01")
+        // Elapsed plus left is always the length, to the second.
+        for (pos in listOf(0L, 999L, 1_000L, 59_999L, 60_000L, 119_999L)) {
+            val e = PlayerTime.elapsed(pos, 120_400).split(":").let { it[0].toInt() * 60 + it[1].toInt() }
+            val r = PlayerTime.remaining(pos, 120_400).removePrefix("-").split(":").let { it[0].toInt() * 60 + it[1].toInt() }
+            assertThat(e + r).isEqualTo(120)
+        }
+    }
+
     @Test fun chapterAtPosition() {
         assertThat(PlayerChapters.indexAt(chapters, 0)).isEqualTo(0)
         assertThat(PlayerChapters.indexAt(chapters, 59)).isEqualTo(0)

@@ -19,6 +19,7 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
@@ -164,6 +165,10 @@ class VideoRepository @Inject constructor(
     /** The workout (standalone program) made from [videoId], if any, newest first. */
     suspend fun workoutIdFor(videoId: String): String? =
         programDao.workouts().firstOrNull { it.videoId == videoId }?.id
+
+    /** The same, as a Flow: the video page shows "You already made a workout from this" as soon as one is saved (Q13-10). */
+    fun observeWorkoutIdFor(videoId: String): kotlinx.coroutines.flow.Flow<String?> =
+        programDao.observeWorkouts().map { list -> list.firstOrNull { it.videoId == videoId }?.id }.distinctUntilChanged()
 
     // ---- the 30-day rule
 

@@ -19,6 +19,14 @@ class GramsPerKgTest {
         assertThat(GramsPerKg.text(170.0, 0.0, fallbackPerKg = 1.9)).isEqualTo("1.9")
     }
 
+    @Test fun `Settings and You quote the same figure for the same plan (Q13-4)`() {
+        // 170 g at 87.1 kg is 1.95; the setting says 1.9, but both screens show the worked-out number.
+        assertThat(GramsPerKg.textOrSetting(170.0, 87.1, fallbackPerKg = 1.9)).isEqualTo("2.0")
+        assertThat(GramsPerKg.textOrSetting(170.0, 87.1, fallbackPerKg = 1.9)).isEqualTo(GramsPerKg.text(170.0, 87.1, 1.9))
+        // No target yet: the setting, rounded the same way.
+        assertThat(GramsPerKg.textOrSetting(null, 87.1, fallbackPerKg = 1.95)).isEqualTo("2.0")
+    }
+
     @Test fun `fat per kg`() {
         assertThat(GramsPerKg.text(70.0, 87.1, fallbackPerKg = 0.8)).isEqualTo("0.8")
     }

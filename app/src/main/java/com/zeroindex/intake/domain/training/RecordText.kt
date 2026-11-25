@@ -38,4 +38,19 @@ object RecordText {
         PrKind.HEAVIEST_WEIGHT -> "Weight PR"
         PrKind.REP_RECORD -> "Rep PR"
     }
+
+    /**
+     * One compact chip for a set that set several records: "Weight · Est. max PR". A single record reads as before
+     * ("Weight PR"). Null when the set set none (Q13-2).
+     */
+    fun setChipLabel(kinds: List<PrKind>): String? {
+        val set = kinds.toSet()
+        // Heaviest weight first, then the estimated max, then reps: the order they read most naturally in.
+        val parts = listOfNotNull(
+            "Weight".takeIf { PrKind.HEAVIEST_WEIGHT in set },
+            "Est. max".takeIf { PrKind.ESTIMATED_MAX in set },
+            "Rep".takeIf { PrKind.REP_RECORD in set },
+        )
+        return if (parts.isEmpty()) null else parts.joinToString(" · ") + " PR"
+    }
 }

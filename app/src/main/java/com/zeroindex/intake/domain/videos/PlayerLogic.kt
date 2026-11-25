@@ -5,13 +5,32 @@ object PlayerTime {
     /** "0:00", "4:07", "1:02:03". Negative and unknown values show as 0:00. */
     fun format(ms: Long): String = YoutubeIds.clock((ms.coerceAtLeast(0L) / 1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 
-    /** "-3:21": what is left. An unknown length ([durationMs] <= 0) shows "-:--" so the screen does not claim a length. */
-    fun remaining(positionMs: Long, durationMs: Long): String =
-        if (durationMs <= 0L) "-:--" else "-" + format((durationMs - positionMs).coerceAtLeast(0L))
+    /** Whole seconds, rounded down: the one rounding every readout uses. */
+    private fun floorSec(ms: Long): Long = ms.coerceAtLeast(0L) / 1000L
+
+    /**
+     * "2:00": the elapsed time. Whole seconds rounded down, and never past the length: a player can report a position a
+     * little beyond the duration at the end, which read "2:01" on a 2:00 video (Q13-7). An unknown length is not a limit.
+     */
+    fun elapsed(positionMs: Long, durationMs: Long): String {
+        val pos = floorSec(positionMs)
+        return YoutubeIds.clock((if (durationMs > 0L) pos.coerceAtMost(floorSec(durationMs)) else pos).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+    }
+
+    /**
+     * "-3:21": what is left. Both ends are rounded down the same way as [elapsed], so elapsed plus left is always the length.
+     * An unknown length ([durationMs] <= 0) shows "-:--" so the screen does not claim a length.
+     */
+    fun remaining(positionMs: Long, durationMs: Long): String {
+        if (durationMs <= 0L) return "-:--"
+        val total = floorSec(durationMs)
+        val left = total - floorSec(positionMs).coerceAtMost(total)
+        return "-" + YoutubeIds.clock(left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+    }
 
     /** "Elapsed 1:05 of 4:00" for TalkBack. */
     fun spoken(positionMs: Long, durationMs: Long): String =
-        if (durationMs <= 0L) "Elapsed ${format(positionMs)}" else "Elapsed ${format(positionMs)} of ${format(durationMs)}"
+        if (durationMs <= 0L) "Elapsed ${elapsed(positionMs, 0L)}" else "Elapsed ${elapsed(positionMs, durationMs)} of ${format(durationMs)}"
 }
 
 object PlayerChapters {
