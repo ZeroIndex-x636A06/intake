@@ -70,16 +70,11 @@ class MacroRingSplitTest {
     }
 
     @Test
-    fun `tile kcal add up to the eaten total (Q10-7)`() {
-        // Pass 10: 272 + 306 + 659 = 1,237 on the tiles against 1,222 eaten.
-        val k = MacroRingSplit.kcalOfTotal(68.0, 164.7, 34.0, 1222.0)
-        assertThat(k.protein + k.carbs + k.fat).isEqualTo(1222)
-        assertThat(k.carbs).isGreaterThan(k.protein)
-    }
-
-    @Test
-    fun `without a total the plain 4, 4, 9 figures are kept`() {
-        assertThat(MacroRingSplit.kcalOfTotal(34.0, 84.0, 16.0, null)).isEqualTo(MacroRingSplit.kcal(34.0, 84.0, 16.0))
-        assertThat(MacroRingSplit.kcalOfTotal(0.0, 0.0, 0.0, 500.0)).isEqualTo(MacroRingSplit.Kcal(0, 0, 0))
+    fun `tile kcal are the grams shown times 4, 4 and 9 (Q14-4)`() {
+        // Pass 14: 115 g, 230 g and 77 g read 448, 900 and 676 kcal (scaled to the eaten 2,024), which does not
+        // match the arithmetic a reader does on the same tile.
+        val k = MacroRingSplit.kcal(115.0, 230.0, 77.0)
+        assertThat(k).isEqualTo(MacroRingSplit.Kcal(460, 920, 693))
+        assertThat(MacroRingSplit.kcal(0.0, 0.0, 0.0)).isEqualTo(MacroRingSplit.Kcal(0, 0, 0))
     }
 }

@@ -289,7 +289,7 @@ private fun RangeSegments(selected: ProgressRange, onSelect: (ProgressRange) -> 
 /** A card header: the eyebrow on the left and the window the figures cover on the right. */
 @Composable
 private fun StatHeader(title: String, caption: String?) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Eyebrow(title, Modifier.weight(1f))
         if (caption != null) {
             Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -731,7 +731,7 @@ private fun weightDescription(state: ProgressUiState, unitLabel: String): String
             val direction = if (weekly < 0) "down" else "up"
             append(", $direction ${format(abs(state.settings.weightUnit.fromKg(weekly)))} $unitLabel per week over the last four weeks")
         }
-        append(", from ${state.metrics.size} weigh-ins.")
+        if (weekly != null) append(", from ${state.rateWeighIns} weigh-ins.") else append(".")
     }
 }
 

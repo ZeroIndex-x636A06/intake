@@ -50,4 +50,11 @@ class WeightRateTest {
         assertThat(WeightRate.text(0.4, WeightUnit.KILOGRAMS)).isEqualTo("+0.4 kg/week")
         assertThat(WeightRate.text(0.001, WeightUnit.POUNDS)).isEqualTo("0.0 lb/week")
     }
+
+    @Test fun `the weigh-in count is the four-week window, not the chart range (Q14-2)`() {
+        val all = daily(today - 100, today) { 80.0 }
+        assertThat(WeightRate.countInWindow(all, today)).isEqualTo(WeightRate.WINDOW_DAYS)
+        assertThat(WeightRate.countInWindow(all.filter { it.dayIndex <= today - 40 }, today)).isEqualTo(0)
+        assertThat(WeightRate.countInWindow(emptyList(), today)).isEqualTo(0)
+    }
 }
