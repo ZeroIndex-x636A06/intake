@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +57,7 @@ fun TrainingStatsCard(
         } else {
             Eyebrow(text = "Estimated 1RM", modifier = Modifier.padding(bottom = 2.dp))
             state.stats.lifts.forEach { lift ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(lift.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Text(
                         WeightText.formatEstimate(lift.estimatedMaxKg, unit),
@@ -89,11 +90,12 @@ fun TrainingStatsCard(
                 )
             }
             state.stats.recentPrs.forEach { pr ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                // Name on its own line (wraps on words), the kind and date beneath it: a narrow column beside the label broke
+                // names inside words at a large font (Q14-1).
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(
                         "${pr.exerciseName}: " + (if (pr.weightKg == 0.0) "${pr.reps} reps" else "${w(pr.weightKg)} ${unit.label} x ${pr.reps}"),
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         "${pr.kind.label}, ${day(pr.at)}",
@@ -112,7 +114,7 @@ fun TrainingStatsCard(
             )
         } else {
             state.volume.filter { it.sets > 0.0 || it.target > 0 }.forEach { v ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(v.region.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     Text(
                         "${v.summary()} · ${WeeklyVolume.words(v.status)}",

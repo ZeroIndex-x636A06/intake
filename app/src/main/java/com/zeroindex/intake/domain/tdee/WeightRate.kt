@@ -34,6 +34,13 @@ object WeightRate {
     }
 
     /**
+     * How many weigh-ins fall in the [WINDOW_DAYS] days the rate is read over, for the "from N weigh-ins" sentence (Q14-2).
+     * It is the same window as [weeklyKg], not the chart range.
+     */
+    fun countInWindow(points: List<WeightPoint>, todayIndex: Long): Int =
+        points.count { it.dayIndex > todayIndex - WINDOW_DAYS && it.dayIndex <= todayIndex }
+
+    /**
      * The trend value as of today, smoothed over the fixed last [SMOOTHING_DAYS] days whatever range the chart shows, so the
      * "Trend" figure is the same on 1M and on All (Q13-9). Null without a weigh-in in that window.
      */
