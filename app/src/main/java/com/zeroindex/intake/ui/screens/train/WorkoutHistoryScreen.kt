@@ -194,7 +194,7 @@ private fun SessionRow(s: SessionLogRow, unit: WeightUnit, onClick: () -> Unit) 
             Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (s.prCount > 0) {
-            IntakeChip("${s.prCount} PR", tone = ChipTone.Lime, icon = IntakeIcons.Trophy)
+            IntakeChip(com.zeroindex.intake.domain.training.TrainText.recordsChip(s.prCount), tone = ChipTone.Lime, icon = IntakeIcons.Trophy)
         }
     }
 }

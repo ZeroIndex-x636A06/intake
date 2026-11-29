@@ -1944,3 +1944,22 @@ After Save from Make this a workout the page returns without the line; leaving a
 Lower A (Nov 19) viewed on Nov 24: "Back: 7.5 of 14 sets this week, 1.5 today". "Today" should read "this workout".
 
 Device state left: auto time and auto time zone on, font 1.0, theme Light, portrait, units lb / in / fl oz / g, emulator stopped. Re-seed with tools/qa/seed.sh before the next pass (the Lower A extra set and the "(copy)" workout are in the data).
+
+## Fixes after Pass 13
+Branch agent/fix-pass13. Unit tests, lint (app and wear) and MigrationSchemaTest pass. Emulator smoke test (phone30, Android 11, no KVM) on the preview build; nothing here was seen on a phone.
+
+| ID | Cause | Change |
+| --- | --- | --- |
+| Q13-1 | The Volume PR chip was a sibling of the exercise column in a centred Row | It now sits on the exercise header row beside the name |
+| Q13-2 | `setRecords` kept one kind per set (`minOf`) | It returns every kind; one chip reads "Weight · Est. max PR" (`RecordText.setChipLabel(List)`). Seen on Back squat Set 1 |
+| Q13-3 | History counted sets that beat a running history; the summary counted record lines (per exercise, per kind) | One count, `SessionSummaries.recordCount`, used by both; History's chip reads "11 records", the summary "11 new records". Found on the emulator: History passed no session id, so best volume compared with all earlier sessions summed; fixed and tested. Emulator: History 11, summary 11 |
+| Q13-4 | Settings > Food printed the setting (1.9); You printed protein / weight | Both use `GramsPerKg` (170 g at 87.1 kg reads 2.0). Emulator: 2.0 on both |
+| Q13-5 | Fixed dp widths and wrapping label next to the chip | Region label and count widths follow the font scale, one line each; set lines are one line with the chip dropping below when needed. Emulator at 1.5: no mid-word break, "Shoulders" is cut with an ellipsis |
+| Q13-6 | Showing the bars did not bring back the icon colours | On leaving fullscreen the light/dark appearance of both bars is set from the theme, now and once more after the bars settle. Emulator: 3 exits, icons visible each time (the fault was intermittent, so this is not proof) |
+| Q13-7 | Position could pass the duration; elapsed and remaining rounded differently | `PlayerTime.elapsed` clamps and floors; `remaining` floors both ends. Emulator: "2:00" and "-0:00" at the end of the 2:00 video |
+| Q13-8 | The list had `imePadding` but the pinned bar did not, so the keyboard's height was taken twice | `imePadding` on the whole screen, the bar shows only the name while the keyboard is open, and the paste box is brought into view on focus. Emulator: box and typed text visible. A real keyboard height is not checked |
+| Q13-9 | The trend was smoothed from the start of the chart range | "Trend" uses `WeightRate.latestTrendKg`, a fixed 56-day window. Emulator: 193.6 lb on 1M and 6M |
+| Q13-10 | `workoutIdFor` was read once when the page loaded | The page observes `observeWorkoutIdFor` (a Flow). Unit-level only: the save-then-return path was not replayed on the emulator |
+| Q13-11 | The wording was fixed text | `SessionDayLabel`: "today", "yesterday" or "on Nov 19". Emulator: "1.5 on Nov 19" |
+
+Smoke: App FATAL 0, ANR 0 over all tabs at font 1.0 and 1.5. Not seen: a real keyboard, the YouTube player, a phone.

@@ -562,7 +562,7 @@ private fun RegionBar(v: RegionVolume, today: Double, whenLabel: String) {
     val text = "${v.region.label}: ${WeeklyVolume.formatSets(v.sets)} of ${v.target} sets this week, ${WeeklyVolume.formatSets(today)} $whenLabel, ${WeeklyVolume.words(v.status)}"
     Row(Modifier.fillMaxWidth().semantics { contentDescription = text }, verticalAlignment = Alignment.CenterVertically) {
         // Widths follow the font scale (sp, not dp), and the label never breaks inside a word (Q13-5).
-        val labelWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 92.sp.toDp() }
+        val labelWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 104.sp.toDp() }
         val countWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 76.sp.toDp() }
         Text(v.region.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.width(labelWidth))
         Box(Modifier.weight(1f).height(10.dp).clip(IntakeShape.Pill).background(MaterialTheme.intake.soft)) {

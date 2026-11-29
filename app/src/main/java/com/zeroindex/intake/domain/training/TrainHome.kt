@@ -40,6 +40,9 @@ object TrainText {
     /** "2 new records" / "1 new record". */
     fun recordsTitle(count: Int): String = if (count == 1) "1 new record" else "$count new records"
 
+    /** The History chip for the same count, in the summary's words without "new": "11 records" / "1 record" (Q13-3). */
+    fun recordsChip(count: Int): String = if (count == 1) "1 record" else "$count records"
+
     /** A session's volume with a thousands separator: "11,420". */
     fun thousands(value: Double): String = "%,d".format(Math.round(value))
 

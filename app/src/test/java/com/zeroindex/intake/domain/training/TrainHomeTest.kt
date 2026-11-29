@@ -40,6 +40,8 @@ class TrainHomeTest {
     fun `records title and volume formatting`() {
         assertThat(TrainText.recordsTitle(1)).isEqualTo("1 new record")
         assertThat(TrainText.recordsTitle(2)).isEqualTo("2 new records")
+        assertThat(TrainText.recordsChip(1)).isEqualTo("1 record")
+        assertThat(TrainText.recordsChip(11)).isEqualTo("11 records")
         assertThat(TrainText.thousands(11_420.0)).isEqualTo("11,420")
     }
 
