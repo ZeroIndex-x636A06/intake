@@ -1963,3 +1963,16 @@ Branch agent/fix-pass13. Unit tests, lint (app and wear) and MigrationSchemaTest
 | Q13-11 | The wording was fixed text | `SessionDayLabel`: "today", "yesterday" or "on Nov 19". Emulator: "1.5 on Nov 19" |
 
 Smoke: App FATAL 0, ANR 0 over all tabs at font 1.0 and 1.5. Not seen: a real keyboard, the YouTube player, a phone.
+
+## NFC write fix (owner report, Nov 29)
+ID O29-6. Owner report on a real phone: Meal templates > write NFC tag failed with "This tag does not support NDEF links" on a normal writable NTAG215 (already holding 34 of 492 bytes of NDEF, no password). The owner read the same card with NFC Tools on the same phone: NfcA, MifareUltralight, Ndef, NFC Forum Type 2. So the card was fine and our Tag had no Ndef tech.
+
+| Cause | Change |
+| --- | --- |
+| Reader mode was enabled with `FLAG_READER_SKIP_NDEF_CHECK`, so the platform skipped NDEF detection and `Ndef.get` / `NdefFormatable.get` returned null (confirmed by the NFC Tools read; it is the only reader-mode use in the app) | Flag removed. An NDEF-formatted tag with old content is overwritten by `writeNdefMessage`; read-only tags report ReadOnly |
+| Type 2 tags that still show no Ndef tech | Fallback in `NfcTagWriter`: `MifareUltralight` writes the NDEF TLV from page 4 after checking the capability container (magic, write access, size) and that page 4 starts with a TLV we can replace; a blank CC gets a standard one for NTAG213/215/216 (size from GET_VERSION), written last. Anything unclear is refused with a message. Pure byte code in `domain/nfc/Type2Tag.kt` |
+| "Unsupported" did not say what the card was | `TagKind.unsupportedMessage(techList)` names MIFARE Classic, bank/transit/ID (IsoDep), NFC-V, NFC-F and others |
+
+| Writing over a card without looking | The write sheet now reads the tag first (`NfcTagWriter.read`, classified by pure `TagContents.classify`: EmptyTag, IntakeLink(id), IntakeUnknown, Url, Text, Other). Blank: write. Anything else: "Overwrite it?" with Overwrite and Cancel (copy in `OverwriteCopy`); the same meal says "already has" and writes nothing. After Overwrite the next tap of the same UID writes; a different UID is read afresh; taps are ignored while the question is open |
+
+Unit tests: `Type2TagTest`, `TagContentTest`. Not tested on a device or emulator (no NFC on the emulator); the Ultralight fallback has never run against a real tag. Owner to retry on the same NTAG215 card.

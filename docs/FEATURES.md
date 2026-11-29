@@ -874,7 +874,14 @@ Rule: no feature needs AI. Targets, allergens, plans, lookups and parsing never 
 
 - A meal template can be written to an NFC tag (Meal templates > Write to an NFC tag, or "Write to another NFC tag"). Hold the
   back of the phone near a blank, writable tag (NTAG21x sticker). Messages: "Hold the back of your phone near a writable NFC
-  tag.", "This tag is read-only…", "This tag does not support NDEF links…", "Start writing again".
+  tag.", "This tag is read-only…", a plain description of an unsupported card ("This is a MIFARE Classic card…", "This looks like a
+  bank, transit or ID card, which can't hold a link."), "Start writing again".
+- The tag is read before anything is written. A blank tag is written at once. If it already holds something the sheet asks first:
+  "This card already has a meal installed: <name> (<kcal>, <protein>). Do you want to overwrite it with <new name>?" for another
+  Intake meal; "an Intake meal this phone doesn't have" when the link is unknown here; the URL, the text (trimmed) or "Data from
+  another app: N bytes" for anything else; "This card already has <name>." when it is the same meal (nothing to write). Buttons
+  **Overwrite** and **Cancel**. After Overwrite the sheet says to hold the same card again and writes on that next tap; a
+  different card is read afresh. Nothing is written without that confirm. Not tested on a device.
 - Tapping a written tag opens Intake (it may be closed) at a dialog "Log <template name>?": meal chips (the slot defaults to
   the time of day), any allergen warning listed, and a **Log** button. If the template is gone: "Meal tag not found" with
   "That tag's meal no longer exists. Write the tag again from Food, Library, Meal templates." A tag that is not an Intake tag is

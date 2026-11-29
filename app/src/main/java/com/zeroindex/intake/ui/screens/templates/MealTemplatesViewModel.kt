@@ -7,7 +7,10 @@ import com.zeroindex.intake.data.repository.MealTemplateRepository
 import com.zeroindex.intake.data.repository.TemplateLogResult
 import com.zeroindex.intake.data.repository.TemplateSummary
 import com.zeroindex.intake.domain.model.MealSlot
+import com.zeroindex.intake.domain.nfc.OverwriteCopy
+import com.zeroindex.intake.domain.nfc.TagContent
 import com.zeroindex.intake.domain.nfc.TemplateLink
+import com.zeroindex.intake.nfc.TagReadResult
 import com.zeroindex.intake.domain.template.TemplateLogMessage
 import com.zeroindex.intake.ui.AppMessage
 import com.zeroindex.intake.ui.AppMessages
@@ -30,6 +33,15 @@ import kotlinx.coroutines.launch
 
 sealed interface WriteState {
     data object Waiting : WriteState
+
+    /** The tag already holds something: nothing is written until the person taps Overwrite. */
+    data class Confirm(val uid: String, val message: String) : WriteState
+
+    /** Overwrite was confirmed; the next tap of the same card (by id) writes. */
+    data class Armed(val uid: String) : WriteState
+
+    /** The card already has this very meal, so there is nothing to write. */
+    data class AlreadyHas(val message: String) : WriteState
     data class Done(val result: TagWriteResult) : WriteState
 }
 
@@ -85,16 +97,58 @@ class MealTemplatesViewModel @Inject constructor(
     val state: StateFlow<TemplatesUiState> = _state.asStateFlow()
 
     fun startWrite(t: TemplateSummary) = _state.update { it.copy(writingFor = t, write = WriteState.Waiting) }
+
+    fun cancelOverwrite() = _state.update { it.copy(write = WriteState.Waiting) }
+
+    fun confirmOverwrite() = _state.update { cur ->
+        val w = cur.write
+        if (w is WriteState.Confirm) cur.copy(write = WriteState.Armed(w.uid)) else cur
+    }
     fun stopWrite() = _state.update { it.copy(writingFor = null) }
 
-    /** Called from the reader-mode callback, on the NFC thread. */
+    /**
+     * Called from the reader-mode callback, on the NFC thread. A tag is read first and only written when it is empty
+     * or the person confirmed the overwrite for this same card (by id). Nothing unconfirmed is ever written.
+     */
     fun onTag(tag: Tag, packageName: String) {
         val target = _state.value.writingFor ?: return
+        // While the overwrite question is open, taps are ignored.
+        if (_state.value.write is WriteState.Confirm) return
         viewModelScope.launch(Dispatchers.IO) {
-            val result = NfcTagWriter.write(tag, TemplateLink.uriFor(target.template.id), packageName)
-            if (result is TagWriteResult.Written) repository.markWritten(target.template.id, result.uid)
-            _state.update { it.copy(write = WriteState.Done(result)) }
+            val armed = (_state.value.write as? WriteState.Armed)?.uid
+            if (armed != null && armed == NfcTagWriter.uidOf(tag)) {
+                writeNow(tag, target, packageName)
+                return@launch
+            }
+            // A different card (or none armed): start over by reading it.
+            when (val read = NfcTagWriter.read(tag)) {
+                is TagReadResult.Unreadable -> _state.update { it.copy(write = WriteState.Done(read.result)) }
+                is TagReadResult.Read -> {
+                    val c = read.content
+                    if (c == TagContent.EmptyTag) {
+                        writeNow(tag, target, packageName)
+                        return@launch
+                    }
+                    val linkedId = (c as? TagContent.IntakeLink)?.templateId
+                    val existing = linkedId?.let { id -> templates.value.firstOrNull { it.template.id.equals(id, ignoreCase = true) } }
+                    val same = linkedId != null && linkedId.equals(target.template.id, ignoreCase = true)
+                    val detail = existing?.let { "${it.totals.kcal.let { k -> if (k.isFinite()) Math.round(k) else 0 }} kcal, ${it.totals.proteinText}" }
+                    val prompt = OverwriteCopy.prompt(c, target.template.name, same, existing?.template?.name, detail)!!
+                    _state.update {
+                        it.copy(
+                            write = if (prompt.needsConfirm) WriteState.Confirm(read.uid, prompt.message) else WriteState.AlreadyHas(prompt.message),
+                        )
+                    }
+                    if (same) repository.markWritten(target.template.id, read.uid)
+                }
+            }
         }
+    }
+
+    private suspend fun writeNow(tag: Tag, target: TemplateSummary, packageName: String) {
+        val result = NfcTagWriter.write(tag, TemplateLink.uriFor(target.template.id), packageName)
+        if (result is TagWriteResult.Written) repository.markWritten(target.template.id, result.uid)
+        _state.update { it.copy(write = WriteState.Done(result)) }
     }
 
     /**
