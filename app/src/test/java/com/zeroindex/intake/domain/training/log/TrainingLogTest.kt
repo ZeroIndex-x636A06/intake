@@ -57,6 +57,20 @@ class TrainingLogTest {
     }
 
     @Test
+    fun `the session volume record counts against the best earlier session, not all earlier sessions together (Q13-3)`() {
+        // Two earlier sessions of 480 kg each; a third of 600 kg beats the best session (480), though not their sum (960).
+        val a = LogSession("a", at(2026, 11, 1), at(2026, 11, 1) + 30 * min, null)
+        val b = LogSession("b", at(2026, 11, 3), at(2026, 11, 3) + 30 * min, null)
+        val c = LogSession("c", at(2026, 11, 5), at(2026, 11, 5) + 30 * min, null)
+        val all = listOf(
+            set("a", "sq", 0, 60.0, 8, a.startedAt + min), set("b", "sq", 0, 60.0, 8, b.startedAt + min),
+            set("c", "sq", 0, 60.0, 5, c.startedAt + min), set("c", "sq", 1, 60.0, 5, c.startedAt + 2 * min),
+        )
+        val counts = TrainingLog.prCounts(listOf(a, b, c), all)
+        assertThat(counts["c"]).isEqualTo(1) // best volume only: 600 > 480, no weight or rep record
+    }
+
+    @Test
     fun `groups by calendar week`() {
         val rows = TrainingLog.rows(listOf(s1, s2, s3, s5), sets, days)
         val weeks = TrainingLog.weeks(rows, now, zone)

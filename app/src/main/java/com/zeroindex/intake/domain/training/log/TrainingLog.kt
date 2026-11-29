@@ -94,7 +94,7 @@ object TrainingLog {
             val summarySets = mine.map { SummarySet(it.exerciseId, it.exerciseId, "", emptyList(), it.weightKg, it.reps) }
             val count = SessionSummaries.recordCount(summarySets, history)
             if (count > 0) out[session.id] = count
-            for (s in mine) history.getOrPut(s.exerciseId) { mutableListOf() } += SetResult(s.weightKg, s.reps)
+            for (s in mine) history.getOrPut(s.exerciseId) { mutableListOf() } += SetResult(s.weightKg, s.reps, sessionId = s.sessionId)
         }
         return out
     }
