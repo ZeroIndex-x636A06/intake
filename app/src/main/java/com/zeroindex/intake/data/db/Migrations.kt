@@ -390,8 +390,23 @@ internal val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+/**
+ * 7 -> 8: Repeated exercises. One nullable column on `set_log` names the program entry a set was logged against, so a day that
+ * holds the same exercise twice keeps each entry's sets apart. Existing rows keep null (they count for the first entry of
+ * their exercise). Purely additive.
+ */
+internal val MIGRATION_7_8_STATEMENTS: List<String> = listOf(
+    "ALTER TABLE `set_log` ADD COLUMN `programExerciseId` TEXT",
+)
+
+internal val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_7_8_STATEMENTS.forEach(db::execSQL)
+    }
+}
+
 /** Every migration, in order. [IntakeDatabase] registers all of them. */
-internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
 /** Statement lists by starting version, for `MigrationSchemaTest`. Version 3 is computed: see [migrateRepair_3_4]. */
 internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
@@ -400,4 +415,5 @@ internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
     4 to MIGRATION_4_5_STATEMENTS,
     5 to MIGRATION_5_6_STATEMENTS,
     6 to MIGRATION_6_7_STATEMENTS,
+    7 to MIGRATION_7_8_STATEMENTS,
 )

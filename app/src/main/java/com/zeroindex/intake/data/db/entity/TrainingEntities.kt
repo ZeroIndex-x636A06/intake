@@ -179,6 +179,8 @@ data class SetLogEntity(
     val weightKg: Double,
     val reps: Int,
     val rpe: Double? = null,
+    /** The program entry this set was logged against (v8). Null for sets added, swapped in, from the watch or logged before v8. */
+    val programExerciseId: String? = null,
     val isWarmup: Boolean = false,
     val isFailure: Boolean = false,
     val restTakenSec: Int? = null,

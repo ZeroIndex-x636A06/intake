@@ -71,6 +71,9 @@ import com.zeroindex.intake.ui.components.IntakeChip
 import com.zeroindex.intake.ui.components.LineButton
 import com.zeroindex.intake.ui.components.ListCard
 import com.zeroindex.intake.ui.components.ListDivider
+import com.zeroindex.intake.ui.components.MyEquipmentSheet
+import com.zeroindex.intake.ui.components.MyEquipmentViewModel
+import com.zeroindex.intake.ui.components.equipmentSummaryLine
 import com.zeroindex.intake.ui.components.RegionBodyMap
 import com.zeroindex.intake.ui.components.SectionLine
 import com.zeroindex.intake.ui.components.heroMuted
@@ -100,6 +103,8 @@ fun WorkoutSection(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val hasHistory by viewModel.hasHistory.collectAsStateWithLifecycle()
     var programSheet by remember { mutableStateOf(false) }
+    var equipmentSheet by remember { mutableStateOf(false) }
+    val equipmentSettings by hiltViewModel<MyEquipmentViewModel>().settings.collectAsStateWithLifecycle()
     var workoutSheet by remember { mutableStateOf(false) }
     var openRegion by remember { mutableStateOf<BodyRegion?>(null) }
     var openMuscle by remember { mutableStateOf<MuscleRegion?>(null) }
@@ -252,9 +257,18 @@ fun WorkoutSection(
                     onClick = actions.onOpenPrograms,
                     trailing = { RowChevronIcon() },
                 )
+                ListDivider()
+                TrainRow(
+                    title = "My equipment",
+                    subtitle = equipmentSummaryLine(equipmentSettings.profile) + ". Flags exercises you cannot do",
+                    icon = IntakeIcons.Barbell,
+                    onClick = { equipmentSheet = true },
+                    trailing = { RowChevronIcon() },
+                )
             }
         }
     }
+    if (equipmentSheet) MyEquipmentSheet(onDismiss = { equipmentSheet = false })
 
     if (programSheet) {
         ProgramPickerSheet(

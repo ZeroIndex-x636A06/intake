@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zeroindex.intake.data.db.entity.SetLogEntity
 import com.zeroindex.intake.data.repository.ExercisePrescription
+import com.zeroindex.intake.domain.training.RecordText
 import com.zeroindex.intake.domain.training.PlateLine
 import com.zeroindex.intake.domain.training.Effort
 import com.zeroindex.intake.domain.training.EffortBand
@@ -86,19 +87,21 @@ internal fun SetRowsBlock(
 ) {
     val unit = state.settings.weightUnit
     val exerciseId = item.exercise.id
+    // Remembered state is per workout entry: a repeated exercise has its own rows each time.
+    val slotKey = state.slotKey(item)
     val prescription = item.prescription
-    val logged = state.setsFor(exerciseId).filter { !it.isWarmup }
+    val logged = state.setsFor(item).filter { !it.isWarmup }
     val lastResults = remember(item.lastSession) { item.lastSession.map { SetResult(it.weightKg, it.reps, it.rpe) } }
     val effortScale = state.settings.effortScale
     val amrap = prescription != null && RepTarget.isAmrap(prescription.repsMin, prescription.repsMax)
     val bodyweight = item.exercise.isBodyweight
 
-    val rows = SetRows.plan(prescription?.sets ?: 3, logged.map { it.setIndex }.toSet(), state.extraRows[exerciseId] ?: 0)
-    val edits = remember(exerciseId) { mutableStateMapOf<Int, Pair<String, String>>() }
-    var flashTick by remember(exerciseId) { mutableIntStateOf(0) }
-    val flashed = remember(exerciseId) { mutableStateMapOf<Int, Int>() }
+    val rows = SetRows.plan(prescription?.sets ?: 3, logged.map { it.setIndex }.toSet(), state.extraRows[slotKey] ?: 0)
+    val edits = remember(slotKey) { mutableStateMapOf<Int, Pair<String, String>>() }
+    var flashTick by remember(slotKey) { mutableIntStateOf(0) }
+    val flashed = remember(slotKey) { mutableStateMapOf<Int, Int>() }
     // Effort picked on a row that is not logged yet; it is saved with the set.
-    val pendingEffort = remember(exerciseId) { mutableStateMapOf<Int, Double>() }
+    val pendingEffort = remember(slotKey) { mutableStateMapOf<Int, Double>() }
 
     fun defaults(index: Int): Pair<String, String> {
         val prev = PreviousSets.forSet(lastResults, index)
@@ -292,7 +295,7 @@ private fun SetLine(
                     Text(previousEffort, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 if (done && record != PrKind.NONE) {
-                    Text(record.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.intake.ok, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(RecordText.setChipLabel(record) ?: record.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.intake.ok, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
         }

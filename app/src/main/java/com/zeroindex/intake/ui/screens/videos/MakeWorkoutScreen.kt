@@ -55,6 +55,7 @@ import com.zeroindex.intake.ui.components.AiWaitCard
 import com.zeroindex.intake.ui.components.EmptyState
 import com.zeroindex.intake.ui.components.ErrorState
 import com.zeroindex.intake.ui.components.IntakeCard
+import com.zeroindex.intake.ui.components.MyEquipmentSheet
 import com.zeroindex.intake.ui.components.SandNote
 import com.zeroindex.intake.ui.components.Tag
 import com.zeroindex.intake.ui.screens.train.ExercisePickerSheet
@@ -75,6 +76,7 @@ fun MakeWorkoutScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingFor by remember { mutableStateOf<Int?>(null) }
+    var equipmentSheet by remember { mutableStateOf(false) }
 
     if (state.loading) {
         Box(modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -104,6 +106,14 @@ fun MakeWorkoutScreen(
                     )
                 }
             }
+            item(key = "equipment") {
+                EquipmentCard(
+                    equipmentSet = state.equipmentSet,
+                    ownedCount = state.ownedItems.size,
+                    flagged = state.flaggedCount,
+                    onOpen = { equipmentSheet = true },
+                )
+            }
             state.error?.let { message ->
                 item(key = "error") { ErrorState(body = message) }
             }
@@ -126,6 +136,10 @@ fun MakeWorkoutScreen(
                     item = item,
                     canUp = state.items.firstOrNull()?.key != item.key,
                     canDown = state.items.lastOrNull()?.key != item.key,
+                    equipmentNote = state.equipmentNote(item),
+                    swapName = if (state.equipmentNote(item) != null) viewModel.bestSwap(item)?.candidate?.name else null,
+                    onSwapToOwned = { viewModel.swapToOwned(item.key) },
+                    onKeepWithoutEquipment = { viewModel.keepWithoutEquipment(item.key) },
                     onChange = { change -> viewModel.edit(item.key, change) },
                     onRename = { viewModel.rename(item.key, it) },
                     onPick = { pickingFor = item.key },
@@ -323,6 +337,7 @@ fun MakeWorkoutScreen(
         }
     }
 
+    if (equipmentSheet) MyEquipmentSheet(onDismiss = { equipmentSheet = false })
     pickingFor?.let { key ->
         ExercisePickerSheet(
             title = "Use which exercise?",
@@ -337,6 +352,10 @@ private fun DraftCard(
     item: DraftItem,
     canUp: Boolean,
     canDown: Boolean,
+    equipmentNote: String?,
+    swapName: String?,
+    onSwapToOwned: () -> Unit,
+    onKeepWithoutEquipment: () -> Unit,
     onChange: ((DraftItem) -> DraftItem) -> Unit,
     onRename: (String) -> Unit,
     onPick: () -> Unit,
@@ -362,6 +381,27 @@ private fun DraftCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
+        }
+        item.swappedFrom?.let { from ->
+            Text("Swapped in for $from, which needs equipment you do not have.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+        if (item.keepWithoutEquipment && item.include && item.kind == DraftKind.MATCHED) {
+            Text("Kept as the video has it. Check you can do it with what you have.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (equipmentNote != null && item.include) {
+            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(equipmentNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                if (swapName == null) {
+                    Text("Nothing you own works the same muscles in the library.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (swapName != null) {
+                        Button(onClick = onSwapToOwned, shape = IntakeShape.Button, modifier = Modifier.heightIn(min = 48.dp)) { Text("Swap to $swapName", maxLines = 2) }
+                    }
+                    TextButton(onClick = onKeepWithoutEquipment, modifier = Modifier.heightIn(min = 48.dp)) { Text("Keep it") }
+                    TextButton(onClick = onPick, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pick another") }
+                }
+            }
         }
         if (item.text.isNotBlank() && !item.text.equals(item.exerciseName, ignoreCase = true)) {
             Text("From: \"${item.text.take(80)}\"", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -394,6 +434,30 @@ private fun DraftCard(
             IconButton(onClick = { onMove(-1) }, enabled = canUp) { Icon(IntakeIcons.ChevronUp, contentDescription = "Move up", modifier = Modifier.size(IconSize.Default)) }
             IconButton(onClick = { onMove(1) }, enabled = canDown) { Icon(IntakeIcons.ChevronDown, contentDescription = "Move down", modifier = Modifier.size(IconSize.Default)) }
             IconButton(onClick = onRemove) { Icon(IntakeIcons.Close, contentDescription = "Remove this row", modifier = Modifier.size(IconSize.Default)) }
+        }
+    }
+}
+
+/** My equipment on this screen: a prompt until the list has been set, then what is ticked and how many rows it flags. */
+@Composable
+private fun EquipmentCard(equipmentSet: Boolean, ownedCount: Int, flagged: Int, onOpen: () -> Unit) {
+    IntakeCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("My equipment", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        !equipmentSet -> "You have not said what equipment you have, so nothing is checked. Set it and exercises you cannot do are flagged here."
+                        flagged == 0 -> "$ownedCount ${if (ownedCount == 1) "item" else "items"} ticked. Every exercise below works with what you have."
+                        flagged == 1 -> "$ownedCount items ticked. 1 exercise needs equipment you do not have."
+                        else -> "$ownedCount items ticked. $flagged exercises need equipment you do not have."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (equipmentSet) "Change" else "Set it") }
         }
     }
 }

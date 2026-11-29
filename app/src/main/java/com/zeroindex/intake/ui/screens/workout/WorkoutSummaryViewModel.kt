@@ -184,7 +184,7 @@ class WorkoutSummaryViewModel @Inject constructor(
         val latest = repository.observeSessions().first().firstOrNull { it.finishedAt != null }
         if (latest?.id != session.id) return emptyList()
         val used = working.groupBy { it.exerciseId }.mapValues { (_, l) -> l.maxOf { it.weightKg } }
-        return repository.prescriptionsFor(dayId, excludeSessionId = null).mapNotNull { p ->
+        return repository.prescriptionsFor(dayId, excludeSessionId = null).distinctBy { it.exercise.id }.mapNotNull { p ->
             val usedKg = used[p.exercise.id] ?: return@mapNotNull null
             val next = p.prescription ?: return@mapNotNull null
             SessionSummaries.nextTime(p.exercise.name, usedKg, next.weightKg, next.repsMin, next.reason)

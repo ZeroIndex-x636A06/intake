@@ -866,12 +866,14 @@ class TrainingRepository @Inject constructor(
         isWarmup: Boolean,
         isFailure: Boolean,
         restTakenSec: Int?,
+        programExerciseId: String? = null,
     ): SetLogEntity {
         val now = clock.nowMillis()
         val set = SetLogEntity(
             id = newId(),
             sessionId = sessionId,
             exerciseId = exerciseId,
+            programExerciseId = programExerciseId,
             setIndex = setIndex,
             weightKg = weightKg,
             reps = reps,

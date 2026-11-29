@@ -210,6 +210,7 @@ object EquipmentRequirements {
 
     private fun machine(n: String): List<Set<EquipmentItem>> = when {
         "leg press" in n -> listOf(any(EquipmentItem.LEG_PRESS))
+        "pulldown" in n || "pull-down" in n || "pull down" in n -> listOf(any(EquipmentItem.LAT_PULLDOWN, EquipmentItem.CABLE_STACK))
         "hack squat" in n -> listOf(any(EquipmentItem.HACK_SQUAT))
         "leg extension" in n -> listOf(any(EquipmentItem.LEG_EXTENSION))
         "leg curl" in n -> listOf(any(EquipmentItem.LEG_CURL))

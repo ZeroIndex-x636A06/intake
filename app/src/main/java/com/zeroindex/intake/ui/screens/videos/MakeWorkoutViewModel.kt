@@ -8,7 +8,13 @@ import com.zeroindex.intake.data.ai.AiError
 import com.zeroindex.intake.data.ai.video.VideoWorkoutAi
 import com.zeroindex.intake.data.remote.youtube.VideoError
 import com.zeroindex.intake.data.repository.TrainingRepository
+import com.zeroindex.intake.data.db.entity.ExerciseEntity
+import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.data.video.VideoRepository
+import com.zeroindex.intake.domain.training.RankedSwap
+import com.zeroindex.intake.domain.training.SwapCandidate
+import com.zeroindex.intake.domain.training.equipment.EquipmentCheck
+import com.zeroindex.intake.domain.training.equipment.EquipmentItems
 import com.zeroindex.intake.data.video.direct.TranscriptRepository
 import com.zeroindex.intake.data.video.direct.TranscriptResult
 import com.zeroindex.intake.domain.time.Clock
@@ -60,7 +66,22 @@ data class MakeWorkoutState(
     val transcriptBusy: Boolean = false,
     /** Plain-words result of the last "Get transcript" tap (no captions, failed, ...), or null. */
     val transcriptNote: String? = null,
+    /** The person's equipment items (the profile's), and whether they have ever set them (until then nothing is flagged). */
+    val ownedItems: Set<String> = emptySet(),
+    val equipmentSet: Boolean = false,
+    /** Library exercise id to its equipment kind, so a matched row can be checked against the equipment. */
+    val exerciseKinds: Map<String, String> = emptyMap(),
 ) {
+    /** What a row needs that the person does not have ("Needs a leg press, not in your equipment"), or null. */
+    fun equipmentNote(item: DraftItem): String? {
+        if (!equipmentSet || item.exerciseId == null || item.kind != DraftKind.MATCHED || item.keepWithoutEquipment) return null
+        val kind = exerciseKinds[item.exerciseId] ?: return null
+        return EquipmentCheck.note(item.exerciseName, kind, ownedItems)
+    }
+
+    /** Included rows that need equipment that is not owned and have not been kept or swapped yet. */
+    val flaggedCount: Int get() = items.count { it.include && equipmentNote(it) != null }
+
     val includedCount: Int get() = items.count { it.include && it.exerciseName.isNotBlank() }
 }
 
@@ -76,6 +97,7 @@ class MakeWorkoutViewModel @Inject constructor(
     private val ai: VideoWorkoutAi,
     private val clock: Clock,
     private val transcripts: TranscriptRepository,
+    private val settingsRepository: SettingsRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val videoId: String = savedStateHandle.toRoute<Route.MakeWorkout>().videoId
@@ -84,11 +106,13 @@ class MakeWorkoutViewModel @Inject constructor(
     val state: StateFlow<MakeWorkoutState> = _state.asStateFlow()
 
     private var library: List<ExerciseEntry> = emptyList()
+    private var entities: List<ExerciseEntity> = emptyList()
     private var aiJob: Job? = null
 
     init {
         viewModelScope.launch {
-            library = training.exercises().map { ExerciseEntry(it.id, it.name) }
+            entities = training.exercises()
+            library = entities.map { ExerciseEntry(it.id, it.name) }
             var error: String? = null
             val meta = try {
                 videos.video(videoId)
@@ -102,6 +126,7 @@ class MakeWorkoutViewModel @Inject constructor(
             // A transcript fetched earlier is read from app storage: no network, no yt-dlp, no tap needed.
             val transcript = transcripts.cached(videoId)
             val draft = VideoWorkoutDrafter.draft(video, library, transcript)
+            val equipment = _state.value
             _state.value = MakeWorkoutState(
                 loading = false,
                 videoId = videoId,
@@ -115,9 +140,65 @@ class MakeWorkoutViewModel @Inject constructor(
                 error = error,
                 transcript = transcript,
                 directOn = transcripts.directOn(),
+                exerciseKinds = entities.associate { it.id to it.equipment },
+                ownedItems = equipment.ownedItems,
+                equipmentSet = equipment.equipmentSet,
+            )
+        }
+        // The equipment list follows the profile, so ticking something in My equipment updates the flags at once.
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                _state.update {
+                    it.copy(
+                        ownedItems = settings.profile.effectiveEquipmentItems,
+                        equipmentSet = EquipmentCheck.hasBeenSet(settings.profile.equipmentItems),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * The best exercise [item] could be swapped for: same muscles, and one the person can do with their equipment. Null when
+     * the row is not flagged or nothing owned fits. Computed on this phone from the library; nothing here talks to AI.
+     */
+    fun bestSwap(item: DraftItem): RankedSwap? {
+        val s = _state.value
+        val id = item.exerciseId ?: return null
+        val current = entities.firstOrNull { it.id == id }?.toCandidate() ?: return null
+        val profile = s.ownedItems
+        return EquipmentCheck.bestOwnedSwap(
+            current = current,
+            candidates = entities.map { it.toCandidate() },
+            ownedKinds = EquipmentItems.kindsOf(profile),
+            ownedItems = profile,
+            excludeIds = s.items.mapNotNull { it.exerciseId }.toSet(),
+        )
+    }
+
+    /** One tap: replaces the row's exercise with [bestSwap], and says on the row what it replaced. Never silent. */
+    fun swapToOwned(key: Int) {
+        val item = _state.value.items.firstOrNull { it.key == key } ?: return
+        val swap = bestSwap(item)?.candidate ?: return
+        val old = item.exerciseName
+        edit(key) {
+            it.copy(
+                exerciseId = swap.id, exerciseName = swap.name, kind = DraftKind.MATCHED, primaryMuscle = swap.primaryMuscle,
+                include = true, keepWithoutEquipment = false, swappedFrom = old,
             )
         }
     }
+
+    /** "Keep it": the exercise stays as the video had it, and the row is not flagged again. */
+    fun keepWithoutEquipment(key: Int) = edit(key) { it.copy(keepWithoutEquipment = true) }
+
+    private fun ExerciseEntity.toCandidate() = SwapCandidate(
+        id = id,
+        name = name,
+        primaryMuscle = primaryMuscle,
+        secondaryMuscles = secondaryMuscles.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+        equipment = equipment,
+    )
 
     fun setName(text: String) = _state.update { it.copy(name = text) }
 
@@ -149,7 +230,12 @@ class MakeWorkoutViewModel @Inject constructor(
     /** Points a row at an exercise the person picked from the library. */
     fun pickExercise(key: Int, exerciseId: String) = viewModelScope.launch {
         val e = training.exerciseAnyState(exerciseId) ?: return@launch
-        edit(key) { it.copy(exerciseId = e.id, exerciseName = e.name, kind = DraftKind.MATCHED, primaryMuscle = e.primaryMuscle, include = true) }
+        edit(key) {
+            it.copy(
+                exerciseId = e.id, exerciseName = e.name, kind = DraftKind.MATCHED, primaryMuscle = e.primaryMuscle, include = true,
+                keepWithoutEquipment = false, swappedFrom = null,
+            )
+        }
     }
 
     /** Rename a row that will be created (not a library match): its muscle guess follows the name until it is changed. */

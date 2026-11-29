@@ -249,22 +249,23 @@ fun ActiveWorkoutScreen(
                         ) { Text("Add an exercise", style = MaterialTheme.typography.labelLarge) }
                     }
                 } else {
-                    item(key = "card-${current.exercise.id}") {
+                    item(key = "card-${state.slotKey(current)}") {
                         ExerciseSetsCard(
                             item = current,
                             state = state,
                             canMoveUp = state.currentIndex > 0,
                             canMoveDown = state.currentIndex < state.prescriptions.lastIndex,
                             onOpenDetail = { detailFor = current.exercise.id },
-                            onSwap = { swapFor = current.exercise.id },
+                            onSwap = { swapFor = state.slotKey(current) },
                             onMove = { delta -> viewModel.move(state.currentIndex, delta) },
-                            onAddSet = { viewModel.addSet(current.exercise.id) },
+                            onAddSet = { viewModel.addSet(state.slotKey(current)) },
                             onShowPlates = { kg, label -> plateSheetFor = kg to label },
                             onLogSet = { setIndex, weightKg, reps, isFailure, rpe ->
                                 // Logging a set carries a paused workout on.
                                 if (paused) setPaused(false)
                                 viewModel.logSet(
                                     exerciseId = current.exercise.id,
+                                    programExerciseId = current.programExercise?.id,
                                     setIndex = setIndex,
                                     weightKg = weightKg,
                                     reps = reps,
@@ -290,16 +291,18 @@ fun ActiveWorkoutScreen(
                             onUndoSet = viewModel::deleteSet,
                             onSetEffort = viewModel::setEffort,
                             restSec = state.restSecFor(current),
-                            onOpenRest = { restSheetFor = current.exercise.id },
+                            onOpenRest = { restSheetFor = state.slotKey(current) },
                         )
                     }
-                    val others = state.prescriptions.withIndex().filter { it.index != state.currentIndex }
-                    if (others.isNotEmpty()) {
+                    // Every entry of the workout is listed, the one in hand marked, and the count is the number of entries: the
+                    // same exercise twice is two rows (each with its own sets).
+                    val entries = state.prescriptions.withIndex().toList()
+                    if (entries.size > 1) {
                         item(key = "next-head") {
                             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
-                                Text("Up next", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                Text("Up next", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                                 Text(
-                                    "${others.size} ${if (others.size == 1) "exercise" else "exercises"}",
+                                    "${entries.size} ${if (entries.size == 1) "exercise" else "exercises"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -307,9 +310,9 @@ fun ActiveWorkoutScreen(
                         }
                         item(key = "next-list") {
                             ListCard {
-                                others.forEachIndexed { n, (index, p) ->
+                                entries.forEachIndexed { n, (index, p) ->
                                     if (n > 0) ListDivider()
-                                    UpNextRow(p, state, onClick = { viewModel.pick(index) })
+                                    UpNextRow(p, state, isCurrent = index == state.currentIndex, onClick = { viewModel.pick(index) })
                                 }
                             }
                         }
@@ -364,7 +367,7 @@ fun ActiveWorkoutScreen(
 
     detailFor?.let { id -> ExerciseDetailSheet(exerciseId = id, onDismiss = { detailFor = null }) }
     restSheetFor?.let { id ->
-        val p = state.prescriptions.firstOrNull { it.exercise.id == id }
+        val p = state.prescriptions.firstOrNull { state.slotKey(it) == id }
         if (p != null) {
             RestSheet(
                 exerciseName = p.exercise.name,
@@ -382,9 +385,10 @@ fun ActiveWorkoutScreen(
         )
     }
     swapFor?.let { id ->
+        val swapping = state.prescriptions.firstOrNull { state.slotKey(it) == id }
         SwapSheet(
-            exerciseName = state.prescriptions.firstOrNull { it.exercise.id == id }?.exercise?.name.orEmpty(),
-            load = { viewModel.swapOptions(id) },
+            exerciseName = swapping?.exercise?.name.orEmpty(),
+            load = { swapping?.let { viewModel.swapOptions(it.exercise.id) }.orEmpty() },
             onPick = { newId -> viewModel.swap(id, newId); swapFor = null },
             onDismiss = { swapFor = null },
         )
@@ -668,9 +672,9 @@ private fun RestSheet(exerciseName: String, seconds: Int, onChange: (Int) -> Uni
 }
 
 @Composable
-private fun UpNextRow(p: ExercisePrescription, state: ActiveWorkoutUiState, onClick: () -> Unit) {
-    val done = state.setsFor(p.exercise.id).count { !it.isWarmup }
-    val planned = (p.prescription?.sets ?: 0) + (state.extraRows[p.exercise.id] ?: 0)
+private fun UpNextRow(p: ExercisePrescription, state: ActiveWorkoutUiState, isCurrent: Boolean, onClick: () -> Unit) {
+    val done = state.setsFor(p).count { !it.isWarmup }
+    val planned = maxOf((p.prescription?.sets ?: 0) + (state.extraRows[state.slotKey(p)] ?: 0), done)
     val finished = planned > 0 && done >= planned
     Row(
         modifier = Modifier
@@ -694,7 +698,9 @@ private fun UpNextRow(p: ExercisePrescription, state: ActiveWorkoutUiState, onCl
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (finished) {
+        if (isCurrent) {
+            Tag("Now")
+        } else if (finished) {
             Icon(IntakeIcons.Check, contentDescription = "Done", tint = MaterialTheme.intake.ok, modifier = Modifier.size(IconSize.Default))
         } else {
             Icon(IntakeIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.Default))
@@ -839,6 +845,22 @@ private fun ExerciseSetsCard(
             }
         }
 
+        state.equipmentNote(item)?.let { note ->
+            // Not in the person's equipment (My equipment): said plainly, with the swap sheet one tap away.
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Not in your equipment",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = note },
+                )
+                SoftButton(onClick = onSwap, small = true) {
+                    Icon(IntakeIcons.Swap, contentDescription = null, modifier = Modifier.size(IconSize.Small))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Swap", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
         item.programExercise?.notes?.takeIf { it.isNotBlank() }?.let { note ->
             Spacer(Modifier.height(6.dp))
             Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -604,8 +604,31 @@ class MigrationSchemaTest {
         // 6 -> 7 adds the video start second on workout exercises.
         statementsFrom(6, c).forEach { c.exec(it) }
         assertMatches(c, 7)
-        assertThat(IntakeDatabase.VERSION).isEqualTo(7)
+        // 7 -> 8 adds the program entry a set was logged against.
+        statementsFrom(7, c).forEach { c.exec(it) }
+        assertMatches(c, 8)
+        assertThat(IntakeDatabase.VERSION).isEqualTo(8)
         c.close()
+    }
+
+    @Test
+    fun migrationSevenToEightAddsANullableProgramEntryToSetsAndKeepsEveryRow() {
+        val v7 = createAt(7)
+        assertThat(entities(7).getValue("set_log")["fields"]!!.jsonArray.map { it.jsonObject["columnName"]!!.jsonPrimitive.content })
+            .doesNotContain("programExerciseId")
+        v7.exec("INSERT INTO exercise (id, name, primaryMuscle, secondaryMuscles, equipment, isBodyweight, defaultRestSec, notes, createdAt, updatedAt) VALUES ('e1', 'Deadlift', 'back', '', 'barbell', 0, 120, '', 1, 1)")
+        v7.exec("INSERT INTO workout_session (id, programDayId, startedAt, notes, createdAt, updatedAt) VALUES ('s1', NULL, 1, '', 1, 1)")
+        v7.exec("INSERT INTO set_log (id, sessionId, exerciseId, setIndex, weightKg, reps, isWarmup, isFailure, completedAt, createdAt, updatedAt) VALUES ('l1', 's1', 'e1', 0, 100.0, 5, 0, 0, 2, 2, 2)")
+        MIGRATION_7_8_STATEMENTS.forEach { v7.exec(it) }
+        // The old set is kept and names no entry (it counts for the first entry of its exercise); a new one can name its entry.
+        val old = v7.rows("SELECT weightKg, reps, programExerciseId FROM set_log WHERE id = 'l1'").single()
+        assertThat(old["weightKg"]).isEqualTo(100.0)
+        assertThat(old["reps"]).isEqualTo(5)
+        assertThat(old["programExerciseId"]).isNull()
+        v7.exec("INSERT INTO set_log (id, sessionId, exerciseId, setIndex, weightKg, reps, programExerciseId, isWarmup, isFailure, completedAt, createdAt, updatedAt) VALUES ('l2', 's1', 'e1', 0, 90.0, 8, 'pe2', 0, 0, 3, 3, 3)")
+        assertThat(v7.rows("SELECT programExerciseId FROM set_log WHERE id = 'l2'").single()["programExerciseId"]).isEqualTo("pe2")
+        assertMatches(v7, 8)
+        v7.close()
     }
 
     /** 4 -> 5 (round 4, custom drinks): one nullable column on `food`; every existing food is kept and has no recipe. */

@@ -43,6 +43,10 @@ data class DraftItem(
     val eachSide: Boolean = false,
     /** The video said "as many as you can" (AMRAP). */
     val amrap: Boolean = false,
+    /** The person chose "Keep it" for an exercise that needs equipment they do not have: it is not flagged again. */
+    val keepWithoutEquipment: Boolean = false,
+    /** Set when the person swapped this row from another exercise because of their equipment: the name it replaced. */
+    val swappedFrom: String? = null,
 )
 
 data class VideoWorkoutDraft(val source: DraftSource, val items: List<DraftItem>) {

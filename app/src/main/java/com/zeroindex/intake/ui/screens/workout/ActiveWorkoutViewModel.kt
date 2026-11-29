@@ -15,7 +15,10 @@ import com.zeroindex.intake.domain.training.RepTarget
 import com.zeroindex.intake.domain.training.UpNext
 import com.zeroindex.intake.domain.training.UpNextExercise
 import com.zeroindex.intake.domain.training.UpNextSet
+import com.zeroindex.intake.domain.training.SlotId
+import com.zeroindex.intake.domain.training.equipment.EquipmentCheck
 import com.zeroindex.intake.domain.training.WorkoutPause
+import com.zeroindex.intake.domain.training.WorkoutSlots
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.domain.training.PlateCalculator
 import com.zeroindex.intake.domain.training.PlateLoad
@@ -53,9 +56,9 @@ data class ActiveWorkoutUiState(
     val history: Map<String, List<SetResult>> = emptyMap(),
     /** Set id to the record it set (only sets that are one). */
     val records: Map<String, PrKind> = emptyMap(),
-    /** "+ Add set" taps per exercise this session. */
+    /** "+ Add set" taps per workout entry this session (keyed by [slotKey]). */
     val extraRows: Map<String, Int> = emptyMap(),
-    /** Rest length per exercise chosen in this session only (0 is no timer); the program is not changed. */
+    /** Rest length per workout entry (keyed by [slotKey]) chosen in this session only (0 is no timer); the program is not changed. */
     val restOverrides: Map<String, Int> = emptyMap(),
     /** Pause state of this workout's clock, or null when it was never paused. */
     val pause: WorkoutPause? = null,
@@ -68,13 +71,26 @@ data class ActiveWorkoutUiState(
     /** At least one working set has been logged. */
     val hasWorkingSets: Boolean get() = loggedSets.any { !it.isWarmup }
 
+    /** The entries of the workout, in order. The same exercise can appear twice; each entry owns its own sets. */
+    val slotIds: List<SlotId>
+        get() = prescriptions.map { SlotId(it.programExercise?.id, it.exercise.id) }
+
+    /** The logged sets of each entry, in entry order, each sorted by set number. */
+    private val slotSets: List<List<SetLogEntity>> by lazy(LazyThreadSafetyMode.NONE) {
+        WorkoutSlots.group(slotIds, loggedSets, { it.programExerciseId }, { it.exerciseId })
+            .map { list -> list.sortedBy { it.setIndex } }
+    }
+
     private val slots: List<SessionProgress.Slot>
-        get() = prescriptions.map { p ->
+        get() = prescriptions.mapIndexed { i, p ->
             SessionProgress.Slot(
-                plannedSets = (p.prescription?.sets ?: 0) + (extraRows[p.exercise.id] ?: 0),
-                loggedWorkingSets = setsFor(p.exercise.id).count { !it.isWarmup },
+                plannedSets = (p.prescription?.sets ?: 0) + (extraRows[slotKey(p)] ?: 0),
+                loggedWorkingSets = slotSets.getOrNull(i).orEmpty().count { !it.isWarmup },
             )
         }
+
+    /** The key of one entry for per-entry session state (extra rows, rest overrides). */
+    fun slotKey(p: ExercisePrescription): String = SlotId(p.programExercise?.id, p.exercise.id).key
 
     val totalSets: Int get() = SessionProgress.total(slots)
     val doneSets: Int get() = SessionProgress.done(slots)
@@ -87,19 +103,19 @@ data class ActiveWorkoutUiState(
 
     /** Seconds of rest after a set of [p]: this session's choice, else the program's, else the exercise's own. */
     fun restSecFor(p: ExercisePrescription): Int =
-        restOverrides[p.exercise.id] ?: p.programExercise?.restSec ?: p.exercise.defaultRestSec
+        restOverrides[slotKey(p)] ?: p.programExercise?.restSec ?: p.exercise.defaultRestSec
 
     /** The next set still to do, with the plan's target numbers: what the rest strip shows as Up next. */
     val upNext: UpNextSet?
         get() = UpNext.find(
-            prescriptions.map { p ->
+            prescriptions.mapIndexed { i, p ->
                 val pr = p.prescription
                 val amrap = pr != null && RepTarget.isAmrap(pr.repsMin, pr.repsMax)
                 val last = p.lastSession.maxByOrNull { it.weightKg }
                 UpNextExercise(
                     name = p.exercise.name,
-                    loggedSetIndexes = setsFor(p.exercise.id).filter { !it.isWarmup }.map { it.setIndex }.toSet(),
-                    plannedSets = (pr?.sets ?: 0) + (extraRows[p.exercise.id] ?: 0),
+                    loggedSetIndexes = slotSets.getOrNull(i).orEmpty().filter { !it.isWarmup }.map { it.setIndex }.toSet(),
+                    plannedSets = (pr?.sets ?: 0) + (extraRows[slotKey(p)] ?: 0),
                     weightKg = pr?.weightKg?.takeIf { it > 0 } ?: last?.weightKg ?: 0.0,
                     reps = if (amrap) null else pr?.repsMin ?: last?.reps,
                     bodyweight = p.exercise.isBodyweight,
@@ -108,8 +124,22 @@ data class ActiveWorkoutUiState(
             currentIndex,
         )
 
-    fun setsFor(exerciseId: String): List<SetLogEntity> =
-        loggedSets.filter { it.exerciseId == exerciseId }.sortedBy { it.setIndex }
+    /**
+     * "Needs a leg press, not in your equipment" for an exercise the person cannot do with the equipment they ticked, else
+     * null. Never for bodyweight or unnamed equipment, and never until they have set their equipment (My equipment).
+     */
+    fun equipmentNote(p: ExercisePrescription): String? {
+        val profile = settings.profile
+        if (!EquipmentCheck.hasBeenSet(profile.equipmentItems)) return null
+        return EquipmentCheck.note(p.exercise.name, p.exercise.equipment, profile.effectiveEquipmentItems)
+    }
+
+    /** The sets logged against workout entry [index] (not every set of that exercise: a repeated exercise has one entry each). */
+    fun setsForSlot(index: Int): List<SetLogEntity> = slotSets.getOrNull(index).orEmpty()
+
+    /** The sets logged against the entry [p]. */
+    fun setsFor(p: ExercisePrescription): List<SetLogEntity> =
+        setsForSlot(prescriptions.indexOfFirst { slotKey(it) == slotKey(p) })
 
     /** SPEC §10: which plates per side for a weight. */
     fun plateLoad(weightKg: Double): PlateLoad = PlateCalculator.calculate(
@@ -248,18 +278,19 @@ class ActiveWorkoutViewModel @Inject constructor(
     }
 
     /** "+ Add set": one more row for this exercise. */
-    fun addSet(exerciseId: String) {
-        extraRows.value = extraRows.value + (exerciseId to ((extraRows.value[exerciseId] ?: 0) + 1))
-        messages.post(com.zeroindex.intake.ui.AppMessage("Set added to this exercise.", "Undo") { undoAddSet(exerciseId) })
+    fun addSet(slotKey: String) {
+        extraRows.value = extraRows.value + (slotKey to ((extraRows.value[slotKey] ?: 0) + 1))
+        messages.post(com.zeroindex.intake.ui.AppMessage("Set added to this exercise.", "Undo") { undoAddSet(slotKey) })
     }
 
     /** Undo for [addSet]: takes the extra row out again, unless a set has been logged into it since (nothing logged is ever hidden). */
-    private fun undoAddSet(exerciseId: String) {
+    private fun undoAddSet(slotKey: String) {
         val state = uiState.value
-        val planned = state.prescriptions.firstOrNull { it.exercise.id == exerciseId }?.prescription?.sets ?: 0
-        val extra = extraRows.value[exerciseId] ?: 0
-        val logged = state.setsFor(exerciseId).count { !it.isWarmup }
-        if (extra > 0 && planned + extra > logged) extraRows.value = extraRows.value + (exerciseId to extra - 1)
+        val p = state.prescriptions.firstOrNull { state.slotKey(it) == slotKey } ?: return
+        val planned = p.prescription?.sets ?: 0
+        val extra = extraRows.value[slotKey] ?: 0
+        val logged = state.setsFor(p).count { !it.isWarmup }
+        if (extra > 0 && planned + extra > logged) extraRows.value = extraRows.value + (slotKey to extra - 1)
     }
 
     /** Move an exercise one place earlier or later (a rack might be taken). */
@@ -275,6 +306,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     /** The exercises that could stand in for [exerciseId], best first: same muscles, then what the person owns. */
     suspend fun swapOptions(exerciseId: String): List<RankedSwap> {
         val current = prescriptions.value.firstOrNull { it.exercise.id == exerciseId }?.exercise ?: return emptyList()
+        // (A repeated exercise has the same alternatives at each entry, so the first entry is enough.)
         val profile = settingsRepository.settings.first().profile
         val owned = profile.equipment
         val inSession = prescriptions.value.map { it.exercise.id }.toSet()
@@ -291,8 +323,8 @@ class ActiveWorkoutViewModel @Inject constructor(
      * Replaces [exerciseId] with [newId] for this session only. The new exercise keeps the plan's sets and rep range; the
      * weight is its own last working weight, or a conservative estimate from the weight of the one it replaces.
      */
-    fun swap(exerciseId: String, newId: String) = viewModelScope.launch {
-        val index = prescriptions.value.indexOfFirst { it.exercise.id == exerciseId }
+    fun swap(slotKey: String, newId: String) = viewModelScope.launch {
+        val index = prescriptions.value.indexOfFirst { SlotId(it.programExercise?.id, it.exercise.id).key == slotKey }
         if (index < 0) return@launch
         val old = prescriptions.value[index]
         val fresh = repository.freestylePrescription(newId, sessionId) ?: return@launch
@@ -333,10 +365,12 @@ class ActiveWorkoutViewModel @Inject constructor(
         isWarmup: Boolean,
         isFailure: Boolean,
         restTakenSec: Int?,
+        programExerciseId: String? = null,
     ) = viewModelScope.launch {
         repository.logSet(
             sessionId = sessionId,
             exerciseId = exerciseId,
+            programExerciseId = programExerciseId,
             setIndex = setIndex,
             weightKg = weightKg,
             reps = reps,
@@ -353,8 +387,8 @@ class ActiveWorkoutViewModel @Inject constructor(
     fun setEffort(setId: String, rpe: Double?) = viewModelScope.launch { repository.setEffort(setId, rpe) }
 
     /** Rest length for one exercise for the rest of this session. 0 is no timer. */
-    fun setRest(exerciseId: String, seconds: Int) {
-        restOverrides.value = restOverrides.value + (exerciseId to seconds.coerceAtLeast(0))
+    fun setRest(slotKey: String, seconds: Int) {
+        restOverrides.value = restOverrides.value + (slotKey to seconds.coerceAtLeast(0))
     }
 
     /** Pauses the workout clock, or carries on. The rest timer follows (the screen tells the timer service). */
