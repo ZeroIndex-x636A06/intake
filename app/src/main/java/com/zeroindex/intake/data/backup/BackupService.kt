@@ -102,11 +102,15 @@ class BackupService @Inject constructor(
     @Suppress("UNCHECKED_CAST") // each table's rows are encoded with that table's own serializer
     private fun <T : Audited> BackupTable<out Audited>.typed() = this as BackupTable<T>
 
-    suspend fun exportJson(): ByteArray {
-        val tableJson = tables.associate { table ->
+    /** [onTable] gets (tables done, tables in all) as each table is read. */
+    suspend fun exportJson(onTable: (Int, Int) -> Unit = { _, _ -> }): ByteArray {
+        val tableJson = LinkedHashMap<String, JsonArray>()
+        tables.forEachIndexed { index, table ->
+            onTable(index, tables.size)
             val t = table.typed<Audited>()
-            t.name to JsonArray(t.read().map { json.encodeToJsonElement(t.serializer, it) })
+            tableJson[t.name] = JsonArray(t.read().map { json.encodeToJsonElement(t.serializer, it) })
         }
+        onTable(tables.size, tables.size)
         val root = JsonObject(
             mapOf(
                 "format" to JsonPrimitive(FORMAT),
@@ -122,10 +126,11 @@ class BackupService @Inject constructor(
     }
 
     /** Export, optionally sealed with a passphrase; records the export for the 30-day prompt. */
-    suspend fun exportBytes(passphrase: CharArray?): ByteArray {
-        val plain = exportJson()
+    suspend fun exportBytes(passphrase: CharArray?, onTable: (Int, Int) -> Unit = { _, _ -> }, onEncrypting: () -> Unit = {}): ByteArray {
+        val plain = exportJson(onTable)
         // Key derivation is slow on purpose; keep it off the main thread.
         val out = if (passphrase != null && passphrase.isNotEmpty()) {
+            onEncrypting()
             withContext(Dispatchers.Default) { BackupCrypto.encrypt(plain, passphrase) }
         } else {
             plain
@@ -140,12 +145,17 @@ class BackupService @Inject constructor(
      * Decrypts (slow key derivation) and parses off the main thread. Throws [WrongPassphraseException] or an
      * [ImportException] whose message is plain language; never a raw parser message.
      */
-    suspend fun preview(bytes: ByteArray, passphrase: CharArray? = null): ImportPreview =
-        withContext(Dispatchers.Default) { previewBlocking(bytes, passphrase) }
+    suspend fun preview(
+        bytes: ByteArray,
+        passphrase: CharArray? = null,
+        onUnlocking: () -> Unit = {},
+        onTable: (Int, Int) -> Unit = { _, _ -> },
+    ): ImportPreview = withContext(Dispatchers.Default) { previewBlocking(bytes, passphrase, onUnlocking, onTable) }
 
-    private suspend fun previewBlocking(bytes: ByteArray, passphrase: CharArray?): ImportPreview {
+    private suspend fun previewBlocking(bytes: ByteArray, passphrase: CharArray?, onUnlocking: () -> Unit, onTable: (Int, Int) -> Unit): ImportPreview {
         val plain = if (BackupCrypto.isEncrypted(bytes)) {
             if (passphrase == null) throw ImportException("This backup is encrypted. Enter its passphrase.")
+            onUnlocking()
             try {
                 BackupCrypto.decrypt(bytes, passphrase)
             } catch (e: BackupCrypto.WrongPassphrase) {
@@ -178,9 +188,10 @@ class BackupService @Inject constructor(
         } ?: throw ImportException(ImportMessages.NO_TABLES)
 
         val rows = LinkedHashMap<String, List<Audited>>()
-        val plans = tables.mapNotNull { table ->
+        val plans = tables.mapIndexedNotNull { index, table ->
+            onTable(index, tables.size)
             val t = table.typed<Audited>()
-            val element = incoming[t.name] ?: return@mapNotNull null
+            val element = incoming[t.name] ?: return@mapIndexedNotNull null
             val decoded = try {
                 element.jsonArray.map { json.decodeFromJsonElement(t.serializer, LegacyRows.upgrade(t.name, it)) }
             } catch (e: SerializationException) {
@@ -212,12 +223,13 @@ class BackupService @Inject constructor(
      * Writes exactly what [preview] showed, in one transaction. Settings are written only when [restoreSettings] is
      * true (the person confirmed the listed differences), and then only the listed ones.
      */
-    suspend fun apply(preview: ImportPreview, restoreSettings: Boolean = false) {
+    suspend fun apply(preview: ImportPreview, restoreSettings: Boolean = false, onTable: (Int, Int) -> Unit = { _, _ -> }) {
         db.withTransaction {
-            tables.forEach { table ->
+            tables.forEachIndexed { index, table ->
+                onTable(index, tables.size)
                 val t = table.typed<Audited>()
-                val plan = preview.plans.firstOrNull { it.table == t.name } ?: return@forEach
-                if (plan.writes.isEmpty()) return@forEach
+                val plan = preview.plans.firstOrNull { it.table == t.name } ?: return@forEachIndexed
+                if (plan.writes.isEmpty()) return@forEachIndexed
                 val toWrite = preview.rows[t.name].orEmpty().mapNotNull { row ->
                     val target = plan.writes[row.id] ?: return@mapNotNull null
                     if (target != row.id) t.withId?.invoke(row, target) ?: row else row

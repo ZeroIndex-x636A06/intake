@@ -3,6 +3,23 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## Background tasks and live updates (branch `agent/background-progress`, no schema change)
+
+- New: `domain/task/` (task model, stage plans, menu import and backup stages, notification text, progress throttle, workout live
+  text, tests in `TaskLogicTest.kt`), `data/task/` (`BackgroundTaskManager`, `TaskNotifier`, the runners, input and result files,
+  in-memory secrets), `work/BackgroundTaskWorker.kt`, `ui/task/TaskPermissionHost.kt`, `timer/WorkoutLiveUpdate.kt`.
+- Moved onto it: menu import (link, PDF, text, nutrition menu), backup export, backup read and apply, video downloads, captions,
+  AI workout draft. The inventory with what stayed and why is in `docs/FEATURES.md` section 11.
+- `MenuIngestor` reports phase and counts (requests, dishes) and saves a staged import in one transaction. `BackupService` reports
+  tables. `VideoDownloads` now enqueues a task and derives its state from it.
+- The rest timer notification is now the workout notification: a chronometer countdown instead of a post per second, "+30 s",
+  segments per exercise entry.
+- Manifest: `FOREGROUND_SERVICE_DATA_SYNC`, `POST_PROMOTED_NOTIFICATIONS`, WorkManager's foreground service with type dataSync, a
+  Retry receiver.
+- Verified: unit tests, lint 0 errors, `MigrationSchemaTest`. See the smoke results below for what was seen on the emulator
+  (Android 11). Not seen on any device: the promoted live update (Android 16), Samsung Now Bar. Not run with a real AI: the AI menu
+  import and the AI workout draft were exercised only up to their failure path (no network, no key).
+
 ## Owner report fixes: repeated exercises and equipment (branch `agent/video-workout-equipment`, schema v8)
 
 Owner tested build 26112917. Fixed: the same exercise twice in a day no longer shares sets (`set_log.programExerciseId`, `MIGRATION_7_8`, `MigrationSchemaTest` case, `WorkoutSlots`), Up next lists every entry with "Now" and a true count, the header counts per entry (`ActiveWorkoutUiStateTest`), the Up next heading uses the on-surface colour, the PR label under PREVIOUS uses the short chip wording. New: `EquipmentCheck` (domain, `EquipmentCheckTest`), My equipment as a Train row and a page (`Route.MyEquipment`, `ui/components/MyEquipment.kt`, lazy list `equipmentChecklistItems`), equipment flags with Swap / Keep it / Pick another on Make this a workout, "Not in your equipment" + Swap in the active workout. Details and what was seen: `docs/QA-LOG.md` "Fixes after owner report (Nov 29)". Verified: unit tests (0 failures), app and wear lint 0 errors, emulator smoke (phone30) of the flows above. **Not seen on a device:** any of it on a phone, the watch with a repeated exercise (shows the first entry only), resume after process death, a repeat added with Add exercise (it jumps to the existing entry), the PR label, light theme of the new rows. A long ModalBottomSheet caused emulator ANRs, so My equipment is a page; the cause is unknown.

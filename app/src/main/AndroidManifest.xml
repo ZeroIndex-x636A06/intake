@@ -45,6 +45,11 @@
     <!-- Cook mode's step timers can run longer than a short service allows. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Long background tasks (menu import, export and import, downloads) run as expedited work with a foreground
+         service of type dataSync and a progress notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Android 16: lets a running task and the active workout ask to be a promoted "live update". Off by the person: ordinary notification. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -103,6 +108,17 @@
             android:name=".timer.TimerService"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+
+        <!-- WorkManager's own foreground service, declared with the dataSync type the background tasks use. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge"
+            tools:replace="android:foregroundServiceType"
+            xmlns:tools="http://schemas.android.com/tools" />
+        <!-- The Retry button of a failed background task's notification. -->
+        <receiver android:name=".data.task.TaskActionReceiver" android:exported="false" />
 
         <!-- WorkManager is initialised through Hilt rather than on startup. -->
         <provider

@@ -1046,3 +1046,85 @@ preview; watch NFC write sheet; script diagnostics sheet.
 - Works with no network, no account and no AI: logging, the offline food database, your foods and recipes, plans, templates,
   allergens, targets, the coach rules, training, progress and backups. The watch remote needs the phone to be reachable to
   apply its requests.
+
+## 11. Background tasks and live updates
+
+Long actions keep running when the screen or the app is left, with a progress notification. One shared framework runs
+them: `data/task/` (the manager, the runners, the notifier), `work/BackgroundTaskWorker.kt` (expedited WorkManager work with
+a foreground service of type dataSync) and `domain/task/` (the model, progress maths, notification text; unit-tested).
+
+**What runs in the background.** Menu import (a link, a picked PDF, pasted text, and the nutrition menu for an allergen chart),
+backup export, reading a backup file, applying a reviewed backup, video downloads (yt-dlp), "Get transcript" (yt-dlp captions)
+and "Improve with AI" on a video's workout draft. Each starts only from a person's tap.
+
+**The notification.** One channel, "Background tasks". While running it shows the title, the stage ("Reading the menu",
+"Matching allergens: 21 of 42 dishes", "Saving 42 dishes"), a progress bar and a Cancel button. Tapping it opens the screen that
+shows the task. When the task ends it is replaced by "42 dishes read from Joe's Diner. Review them to save." (tap to open the
+review) or by "<Task> failed" with the reason and a Retry button (only when trying again could help). A cancelled task leaves
+nothing in the tray.
+
+**Real progress only.** Menu import: bytes of a download, requests done over requests planned for a PDF read a few pages at a
+time, dishes checked over dishes found, then the save. Backup: tables collected over tables, bytes written over bytes, tables
+merged over tables. Downloads: yt-dlp's own percentage (it reports no byte counts). Anything that cannot say how far it is
+(encryption, a single AI request, captions) shows an indeterminate bar, never a made-up percentage.
+
+**In the app.** The menu screen, Settings > Sync and export, the video screens and Make this a workout show the same progress from
+the same WorkManager state and pick it up again when the person comes back. A finished menu import is already waiting under
+"To review"; closing the app does not lose it.
+
+**If the process is ended mid-task.** The save at the end of every task is one database transaction, so there is never half a
+result. Downloads and captions start again by themselves (they are safe to repeat). Menu import, exports, reading a backup,
+applying a backup and the AI workout draft fail cleanly with "It was interrupted when the app was closed. Nothing was saved.
+Tap Retry"; they are never run again without a tap, and nothing AI-related is repeated on its own. A backup passphrase and the
+parsed backup waiting for "Apply" are kept in memory only, so these need to be started again after the app is closed.
+
+**Notification permission (Android 13 and later).** Asked once, when a long task first starts, with a short explanation. If it is
+declined the task still runs and the in-app progress still shows (the foreground service is not blocked by it).
+
+**Why WorkManager expedited work with a dataSync foreground service.** The work moves data (files, network, the database) and is
+started by a tap while the app is in front, which is what expedited work is for, and it falls back to ordinary work when the
+expedited quota is used up. User-initiated data transfer jobs (Android 14) were considered: they need a raw JobScheduler job and
+a second code path for Android 10 to 13, and WorkManager cannot schedule them. On Android 15 the dataSync type has a six-hour
+limit per day; every task here takes minutes, and a task stopped for that reason ends as an interrupted task (above).
+
+### Live updates (Android 16)
+
+The running-task notification and the active workout notification ask to be promoted live updates
+(`setRequestPromotedOngoing`, the `POST_PROMOTED_NOTIFICATIONS` permission, `NotificationCompat.ProgressStyle` with segments).
+Both are ongoing, titled, use no custom views, are not colorized and use a standard style. They show a short chip text ("3/8"
+pages or sets, "42%"). If the person has turned promotion off for the app, or the phone is older than Android 16, the same
+notification is the ordinary progress notification.
+
+- **Menu import** has one segment per stage (opening, reading, matching, saving); other tasks have one segment.
+- **Active workout.** One notification for the workout and its rest timer (the existing timer notification, extended, not a
+  second one). It shows the workout name, the current exercise and "Set 2 of 4", a bar with one segment per exercise entry (as
+  long as its planned sets, from the per-entry set totals), and the elapsed time as a chronometer. During a rest it switches to a
+  countdown chronometer and the chip counts down on its own; "+30 s" and "Skip rest" are its actions, and tapping it opens the
+  workout. It is updated when the state changes (a set logged, an exercise picked, paused), never every second. There is no "Log
+  set" button: a set needs a weight and reps, so it is not logged from a notification.
+- **Samsung One UI 8 and the Now Bar.** One UI 8 is meant to show standard Android 16 live updates in the Now Bar. Older One UI
+  versions show live-update content in the Now Bar only for apps on Samsung's partner allowlist, which Intake is not on, so
+  there they get the ordinary notification.
+- **Not seen on a device.** The development emulator is Android 11, so the promoted form (chip, lock screen, Now Bar) has not
+  been seen on any device. What was checked is the fallback notification and the unit-tested text, segment and countdown
+  logic (`domain/task/`).
+
+### Inventory of long actions, and what each does now
+
+| Action | Before | Now |
+| --- | --- | --- |
+| Menu import: link, PDF, pasted text, nutrition menu | ViewModel scope; died with the screen | Background task, notification, Cancel, review waits |
+| Weekly menu refresh | WorkManager periodic (opt-in) | Unchanged |
+| Backup export (JSON, encrypted or not) | ViewModel scope | Background task |
+| Backup import: read file, apply | ViewModel scope | Background tasks (read, then apply after review) |
+| Video download (yt-dlp) | App-lifetime coroutine, no notification | Background task |
+| Transcript fetch (yt-dlp) | ViewModel scope | Background task |
+| Video to workout: AI "Improve" | ViewModel scope | Background task |
+| Video to workout: local draft, pasted text | Instant, in the screen | Unchanged (milliseconds) |
+| AI photo meal estimate | ViewModel scope, one vision request | Unchanged: one short request in the middle of a capture and review flow |
+| Recipe from a link, AI recipe parse | ViewModel scope, one page and at most one request | Unchanged: short, needs the preview in front of the person |
+| CSV exports, progress photos zip | ViewModel scope | Unchanged: local, fast (photos zip is the one to move next) |
+| Healthier nearby search | ViewModel scope, several small imports | Unchanged: interactive, per-row results |
+| Program import (text) | ViewModel scope | Unchanged: local parse, instant |
+| Device sync, Health Connect sync | WorkManager / debounced | Unchanged |
+| Food reference database | Bundled in the APK | Nothing to run |

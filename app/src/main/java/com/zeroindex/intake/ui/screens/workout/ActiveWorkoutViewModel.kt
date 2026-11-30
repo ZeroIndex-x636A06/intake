@@ -42,6 +42,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -91,6 +93,10 @@ data class ActiveWorkoutUiState(
 
     /** The key of one entry for per-entry session state (extra rows, rest overrides). */
     fun slotKey(p: ExercisePrescription): String = SlotId(p.programExercise?.id, p.exercise.id).key
+
+    /** Sets planned and logged for each entry, in entry order: what the workout's live notification draws as segments. */
+    val entryProgress: List<com.zeroindex.intake.domain.task.EntryProgress>
+        get() = slots.map { com.zeroindex.intake.domain.task.EntryProgress(it.plannedSets, it.loggedWorkingSets) }
 
     val totalSets: Int get() = SessionProgress.total(slots)
     val doneSets: Int get() = SessionProgress.done(slots)
@@ -161,6 +167,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val pauseStore: WorkoutPauseStore,
     private val messages: com.zeroindex.intake.ui.AppMessages,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -206,6 +213,25 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     init {
         load()
+        // The workout's live notification follows the state: a post per change (a set, a pick, a pause), never per second.
+        viewModelScope.launch {
+            uiState.map { s ->
+                val session = s.session
+                if (s.loading || session == null || session.finishedAt != null) null
+                else com.zeroindex.intake.timer.WorkoutLiveUpdate.Snapshot(
+                    sessionId = sessionId,
+                    workoutName = s.title,
+                    exercise = s.current?.exercise?.name,
+                    entries = s.entryProgress,
+                    currentIndex = s.currentIndex,
+                    startedAtMs = session.startedAt,
+                    pausedMs = s.pause?.pausedMs ?: 0L,
+                    pausedSince = s.pause?.pausedSince,
+                )
+            }.distinctUntilChanged().collect { snap ->
+                if (snap != null) com.zeroindex.intake.timer.WorkoutLiveUpdate.update(appContext, snap)
+            }
+        }
     }
 
     /** Which of the logged sets set a record, in the order they were done: earlier sets of the day count as history too. */
@@ -401,6 +427,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     fun finish(onFinished: (sessionId: String) -> Unit) = viewModelScope.launch {
         val paused = pauseStore.finish(sessionId, System.currentTimeMillis())
         repository.finishSession(sessionId, pausedMs = paused.pausedMs, reopenGapMs = paused.reopenGapMs, reopenedAt = paused.reopenedAt)
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
         onFinished(sessionId)
     }
 
@@ -408,6 +435,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     fun finishAt(finishAt: Long?, onFinished: (sessionId: String) -> Unit) = viewModelScope.launch {
         val reopen = pauseStore.forSession(sessionId)
         repository.finishSession(sessionId, finishAt, reopenGapMs = reopen?.reopenGapMs ?: 0L, reopenedAt = reopen?.reopenedAt)
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
         onFinished(sessionId)
     }
 
@@ -415,6 +443,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     fun discard(onDone: () -> Unit) = viewModelScope.launch {
         repository.discardSession(sessionId)
         pauseStore.clear(sessionId)
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
         onDone()
     }
 

@@ -8,6 +8,13 @@ import androidx.lifecycle.viewModelScope
 import com.zeroindex.intake.data.ai.AiError
 import com.zeroindex.intake.data.ai.menu.MenuIngestor
 import com.zeroindex.intake.data.ai.menu.MenuProgress
+import com.zeroindex.intake.data.task.BackgroundTaskManager
+import com.zeroindex.intake.data.task.MenuImportNotes
+import com.zeroindex.intake.data.task.MenuImportRunner
+import com.zeroindex.intake.domain.task.BackgroundTask
+import com.zeroindex.intake.domain.task.TaskKind
+import com.zeroindex.intake.domain.task.TaskState
+import kotlinx.serialization.json.Json
 import com.zeroindex.intake.data.ai.menu.MenuImportException
 import com.zeroindex.intake.data.ai.menu.MenuNoTableException
 import com.zeroindex.intake.data.ai.menu.PdfRoute
@@ -96,6 +103,8 @@ class MenuSourcesViewModel @Inject constructor(
     private val clock: Clock,
     private val settings: SettingsRepository,
     private val allergens: com.zeroindex.intake.data.repository.AllergenRepository,
+    private val tasks: BackgroundTaskManager,
+    private val appMessages: com.zeroindex.intake.ui.AppMessages,
 ) : ViewModel() {
 
     val sources: StateFlow<List<MenuSourceEntity>> =
@@ -158,11 +167,77 @@ class MenuSourcesViewModel @Inject constructor(
         run(source)
     }
 
-    private var importJob: Job? = null
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** Ids of the import tasks this screen has seen running: when one of them ends, the screen shows its outcome. */
+    private val tracked = HashSet<String>()
+    private val handled = HashSet<String>()
+    private var currentTaskId: String? = null
+
+    /** What each running import was for, so a "no table found" answer can offer the AI step for the right source. */
+    private val inFlight = HashMap<String, Pair<MenuSourceEntity, MenuSourceEntity?>>()
+
+    init {
+        // The same task the notification shows: leaving the screen or the app does not stop it, and coming back picks it up.
+        viewModelScope.launch { tasks.observeKind(TaskKind.MENU_IMPORT).collect { onTasks(it) } }
+        // A tap on the "done" notification: open that import's review.
+        viewModelScope.launch {
+            appMessages.reviewRequest.collect { id ->
+                if (id != null) {
+                    menuDao.source(id)?.let(::reviewStaged)
+                    appMessages.reviewConsumed()
+                }
+            }
+        }
+    }
+
+    private suspend fun onTasks(list: List<BackgroundTask>) {
+        val running = list.firstOrNull { it.isRunning }
+        currentTaskId = running?.id
+        if (running != null) tracked += running.id
+        _state.update { it.copy(running = running?.let { t -> MenuProgress(t.stage, t.progress.fractionOrNull) }) }
+        list.filter { it.state.isFinished && it.id in tracked && handled.add(it.id) }.forEach { finished(it) }
+    }
+
+    private suspend fun finished(task: BackgroundTask) {
+        val context = inFlight.remove(task.key)
+        when (task.state) {
+            TaskState.DONE -> {
+                val source = menuDao.source(task.key) ?: return
+                val items = ingestor.loadStaged(source)
+                val notes = tasks.result(TaskKind.MENU_IMPORT, task.key)
+                    ?.let { runCatching { json.decodeFromString(MenuImportNotes.serializer(), it) }.getOrNull() } ?: MenuImportNotes()
+                _state.update {
+                    it.copy(
+                        running = null, nutritionPrompt = null, openSourceId = null,
+                        review = Review(source, items, notes.warnings, notes.readOnPhone, notes.chartNote),
+                    )
+                }
+                tasks.dismiss(task)
+            }
+            TaskState.FAILED -> {
+                if (task.outcome == MenuImportRunner.NO_TABLE && context != null) {
+                    val reason = task.failure ?: "No nutrition table was found."
+                    // Nothing was sent anywhere. Say why, and let the person choose the AI path (a tap, never automatic).
+                    _state.update {
+                        if (context.second != null) it.copy(running = null, nutritionAiOffer = NutritionAiOffer(context.first, context.second!!, reason))
+                        else it.copy(running = null, aiOffer = AiOffer(context.first, reason))
+                    }
+                } else {
+                    val reason = task.failure ?: "The import failed. Try again, or paste the menu text."
+                    val src = context?.first
+                    val refused = src?.takeIf { it.kind == MenuSourceKind.URL && DownloadClassifier.offersFilePicker(reason) }
+                    _state.update { it.copy(running = null, error = reason, refusedSource = refused) }
+                }
+                tasks.dismiss(task)
+            }
+            else -> _state.update { it.copy(running = null) }
+        }
+    }
 
     /**
-     * Imports [source]. The work runs off the main thread (see [MenuIngestor.stage]); progress is shown with a
-     * Cancel that stops the download or the request in flight and puts the source back as it was.
+     * Imports [source] as a background task: it keeps going when this screen or the app is left, with a progress notification
+     * and Cancel, and the review is waiting when the person comes back. A tap starts it; nothing here starts one by itself.
      */
     fun run(source: MenuSourceEntity, pdfRoute: PdfRoute = PdfRoute.PHONE_ONLY) {
         // A link is tried even with AI off: a page that publishes its menu as structured data is read with no model,
@@ -175,35 +250,20 @@ class MenuSourcesViewModel @Inject constructor(
                 return
             }
         }
-        if (importJob?.isActive == true) return
-        _state.update { it.copy(running = MenuProgress("Starting…"), error = null, refusedSource = null, aiOffer = null) }
-        importJob = viewModelScope.launch {
-            // A source that is not saved yet is a new import: it is written only when the import succeeds, and a failed
-            // one leaves no row behind. A saved source keeps its status, as before.
-            val saved = menuDao.source(source.id) != null
-            if (saved) menuDao.upsertSource(source.copy(lastStatus = MenuRunStatus.RUNNING, updatedAt = clock.nowMillis()))
-            try {
-                val outcome = ingestor.stage(source, AiTrigger.USER_ACTION, onProgress = { progress ->
-                    _state.update { s -> if (s.running != null) s.copy(running = progress) else s }
-                }, pdfRoute = pdfRoute)
-                keepForReview(source, outcome.items)
-                _state.update { it.copy(running = null, review = Review(source, outcome.items, outcome.warnings, outcome.readOnPhone, outcome.chartNote)) }
-            } catch (e: MenuNoTableException) {
-                // Nothing was sent anywhere. Say why, and let the person choose the AI path.
-                if (saved) ingestor.markFailed(source, e.message ?: "No nutrition table was found.")
-                _state.update { it.copy(running = null, aiOffer = AiOffer(source, e.message ?: "No nutrition table was found.")) }
-            } catch (e: CancellationException) {
-                // Cancel was pressed: the source goes back to how it was before this run.
-                if (saved) withContext(NonCancellable) { menuDao.upsertSource(source) }
-                _state.update { it.copy(running = null) }
-                throw e
-            } catch (e: Exception) {
-                val reason = (e as? AiError)?.message ?: (e as? MenuImportException)?.message ?: "The import failed. Try again, or paste the menu text."
-                if (saved) ingestor.markFailed(source, reason)
-                val refused = source.takeIf { it.kind == MenuSourceKind.URL && DownloadClassifier.offersFilePicker(reason) }
-                _state.update { it.copy(running = null, error = reason, refusedSource = refused) }
-            }
+        startTask(source, pdfRoute, chart = null)
+    }
+
+    private fun startTask(source: MenuSourceEntity, route: PdfRoute, chart: MenuSourceEntity?) {
+        if (_state.value.running != null) return
+        val key = (chart ?: source).id
+        val params = buildMap {
+            put(MenuImportRunner.P_SOURCE, json.encodeToString(MenuSourceEntity.serializer(), source))
+            put(MenuImportRunner.P_ROUTE, route.name)
+            chart?.let { put(MenuImportRunner.P_CHART, json.encodeToString(MenuSourceEntity.serializer(), it)) }
         }
+        inFlight[key] = (chart ?: source) to chart?.let { source }
+        _state.update { it.copy(running = MenuProgress("Starting…"), error = null, refusedSource = null, aiOffer = null, nutritionAiOffer = null) }
+        tasks.start(TaskKind.MENU_IMPORT, key, "Menu import: ${(chart ?: source).restaurantName}", params, replace = true)
     }
 
     /** The person chose AI after the phone found no table: the same source, straight to the AI path. */
@@ -214,9 +274,10 @@ class MenuSourcesViewModel @Inject constructor(
 
     fun dismissAiOffer() = _state.update { it.copy(aiOffer = null) }
 
-    /** Stops the import in flight; the OkHttp download or model call is cancelled with it. */
+    /** Stops the import in flight; the download or the request is cancelled with it and the source goes back as it was. */
     fun cancelImport() {
-        importJob?.cancel()
+        currentTaskId?.let(tasks::cancel)
+        _state.update { it.copy(running = null) }
     }
 
     fun toggle(index: Int) = _state.update { s ->
@@ -289,42 +350,8 @@ class MenuSourcesViewModel @Inject constructor(
 
     fun dismissNutritionAiOffer() = _state.update { it.copy(nutritionAiOffer = null) }
 
-    private fun stageNutrition(chart: MenuSourceEntity, staging: MenuSourceEntity, route: PdfRoute) {
-        if (importJob?.isActive == true) return
-        _state.update { it.copy(running = MenuProgress("Starting…"), error = null, refusedSource = null, aiOffer = null, nutritionAiOffer = null) }
-        importJob = viewModelScope.launch {
-            try {
-                val outcome = ingestor.stage(staging, AiTrigger.USER_ACTION, onProgress = { progress ->
-                    _state.update { s -> if (s.running != null) s.copy(running = progress) else s }
-                }, pdfRoute = route)
-                val nutrition = outcome.items.map { it.entity }
-                if (NutritionPrompt.isAllergenOnly(nutrition.map { it.kcal })) {
-                    _state.update { it.copy(running = null, error = "That file has no calories either: it is another allergen chart. Choose the nutrition menu.") }
-                    return@launch
-                }
-                val merged = MenuNutritionMerge.merge(menuDao.itemsOf(chart.id), nutrition, chart.id, clock.nowMillis())
-                val warnings = outcome.warnings + buildList {
-                    if (merged.nutritionOnly > 0) add("${merged.nutritionOnly} item${if (merged.nutritionOnly == 1) "" else "s"} in the nutrition menu are not in the allergen chart. They are kept with their own allergen information only.")
-                }
-                keepForReview(chart, merged.items.map(::StagedItem))
-                _state.update {
-                    it.copy(
-                        running = null, nutritionPrompt = null,
-                        review = Review(chart, merged.items.map(::StagedItem), warnings, readOnPhone = false, chartNote = merged.summary),
-                    )
-                }
-            } catch (e: CancellationException) {
-                _state.update { it.copy(running = null) }
-                throw e
-            } catch (e: MenuNoTableException) {
-                // Nothing was sent anywhere. Say why, and let the person choose the AI path.
-                _state.update { it.copy(running = null, nutritionAiOffer = NutritionAiOffer(chart, staging, e.message ?: "No nutrition table was found.")) }
-            } catch (e: Exception) {
-                val reason = (e as? AiError)?.message ?: (e as? MenuImportException)?.message ?: "The nutrition menu could not be read. Try again."
-                _state.update { it.copy(running = null, error = reason) }
-            }
-        }
-    }
+    private fun stageNutrition(chart: MenuSourceEntity, staging: MenuSourceEntity, route: PdfRoute) =
+        startTask(staging, route, chart = chart)
 
     /** Closing the review (back, a swipe, a tap outside) keeps the import: the source reads "To review" until it is decided. */
     fun closeReview() = _state.update { it.copy(review = null) }

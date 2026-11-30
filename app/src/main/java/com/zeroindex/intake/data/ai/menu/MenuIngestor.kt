@@ -8,6 +8,7 @@ import com.zeroindex.intake.data.ai.AiPart
 import com.zeroindex.intake.data.ai.S
 import com.zeroindex.intake.data.ai.ServerTool
 import com.zeroindex.intake.data.db.dao.MenuDao
+import androidx.room.withTransaction
 import com.zeroindex.intake.data.db.entity.AllergenStatus
 import com.zeroindex.intake.data.db.entity.MenuItemEntity
 import com.zeroindex.intake.data.db.entity.MenuRunStatus
@@ -111,7 +112,14 @@ data class StageOutcome(
 )
 
 /** Where an import is up to, for the progress line. [fraction] is null when it cannot be told. */
-data class MenuProgress(val message: String, val fraction: Float? = null)
+data class MenuProgress(
+    val message: String,
+    val fraction: Float? = null,
+    /** Which step this is, and how many of how many (requests, dishes): the real counts behind the progress bar. */
+    val phase: com.zeroindex.intake.domain.task.MenuPhase = com.zeroindex.intake.domain.task.MenuPhase.OPEN,
+    val done: Int = 0,
+    val total: Int = 0,
+)
 
 @Singleton
 class MenuIngestor @Inject constructor(
@@ -122,6 +130,7 @@ class MenuIngestor @Inject constructor(
     private val allergens: AllergenRepository,
     private val menuDao: MenuDao,
     private val clock: Clock,
+    private val db: com.zeroindex.intake.data.db.IntakeDatabase,
 ) {
     /**
      * Fetches and parses one source into staged items. Writes nothing. [trigger] says why a model may be
@@ -194,7 +203,7 @@ class MenuIngestor @Inject constructor(
             }
         }
 
-        onProgress(MenuProgress("Reading ${source.restaurantName}'s menu…"))
+        onProgress(MenuProgress("Reading ${source.restaurantName}'s menu…", phase = com.zeroindex.intake.domain.task.MenuPhase.READ))
         val parsed = gateway.structured(
             feature = AiFeature.MENU_IMPORT,
             trigger = trigger,
@@ -205,8 +214,7 @@ class MenuIngestor @Inject constructor(
             tools = tools,
         ).value
 
-        onProgress(MenuProgress("Checking allergens on this phone…"))
-        StageOutcome(stageItems(source, parsed.items, avoided, structured = false))
+        StageOutcome(stageItems(source, parsed.items, avoided, structured = false, onProgress = onProgress))
     }
 
     /**
@@ -253,7 +261,7 @@ class MenuIngestor @Inject constructor(
         if (route != PdfRoute.AI_ONLY) {
             readOnPhone(source, bytes, route, onProgress)?.let { return it }
         }
-        onProgress(MenuProgress("Reading the PDF's pages…"))
+        onProgress(MenuProgress("Reading the PDF's pages…", phase = com.zeroindex.intake.domain.task.MenuPhase.READ))
         val doc = try {
             PdfDocument.parse(bytes)
         } catch (e: PdfUnsupportedException) {
@@ -277,6 +285,7 @@ class MenuIngestor @Inject constructor(
                 MenuProgress(
                     "Reading ${chunk.label} of ${doc.pageCount} (request ${i + 1} of ${chunks.size})…",
                     i.toFloat() / chunks.size,
+                    phase = com.zeroindex.intake.domain.task.MenuPhase.READ, done = i, total = chunks.size,
                 ),
             )
             val part = doc.extract(chunk.from, chunk.to)
@@ -314,8 +323,7 @@ class MenuIngestor @Inject constructor(
         stoppedBy?.let {
             warnings += "Stopped early: ${it.message} The items below are the pages read so far."
         }
-        onProgress(MenuProgress("Checking allergens on this phone…", 1f))
-        return StageOutcome(stageItems(source, merged, avoided, structured = false), warnings)
+        return StageOutcome(stageItems(source, merged, avoided, structured = false, onProgress = onProgress), warnings)
     }
 
     /**
@@ -329,17 +337,16 @@ class MenuIngestor @Inject constructor(
         route: PdfRoute,
         onProgress: (MenuProgress) -> Unit,
     ): StageOutcome? {
-        onProgress(MenuProgress("Reading the PDF on this phone…"))
+        onProgress(MenuProgress("Reading the PDF on this phone…", phase = com.zeroindex.intake.domain.task.MenuPhase.READ))
         val why: String = when (val read = phonePdf.read(bytes)) {
             is PhonePdfText.Result.Pages -> {
-                onProgress(MenuProgress("Looking for a nutrition table…"))
+                onProgress(MenuProgress("Looking for a nutrition table…", phase = com.zeroindex.intake.domain.task.MenuPhase.READ))
                 // Two readers: the line reader, and one that works from where each word sits on the page, for wide tables
                 // whose headings are rotated and whose names wrap round the numbers. The one that reads more rows wins.
                 val lineTable = NutritionTableParser.parse(read.pages)
                 val placedTable = if (read.fragments.isNotEmpty()) PositionedNutritionTable.parse(read.fragments) else null
                 val table = if (placedTable != null && placedTable.rows.size > lineTable.rows.size) placedTable else lineTable
                 if (table.foundTable) {
-                    onProgress(MenuProgress("Checking allergens on this phone…", 1f))
                     val warnings = if (table.skipped > 0) {
                         listOf(
                             "${table.skipped} line${if (table.skipped == 1) "" else "s"} that looked like menu items were left out because their numbers did not fit the columns. Nothing was guessed.",
@@ -347,18 +354,17 @@ class MenuIngestor @Inject constructor(
                     } else {
                         emptyList()
                     }
-                    return StageOutcome(stageTable(source, table), warnings, readOnPhone = true)
+                    return StageOutcome(stageTable(source, table, onProgress), warnings, readOnPhone = true)
                 }
                 val chart = AllergenChartParser.parse(read.fragments)
                 if (chart.foundChart) {
-                    onProgress(MenuProgress("Checking allergens on this phone…", 1f))
                     val warnings = buildList {
                         if (chart.skippedTables > 0) add("${chart.skippedTables} table${if (chart.skippedTables == 1) "" else "s"} in the chart could not be matched to its allergen columns and were left out.")
                         val unplaced = chart.items.count { !it.marksPlaced }
                         if (unplaced > 0) add("$unplaced row${if (unplaced == 1) "" else "s"} had marks that could not be placed under one allergen exactly. Check those with the restaurant.")
                     }
                     return StageOutcome(
-                        stageChart(source, chart.items), warnings, readOnPhone = true,
+                        stageChart(source, chart.items, onProgress), warnings, readOnPhone = true,
                         chartNote = "Allergen chart: ${chart.items.size} items, no calories or macros in this file.",
                     )
                 }
@@ -372,11 +378,12 @@ class MenuIngestor @Inject constructor(
     }
 
     /** Judges each table row with the local engine, handing it the restaurant's stated allergens as structured inputs. */
-    private suspend fun stageTable(source: MenuSourceEntity, table: MenuTableParse): List<StagedItem> {
+    private suspend fun stageTable(source: MenuSourceEntity, table: MenuTableParse, onProgress: (MenuProgress) -> Unit = {}): List<StagedItem> {
         val now = clock.nowMillis()
         val scan = allergens.menuScanner()
-        return table.rows.map { row ->
+        return table.rows.mapIndexed { index, row ->
             coroutineContext.ensureActive()
+            matching(onProgress, index, table.rows.size)
             // A chart lists the major allergens an item contains. An item it lists none for says so in words, so the
             // item carries ingredient information and is not shown as "ingredients not listed".
             // A table with no allergen column says nothing about allergens: the item keeps "ingredients not listed".
@@ -423,11 +430,12 @@ class MenuIngestor @Inject constructor(
      * a blank cell only means the chart marks nothing there, never that the item is free of it. Ticks and asterisks
      * reach the engine as structured contains and may-contain inputs, so they can only raise a verdict.
      */
-    private suspend fun stageChart(source: MenuSourceEntity, items: List<ChartItem>): List<StagedItem> {
+    private suspend fun stageChart(source: MenuSourceEntity, items: List<ChartItem>, onProgress: (MenuProgress) -> Unit = {}): List<StagedItem> {
         val now = clock.nowMillis()
         val scan = allergens.menuScanner()
-        return items.map { row ->
+        return items.mapIndexed { index, row ->
             coroutineContext.ensureActive()
+            matching(onProgress, index, items.size)
             val label = if (row.size != null) "${row.name} (${row.size})" else row.name
             val ingredients = row.stated.toText()
             val description = listOfNotNull(
@@ -467,6 +475,10 @@ class MenuIngestor @Inject constructor(
     private fun num(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
 
     /** Problems with the account or the connection stop the whole import; a bad page only costs that page. */
+    /** One dish is about to be checked against the allergens: [index] of [total] are done. */
+    private fun matching(onProgress: (MenuProgress) -> Unit, index: Int, total: Int) =
+        onProgress(MenuProgress("Checking allergens on this phone…", index.toFloat() / total, phase = com.zeroindex.intake.domain.task.MenuPhase.MATCH, done = index, total = total))
+
     private fun AiError.endsImport(): Boolean = when (this) {
         AiError.NoKey, AiError.Off, is AiError.BudgetReached, is AiError.NotAllowed, AiError.Unauthorized,
             AiError.InsufficientCredits, is AiError.Network, is AiError.RateLimited, is AiError.NoModel,
@@ -499,11 +511,13 @@ class MenuIngestor @Inject constructor(
         items: List<ParsedItem>,
         avoided: Set<String>,
         structured: Boolean,
+        onProgress: (MenuProgress) -> Unit = {},
     ): List<StagedItem> {
         if (items.isEmpty()) throw MenuImportException("No menu items were found on that page.")
         val now = clock.nowMillis()
-        return items.map { item ->
+        return items.mapIndexed { index, item ->
             coroutineContext.ensureActive()
+            matching(onProgress, index, items.size)
             // A "Contains: ... ; May contain: ..." line in the text is also handed over as structured allergens.
             val stated = StatedAllergens.parse(item.ingredients)
             val local = allergens.scan(
@@ -566,10 +580,13 @@ class MenuIngestor @Inject constructor(
     suspend fun persistStaged(source: MenuSourceEntity, items: List<StagedItem>) {
         val now = clock.nowMillis()
         val stagingId = StagedImports.stagingId(source.id)
-        menuDao.softDeleteItemsOf(stagingId, now)
-        menuDao.upsertSource(StagedImports.stagingSource(source, items.size, now))
-        menuDao.upsertItems(StagedImports.toRows(source, items, now))
-        menuDao.upsertSource(StagedImports.markToReview(source, now))
+        // One transaction: a process that dies half way leaves the previous state, never half a staged import.
+        db.withTransaction {
+            menuDao.softDeleteItemsOf(stagingId, now)
+            menuDao.upsertSource(StagedImports.stagingSource(source, items.size, now))
+            menuDao.upsertItems(StagedImports.toRows(source, items, now))
+            menuDao.upsertSource(StagedImports.markToReview(source, now))
+        }
     }
 
     /** The staged items kept for [source], or an empty list when there are none. */

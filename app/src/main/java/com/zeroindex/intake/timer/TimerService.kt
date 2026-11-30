@@ -59,6 +59,7 @@ class TimerService : Service() {
                 val sound = RestSound.fromName(intent.getStringExtra(EXTRA_SOUND))
                 if (seconds > 0) start(seconds, label, vibrate, total, sound) else stopSelf()
             }
+            ACTION_EXTEND -> extendRunning(intent.getIntExtra(EXTRA_SECONDS, 30))
             ACTION_PAUSE -> pauseTimer()
             ACTION_STOP -> stopTimer()
             else -> stopSelf()
@@ -76,13 +77,9 @@ class TimerService : Service() {
             while (isActive && remaining > 0) {
                 delay(1_000)
                 remaining -= 1
+                // The app's own countdown (the ring) updates every second; the notification does not: its chronometer
+                // counts down by itself, so nothing is posted per second.
                 _state.value = TimerState(label, remaining, running = remaining > 0, totalSeconds = total)
-                if (remaining > 0) {
-                    notificationManager().notify(
-                        NOTIFICATION_ID,
-                        buildNotification(label, remaining),
-                    )
-                }
             }
             if (isActive) {
                 if (vibrate) vibrate()
@@ -103,7 +100,19 @@ class TimerService : Service() {
         if (!now.running) return
         countdown?.cancel()
         _state.value = now.copy(running = false, paused = true)
-        notificationManager().notify(NOTIFICATION_ID, buildNotification(now.label + " (paused)", now.remainingSeconds))
+        notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, now.label, now.remainingSeconds, paused = true))
+    }
+
+    /** "+30 s" on the notification: the rest carries on with more time (the same rule as the strip's +15 s). */
+    private fun extendRunning(seconds: Int) {
+        val now = _state.value
+        if (!now.running && now.remainingSeconds <= 0) return
+        val adjusted = RestRules.adjust(now.remainingSeconds, now.totalSeconds, seconds)
+        if (adjusted == null) {
+            stopTimer()
+            return
+        }
+        start(adjusted.remainingSeconds, now.label, lastVibrate, adjusted.totalSeconds, lastSound)
     }
 
     private fun stopTimer() {
@@ -111,6 +120,8 @@ class TimerService : Service() {
         _state.value = TimerState()
         notificationManager().cancel(NOTIFICATION_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        // The workout's own notification takes the slot back while a workout is open.
+        WorkoutLiveUpdate.restore(this)
         stopSelf()
     }
 
@@ -120,16 +131,7 @@ class TimerService : Service() {
         super.onDestroy()
     }
 
-    private fun buildNotification(label: String, remaining: Int) =
-        NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(label)
-            .setContentText(format(remaining))
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
-            .setContentIntent(openApp())
-            .addAction(0, "Stop", stopIntent())
-            .build()
+    private fun buildNotification(label: String, remaining: Int) = WorkoutLiveUpdate.buildRest(this, label, remaining, paused = false)
 
     private fun buildDoneNotification(label: String) =
         NotificationCompat.Builder(this, CHANNEL_ID)
@@ -215,6 +217,7 @@ class TimerService : Service() {
         const val ACTION_START = "com.zeroindex.intake.timer.START"
         const val ACTION_STOP = "com.zeroindex.intake.timer.STOP"
         const val ACTION_PAUSE = "com.zeroindex.intake.timer.PAUSE"
+        const val ACTION_EXTEND = "com.zeroindex.intake.timer.EXTEND"
         const val EXTRA_SECONDS = "seconds"
         const val EXTRA_LABEL = "label"
         const val EXTRA_VIBRATE = "vibrate"

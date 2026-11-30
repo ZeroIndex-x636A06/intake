@@ -1,7 +1,15 @@
 package com.zeroindex.intake.ui.screens.backup
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import com.zeroindex.intake.data.task.BackgroundTaskManager
+import com.zeroindex.intake.data.task.BackupApplyRunner
+import com.zeroindex.intake.data.task.BackupExportRunner
+import com.zeroindex.intake.data.task.BackupReadRunner
+import com.zeroindex.intake.domain.task.BackgroundTask
+import com.zeroindex.intake.domain.task.TaskKind
+import com.zeroindex.intake.domain.task.TaskState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zeroindex.intake.data.backup.BackupService
@@ -27,9 +35,10 @@ import kotlinx.coroutines.withContext
 
 sealed interface ImportStage {
     data object Idle : ImportStage
-    data class NeedsPassphrase(val bytes: ByteArray, val wrong: Boolean = false) : ImportStage
-    /** Decrypting or reading the file (slow key derivation); the UI shows a spinner and stays responsive. */
-    data class Working(val label: String) : ImportStage
+    data class NeedsPassphrase(val uri: Uri, val wrong: Boolean = false) : ImportStage
+
+    /** Reading, unlocking or applying a backup in the background; [fraction] is null while the true share is unknown. */
+    data class Working(val label: String, val fraction: Float? = null) : ImportStage
 
     /** [restoreSettings]: whether the listed setting differences are applied. Nothing else touches settings. */
     data class Review(val preview: ImportPreview, val restoreSettings: Boolean = true) : ImportStage
@@ -47,6 +56,7 @@ class ExportViewModel @Inject constructor(
     private val backupService: BackupService,
     private val photos: ProgressPhotoRepository,
     private val clock: Clock,
+    private val tasks: BackgroundTaskManager,
 ) : ViewModel() {
 
     val lastExportAt: StateFlow<Long?> = settingsRepository.settings.map { it.lastExportAtMillis }
@@ -57,9 +67,6 @@ class ExportViewModel @Inject constructor(
     val message = MutableStateFlow<String?>(null)
     val import = MutableStateFlow<ImportStage>(ImportStage.Idle)
 
-    /** Set while an export is being encrypted and written, so the screen can show progress. */
-    val exporting = MutableStateFlow(false)
-
     fun setIncludePhotos(on: Boolean) {
         viewModelScope.launch {
             settingsRepository.setExportIncludePhotos(on)
@@ -67,19 +74,80 @@ class ExportViewModel @Inject constructor(
         }
     }
 
-    fun exportTo(uri: Uri, passphrase: String) = viewModelScope.launch {
-        exporting.value = true
-        val ok = runCatching {
-            val bytes = backupService.exportBytes(passphrase.takeIf { it.isNotEmpty() }?.toCharArray())
-            withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream") }
-            settingsRepository.setLastExportAt(clock.nowMillis())
-        }.isSuccess
-        exporting.value = false
-        message.value = if (ok) {
-            "Exported." + if (passphrase.isEmpty()) " The file is not encrypted: keep it somewhere private." else ""
-        } else {
-            "Could not write the export there."
+    /** The export in the background (the same task the notification shows), or null when none is running. */
+    val exportTask = MutableStateFlow<BackgroundTask?>(null)
+
+    private val tracked = HashSet<String>()
+    private val handled = HashSet<String>()
+    private var hideWorking = false
+    private var readTaskId: String? = null
+    private var pendingUri: Uri? = null
+
+    init {
+        viewModelScope.launch {
+            tasks.observeKind(TaskKind.BACKUP_EXPORT).collect { list ->
+                val t = list.firstOrNull()
+                exportTask.value = t?.takeIf { it.isRunning }
+                if (t != null && t.isRunning) tracked += t.id
+                if (t != null && t.state.isFinished && t.id in tracked && handled.add(t.id)) {
+                    message.value = if (t.state == TaskState.DONE) t.summary else if (t.state == TaskState.FAILED) t.failure else null
+                    tasks.dismiss(t)
+                }
+            }
         }
+        viewModelScope.launch {
+            tasks.observeKind(TaskKind.BACKUP_READ).collect { list -> list.firstOrNull()?.let { onImportTask(it) } }
+        }
+        viewModelScope.launch {
+            tasks.observeKind(TaskKind.BACKUP_APPLY).collect { list -> list.firstOrNull()?.let { onImportTask(it) } }
+        }
+    }
+
+    /** Both import steps report here: running shows progress, a finished read opens the review, a finished apply says what changed. */
+    private fun onImportTask(t: BackgroundTask) {
+        if (t.isRunning) {
+            tracked += t.id
+            readTaskId = t.id
+            if (!hideWorking) import.value = ImportStage.Working(t.stage, t.progress.fractionOrNull)
+            return
+        }
+        if (t.id !in tracked || !handled.add(t.id)) return
+        hideWorking = false
+        when {
+            t.state == TaskState.CANCELLED -> import.value = ImportStage.Idle
+            t.kind == TaskKind.BACKUP_READ && t.state == TaskState.DONE -> {
+                val preview = tasks.memory.preview
+                if (preview == null) {
+                    import.value = ImportStage.Idle
+                    message.value = "The backup is no longer loaded. Choose the file again."
+                } else {
+                    import.value = ImportStage.Review(preview)
+                }
+            }
+            t.outcome == BackupReadRunner.WRONG_PASSPHRASE || t.outcome == BackupReadRunner.NEEDS_PASSPHRASE ->
+                import.value = pendingUri?.let { ImportStage.NeedsPassphrase(it, wrong = t.outcome == BackupReadRunner.WRONG_PASSPHRASE) } ?: ImportStage.Idle
+            else -> {
+                import.value = ImportStage.Idle
+                message.value = if (t.state == TaskState.DONE) t.summary else t.failure
+            }
+        }
+        tasks.dismiss(t)
+    }
+
+    fun exportTo(uri: Uri, passphrase: String) {
+        // The picked file stays writable for the background task even if the app is closed and reopened meanwhile.
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        val withPass = passphrase.isNotEmpty()
+        tasks.start(
+            TaskKind.BACKUP_EXPORT, "export", "Export",
+            mapOf(BackupExportRunner.P_URI to uri.toString(), BackupExportRunner.P_PASSPHRASE to if (withPass) "1" else "0"),
+            secret = passphrase.takeIf { withPass }?.toCharArray(),
+            replace = true,
+        )
+    }
+
+    fun cancelExport() {
+        exportTask.value?.let { tasks.cancel(it.id) }
     }
 
     fun csvTo(uri: Uri, kind: CsvKind) = viewModelScope.launch {
@@ -103,47 +171,62 @@ class ExportViewModel @Inject constructor(
     }
 
     fun importFrom(uri: Uri) = viewModelScope.launch {
-        val bytes = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
-        if (bytes == null) {
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        pendingUri = uri
+        // Only the first bytes: enough to tell whether the file is encrypted. The whole file is read by the background task.
+        val header = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val buffer = ByteArray(HEADER_BYTES)
+                    val n = stream.read(buffer)
+                    buffer.copyOf(maxOf(n, 0))
+                }
+            }.getOrNull()
+        }
+        if (header == null) {
             message.value = "Could not read that file."
             return@launch
         }
-        if (backupService.needsPassphrase(bytes)) import.value = ImportStage.NeedsPassphrase(bytes) else preview(bytes, null)
+        if (backupService.needsPassphrase(header)) import.value = ImportStage.NeedsPassphrase(uri) else startRead(uri, null)
     }
-
 
     fun unlockImport(passphrase: String) {
         val stage = import.value as? ImportStage.NeedsPassphrase ?: return
-        viewModelScope.launch { preview(stage.bytes, passphrase.toCharArray()) }
+        startRead(stage.uri, passphrase.toCharArray())
     }
 
-    /** The heavy work runs in [BackupService.preview] on a background dispatcher; this only shows progress. */
-    private suspend fun preview(bytes: ByteArray, passphrase: CharArray?) {
-        import.value = ImportStage.Working(if (passphrase != null) "Unlocking the backup..." else "Reading the backup...")
-        try {
-            import.value = ImportStage.Review(backupService.preview(bytes, passphrase))
-        } catch (e: WrongPassphraseException) {
-            import.value = ImportStage.NeedsPassphrase(bytes, wrong = true)
-        } catch (e: ImportException) {
-            import.value = ImportStage.Idle
-            message.value = e.message ?: ImportMessages.UNREADABLE
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Anything unexpected (for example an out-of-range value in a damaged file) is a plain sentence, never a crash.
-            import.value = ImportStage.Idle
-            message.value = ImportMessages.UNREADABLE
-        } finally {
-            passphrase?.fill('\u0000')
-        }
+    private fun startRead(uri: Uri, passphrase: CharArray?) {
+        hideWorking = false
+        pendingUri = uri
+        import.value = ImportStage.Working("Starting")
+        tasks.start(
+            TaskKind.BACKUP_READ, "import", "Reading backup",
+            mapOf(BackupExportRunner.P_URI to uri.toString(), BackupExportRunner.P_PASSPHRASE to if (passphrase != null) "1" else "0"),
+            secret = passphrase, replace = true,
+        )
     }
 
-    fun applyImport() = viewModelScope.launch {
-        val stage = import.value as? ImportStage.Review ?: return@launch
+    fun applyImport() {
+        val stage = import.value as? ImportStage.Review ?: return
         val settingsToo = stage.restoreSettings && stage.preview.settingsCount > 0
-        val count = stage.preview.totalChanges + if (settingsToo) stage.preview.settingsCount else 0
-        message.value = runCatching { backupService.apply(stage.preview, restoreSettings = stage.restoreSettings) }
-            .fold({ "Imported $count changes." }, { "Import failed; nothing was changed." })
+        hideWorking = false
+        import.value = ImportStage.Working("Starting")
+        tasks.start(
+            TaskKind.BACKUP_APPLY, "import", "Importing backup",
+            mapOf(BackupApplyRunner.P_SETTINGS to if (settingsToo) "1" else "0"), replace = true,
+        )
+    }
+
+    /** "Keep going in the background": the dialog closes; the task, its notification and the result carry on. */
+    fun hideProgress() {
+        hideWorking = true
+        import.value = ImportStage.Idle
+    }
+
+    /** Stops the reading or the importing in flight. An import in a transaction that is stopped changes nothing. */
+    fun cancelWork() {
+        readTaskId?.let(tasks::cancel)
+        hideWorking = false
         import.value = ImportStage.Idle
     }
 
@@ -152,9 +235,14 @@ class ExportViewModel @Inject constructor(
         import.value = stage.copy(restoreSettings = on)
     }
 
-    fun cancelImport() { import.value = ImportStage.Idle }
+    fun cancelImport() {
+        tasks.memory.preview = null
+        import.value = ImportStage.Idle
+    }
     fun clearMessage() { message.value = null }
 }
+
+private const val HEADER_BYTES = 64
 
 enum class CsvKind(val label: String, val fileStem: String) {
     FOOD("Food log", "food-log"),

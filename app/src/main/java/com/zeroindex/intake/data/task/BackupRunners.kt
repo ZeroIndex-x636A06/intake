@@ -1,0 +1,184 @@
+package com.zeroindex.intake.data.task
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.zeroindex.intake.data.backup.BackupService
+import com.zeroindex.intake.data.backup.ImportException
+import com.zeroindex.intake.data.backup.WrongPassphraseException
+import com.zeroindex.intake.data.settings.SettingsRepository
+import com.zeroindex.intake.domain.backup.ImportMessages
+import com.zeroindex.intake.domain.task.BackupStages
+import com.zeroindex.intake.domain.task.StageUpdate
+import com.zeroindex.intake.domain.task.TaskKind
+import com.zeroindex.intake.domain.task.TaskLink
+import com.zeroindex.intake.domain.task.TaskNotificationText
+import com.zeroindex.intake.domain.task.TaskOutcome
+import com.zeroindex.intake.domain.time.Clock
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Export: collect every table, optionally encrypt, write to the file the person chose. A partly written file is removed on failure or cancel. */
+class BackupExportRunner @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val backup: BackupService,
+    private val settings: SettingsRepository,
+    private val clock: Clock,
+    private val memory: TaskMemory,
+) : TaskRunner {
+    override suspend fun run(taskId: String, input: TaskInput, report: (StageUpdate) -> Unit): TaskOutcome {
+        val uri = Uri.parse(input.params.getValue(P_URI))
+        val wantsPassphrase = input.params[P_PASSPHRASE] == "1"
+        val secretKey = BackgroundTaskManager.secretKey(TaskKind.BACKUP_EXPORT, input.key)
+        val passphrase = memory.takeSecret(secretKey)
+        if (wantsPassphrase && (passphrase == null || passphrase.isEmpty())) {
+            return TaskOutcome.Failed("The passphrase is not kept after the app closes. Start the export again and enter it.", retryable = false, link = TaskLink.BACKUP)
+        }
+        val encrypted = wantsPassphrase
+        try {
+            report(BackupStages.exportCollecting(encrypted, 0, 0))
+            val bytes = backup.exportBytes(
+                passphrase = passphrase,
+                onTable = { done, total -> report(BackupStages.exportCollecting(encrypted, done, total)) },
+                onEncrypting = { report(BackupStages.exportEncrypting()) },
+            )
+            writeTo(uri, bytes, encrypted, report)
+            settings.setLastExportAt(clock.nowMillis())
+            val note = if (encrypted) "Encrypted with your passphrase." else "Not encrypted: keep it somewhere private."
+            return TaskOutcome.Done("Export saved (${TaskNotificationText.bytes(bytes.size.toLong(), null)}). $note", TaskLink.BACKUP)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { removePartial(uri) }
+            throw e
+        } catch (e: Exception) {
+            withContext(NonCancellable) { removePartial(uri) }
+            return TaskOutcome.Failed("Could not write the export there. Nothing was kept.", retryable = !wantsPassphrase, link = TaskLink.BACKUP)
+        } finally {
+            passphrase?.fill('\u0000')
+        }
+    }
+
+    private suspend fun writeTo(uri: Uri, bytes: ByteArray, encrypted: Boolean, report: (StageUpdate) -> Unit) = withContext(Dispatchers.IO) {
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
+        out.use { stream ->
+            var offset = 0
+            while (offset < bytes.size) {
+                ensureActive()
+                val n = minOf(CHUNK, bytes.size - offset)
+                stream.write(bytes, offset, n)
+                offset += n
+                report(BackupStages.exportWriting(encrypted, offset.toLong(), bytes.size.toLong()))
+            }
+        }
+    }
+
+    private fun removePartial(uri: Uri) {
+        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+    }
+
+    companion object {
+        const val P_URI = "uri"
+        const val P_PASSPHRASE = "passphrase"
+        private const val CHUNK = 256 * 1024
+    }
+}
+
+/** Reads and checks a backup file, then keeps the parsed result in memory for the person's review. Nothing is written to the database. */
+class BackupReadRunner @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val backup: BackupService,
+    private val memory: TaskMemory,
+) : TaskRunner {
+    override suspend fun run(taskId: String, input: TaskInput, report: (StageUpdate) -> Unit): TaskOutcome {
+        val uri = Uri.parse(input.params.getValue(BackupExportRunner.P_URI))
+        val wantsPassphrase = input.params[BackupExportRunner.P_PASSPHRASE] == "1"
+        val passphrase = memory.takeSecret(BackgroundTaskManager.secretKey(TaskKind.BACKUP_READ, input.key))
+        if (wantsPassphrase && passphrase == null) {
+            return TaskOutcome.Failed("The passphrase is not kept after the app closes. Choose the file again and enter it.", retryable = false, outcome = NEEDS_PASSPHRASE, link = TaskLink.BACKUP)
+        }
+        try {
+            val bytes = readAll(uri, wantsPassphrase, report) ?: return TaskOutcome.Failed("Could not read that file.", link = TaskLink.BACKUP)
+            if (backup.needsPassphrase(bytes) && passphrase == null) {
+                return TaskOutcome.Failed("This backup is encrypted. Enter its passphrase.", retryable = false, outcome = NEEDS_PASSPHRASE, link = TaskLink.BACKUP)
+            }
+            val encrypted = backup.needsPassphrase(bytes)
+            val preview = backup.preview(
+                bytes, passphrase,
+                onUnlocking = { report(BackupStages.readUnlocking()) },
+                onTable = { done, total -> report(BackupStages.readTables(encrypted, done, total)) },
+            )
+            memory.preview = preview
+            val changes = preview.totalChanges + preview.settingsCount
+            return TaskOutcome.Done("Backup read: $changes change${if (changes == 1) "" else "s"} to review before anything is imported.", TaskLink.BACKUP)
+        } catch (e: WrongPassphraseException) {
+            return TaskOutcome.Failed(e.message ?: ImportMessages.WRONG_PASSPHRASE, retryable = false, outcome = WRONG_PASSPHRASE, link = TaskLink.BACKUP)
+        } catch (e: ImportException) {
+            return TaskOutcome.Failed(e.message ?: ImportMessages.UNREADABLE, retryable = false, link = TaskLink.BACKUP)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Anything unexpected (for example an out-of-range value in a damaged file) is a plain sentence, never a crash.
+            return TaskOutcome.Failed(ImportMessages.UNREADABLE, retryable = false, link = TaskLink.BACKUP)
+        } finally {
+            passphrase?.fill('\u0000')
+        }
+    }
+
+    private suspend fun readAll(uri: Uri, encrypted: Boolean, report: (StageUpdate) -> Unit): ByteArray? = withContext(Dispatchers.IO) {
+        val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
+        val stream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull() ?: return@withContext null
+        stream.use { input ->
+            val out = ByteArrayOutputStream(if (size in 1..Int.MAX_VALUE.toLong()) size.toInt() else 64 * 1024)
+            val buffer = ByteArray(256 * 1024)
+            var total = 0L
+            while (true) {
+                ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                total += n
+                report(BackupStages.readFile(encrypted, total, size))
+            }
+            out.toByteArray()
+        }
+    }
+
+    companion object {
+        const val WRONG_PASSPHRASE = "wrong_passphrase"
+        const val NEEDS_PASSPHRASE = "needs_passphrase"
+    }
+}
+
+/** Applies the reviewed backup in one transaction. The preview is in memory: if the app was closed, it fails cleanly and nothing was changed. */
+class BackupApplyRunner @Inject constructor(
+    private val backup: BackupService,
+    private val memory: TaskMemory,
+) : TaskRunner {
+    override suspend fun run(taskId: String, input: TaskInput, report: (StageUpdate) -> Unit): TaskOutcome {
+        val preview = memory.preview
+            ?: return TaskOutcome.Failed("The backup is no longer loaded because the app was closed. Nothing was changed. Choose the file again.", retryable = false, link = TaskLink.BACKUP)
+        val restoreSettings = input.params[P_SETTINGS] == "1"
+        val settingsToo = restoreSettings && preview.settingsCount > 0
+        val count = preview.totalChanges + if (settingsToo) preview.settingsCount else 0
+        return try {
+            report(BackupStages.applying(0, 0))
+            backup.apply(preview, restoreSettings) { done, total -> report(BackupStages.applying(done, total)) }
+            memory.preview = null
+            TaskOutcome.Done("Imported $count change${if (count == 1) "" else "s"}.", TaskLink.BACKUP)
+        } catch (e: CancellationException) {
+            // The transaction rolled back: nothing was changed.
+            throw e
+        } catch (e: Exception) {
+            TaskOutcome.Failed("Import failed; nothing was changed.", link = TaskLink.BACKUP)
+        }
+    }
+
+    companion object {
+        const val P_SETTINGS = "settings"
+    }
+}
