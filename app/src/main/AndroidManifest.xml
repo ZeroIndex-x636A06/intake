@@ -90,6 +90,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="intake" android:host="log-template" />
             </intent-filter>
+            <!-- A tag the phone's NFC stack does not read as NDEF (some NTAG cards) still arrives here as a plain
+                 Ultralight tag; the app reads it itself. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.TECH_DISCOVERED" />
+            </intent-filter>
+            <meta-data android:name="android.nfc.action.TECH_DISCOVERED" android:resource="@xml/nfc_tech_filter" />
         </activity>
 
         <!-- Android 14+: the system's "why does this app use health data" link. -->

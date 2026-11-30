@@ -231,8 +231,11 @@ private fun WriteSheet(t: TemplateSummary, write: WriteState, nfc: NfcAdapter?, 
     val activity = LocalContext.current.findActivity()
     // Reader mode while the sheet is open: tags go to the writer, not to
     // the normal dispatch that would log the meal.
-    DisposableEffect(activity, nfc) {
-        if (activity != null && nfc != null) {
+    // Once the tag is written the sheet lets go of reader mode: the next tap of that tag is a normal tap, which
+    // opens the log prompt, instead of being swallowed by the writer.
+    val writing = !(write is WriteState.Done && write.result is TagWriteResult.Written)
+    DisposableEffect(activity, nfc, writing) {
+        if (writing && activity != null && nfc != null) {
             nfc.enableReaderMode(
                 activity,
                 { tag -> viewModel.onTag(tag, activity.packageName) },
@@ -241,7 +244,7 @@ private fun WriteSheet(t: TemplateSummary, write: WriteState, nfc: NfcAdapter?, 
                 null,
             )
         }
-        onDispose { if (activity != null && nfc != null) nfc.disableReaderMode(activity) }
+        onDispose { if (writing && activity != null && nfc != null) nfc.disableReaderMode(activity) }
     }
     ModalBottomSheet(onDismissRequest = viewModel::stopWrite, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -274,6 +277,12 @@ private fun WriteSheet(t: TemplateSummary, write: WriteState, nfc: NfcAdapter?, 
                     Text(
                         "Hold the back of your phone near a writable NFC tag.",
                         style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        "A brand-new card is set up for NFC the first time it is written, and that setup can't be undone. The meal link itself can be rewritten any time.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                     if (nfc?.isEnabled == false) {

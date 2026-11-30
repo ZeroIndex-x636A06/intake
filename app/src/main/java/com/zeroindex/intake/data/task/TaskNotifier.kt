@@ -101,21 +101,23 @@ class TaskNotifier @Inject constructor(@ApplicationContext private val context: 
     fun build(task: BackgroundTask, spec: NotificationSpec): Notification {
         val link = if (task.state.isFinished) task.resultLink ?: TaskLink.forRunning(task.kind, task.key) else TaskLink.forRunning(task.kind, task.key)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_intake)
             .setContentTitle(spec.title)
-            .setContentText(spec.text)
+            .setContentText(TaskNotificationText.nonRepeating(spec, task.state.isFinished))
             .setOnlyAlertOnce(true)
             .setOngoing(spec.ongoing)
             .setAutoCancel(!spec.ongoing)
             .setCategory(if (spec.ongoing) NotificationCompat.CATEGORY_PROGRESS else NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(task.id, link))
+        val accent = com.zeroindex.intake.domain.theme.NotificationAccent.argb()
+        accent?.let { builder.setColor(it) }
         if (spec.ongoing) {
             builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                 // Android 16: a segmented bar. The stages of a menu import are its segments; everything else is one segment.
                 val segments = segmentsFor(task.kind)
                 val style = NotificationCompat.ProgressStyle()
-                    .setProgressSegments(segments.map { NotificationCompat.ProgressStyle.Segment(it) })
+                    .setProgressSegments(segments.map { NotificationCompat.ProgressStyle.Segment(it).also { seg -> accent?.let { c -> seg.setColor(c) } } })
                     .setProgressIndeterminate(spec.indeterminate)
                 if (!spec.indeterminate) style.setProgress(((task.progress as? TaskProgress.Determinate)?.fraction ?: 0f).times(TaskProgress.PERMILLE).toInt())
                 builder.setStyle(style)
@@ -128,7 +130,7 @@ class TaskNotifier @Inject constructor(@ApplicationContext private val context: 
             }
             builder.addAction(0, "Cancel", WorkManager.getInstance(context).createCancelPendingIntent(UUID.fromString(task.id)))
         } else {
-            builder.setStyle(NotificationCompat.BigTextStyle().bigText(spec.text))
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(TaskNotificationText.nonRepeating(spec, true)))
             if (spec.showRetry) builder.addAction(0, "Retry", retryIntent(task.id))
         }
         return builder.build()

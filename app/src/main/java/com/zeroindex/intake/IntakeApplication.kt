@@ -23,6 +23,7 @@ class IntakeApplication : Application(), Configuration.Provider {
     @Inject lateinit var credentials: com.zeroindex.intake.data.backup.remote.BackupCredentialStore
     @Inject lateinit var syncScheduler: SyncScheduler
     @Inject lateinit var wearBridge: WearBridge
+    @Inject lateinit var training: com.zeroindex.intake.data.repository.TrainingRepository
     @Inject lateinit var settingsRepository: com.zeroindex.intake.data.settings.SettingsRepository
 
     override val workManagerConfiguration: Configuration
@@ -35,6 +36,13 @@ class IntakeApplication : Application(), Configuration.Provider {
         // Every estimated 1RM follows the formula setting. Reading the settings once here puts it in place for code that
         // never collects settings itself (workers, the coach); the settings flow keeps it current after that.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { settingsRepository.settings.first() }
+        // A workout notification left over from a process that died (or a session ended elsewhere) is taken down at start.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            val active = runCatching { training.activeSession()?.id }
+            if (active.isSuccess && com.zeroindex.intake.domain.task.WorkoutLiveTap.isStale(active.getOrNull())) {
+                com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(this@IntakeApplication)
+            }
+        }
         // Warm the exercise photo index in the background, so the first exercise list or sheet does not parse it on
         // the main thread.
         Thread({ com.zeroindex.intake.ui.components.ExerciseImages.index(this) }, "exercise-index").start()

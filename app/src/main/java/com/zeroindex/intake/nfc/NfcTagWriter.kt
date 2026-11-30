@@ -8,6 +8,7 @@ import android.nfc.tech.Ndef
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.NdefFormatable
 import com.zeroindex.intake.domain.nfc.RawRecord
+import com.zeroindex.intake.domain.nfc.TagPayload
 import com.zeroindex.intake.domain.nfc.TagContent
 import com.zeroindex.intake.domain.nfc.TagContents
 import com.zeroindex.intake.domain.nfc.TagKind
@@ -38,7 +39,9 @@ sealed interface TagReadResult {
 object NfcTagWriter {
 
     fun message(uri: String, packageName: String) = NdefMessage(
-        arrayOf(NdefRecord.createUri(uri), NdefRecord.createApplicationRecord(packageName)),
+        TagPayload.records(uri, packageName)
+            .map { NdefRecord(it.tnf.toShort(), it.type, ByteArray(0), it.payload) }
+            .toTypedArray(),
     )
 
     fun uidOf(tag: Tag): String = tag.id.joinToString("") { "%02X".format(it) }
@@ -155,28 +158,29 @@ object NfcTagWriter {
         // readPages returns 4 pages (16 bytes) from the given page.
         val head = ul.readPages(0)
         val cc = head.copyOfRange(Type2Tag.CC_PAGE * 4, Type2Tag.CC_PAGE * 4 + 4)
-        val userBytes: Int
-        var writeCc = false
-        if (Type2Tag.isBlankCc(cc)) {
-            val v = ntagVersion(ul)
-            userBytes = v?.let { Type2Tag.ntagUserBytes(it) }
-                ?: return TagWriteResult.Failed("Couldn't tell this tag's size, so nothing was written. Use an NTAG213, NTAG215 or NTAG216 sticker or card.")
-            writeCc = true
-        } else {
-            if (!Type2Tag.hasValidMagic(cc)) {
-                return TagWriteResult.Failed("This tag has data in a format this app doesn't recognise, so nothing was written.")
+        // Page 3 (the capability container) is one-time-programmable: it is only ever set on a truly blank card, and
+        // never rewritten when it already holds a value. The chip size is asked for on every card so a CC is never
+        // trusted past what the chip really has.
+        val version = ntagVersion(ul)
+        val plan = Type2Tag.planWrite(cc, version, tlv.size)
+        val writeCc: Boolean
+        val ccValue: ByteArray?
+        when (plan) {
+            is Type2Tag.Plan.Refuse -> return TagWriteResult.Failed(plan.reason)
+            Type2Tag.Plan.ReadOnly -> return TagWriteResult.ReadOnly
+            is Type2Tag.Plan.TooSmall -> return TagWriteResult.TooSmall(plan.needed, plan.available)
+            is Type2Tag.Plan.Write -> {
+                writeCc = plan.writeCc
+                ccValue = plan.ccValue
             }
-            if (!Type2Tag.ccWritable(cc)) return TagWriteResult.ReadOnly
-            userBytes = Type2Tag.ccUserBytes(cc)
         }
-        if (!Type2Tag.fits(tlv, userBytes)) return TagWriteResult.TooSmall(tlv.size, userBytes)
         val first = ul.readPages(Type2Tag.FIRST_USER_PAGE)[0]
         if (!Type2Tag.firstTlvIsReplaceable(first)) {
             return TagWriteResult.Failed("This tag has other data at the start, so nothing was written.")
         }
         // Content first, capability container last, so a half-written blank tag stays blank.
         Type2Tag.pages(tlv).forEachIndexed { i, page -> ul.writePage(Type2Tag.FIRST_USER_PAGE + i, page) }
-        if (writeCc) ul.writePage(Type2Tag.CC_PAGE, Type2Tag.buildCc(userBytes))
+        if (writeCc && ccValue != null) ul.writePage(Type2Tag.CC_PAGE, ccValue)
         return TagWriteResult.Written(uid)
     }
 
@@ -185,6 +189,8 @@ object NfcTagWriter {
         val r = ul.transceive(byteArrayOf(0x60))
         if (r.size >= 8) r[6].toInt() and 0xFF else null
     } catch (e: IOException) {
+        // A card without GET_VERSION can drop the session; reconnect so the write can carry on.
+        runCatching { ul.close(); ul.connect() }
         null
     }
 }

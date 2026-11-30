@@ -136,7 +136,7 @@ class CookTimerService : Service() {
     private fun done(timer: CookTimer) {
         vibrate()
         val notification = NotificationCompat.Builder(this, DONE_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_intake)
             .setContentTitle("${timer.label} is done")
             .setContentText("Timer finished")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -168,7 +168,7 @@ class CookTimerService : Service() {
         val timers = _timers.value.sortedBy { it.endsAtElapsed }
         val soonest = timers.firstOrNull()
         val builder = NotificationCompat.Builder(this, ONGOING_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_intake)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp())

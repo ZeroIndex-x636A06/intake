@@ -35,7 +35,13 @@ import com.zeroindex.intake.data.repository.TemplateLogResult
 import com.zeroindex.intake.data.settings.AppSettings
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.data.settings.ThemeMode
-import com.zeroindex.intake.domain.nfc.TemplateLink
+import com.zeroindex.intake.domain.nfc.RawRecord
+import com.zeroindex.intake.nfc.NfcTagWriter
+import com.zeroindex.intake.nfc.TagReadResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.zeroindex.intake.domain.nfc.TagTap
+import com.zeroindex.intake.domain.nfc.TagTapRouter
 import com.zeroindex.intake.ui.AppMessage
 import com.zeroindex.intake.ui.AppMessages
 import com.zeroindex.intake.ui.IntakeApp
@@ -64,8 +70,40 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        enableTagDispatch()
         // SPEC §12: sync on resume (rate-limited inside), never on a timer.
         healthSync.onResume()
+    }
+
+    override fun onPause() {
+        // Must be released here or the system throws; the write sheet's reader mode has its own lifecycle.
+        runCatching { NfcAdapter.getDefaultAdapter(this)?.disableForegroundDispatch(this) }
+        super.onPause()
+    }
+
+    /**
+     * While Intake is on screen, every tag comes straight to this activity (onNewIntent) instead of depending on the
+     * system's manifest/AAR matching, so a tap on any screen reaches the log prompt. Reader mode, which the write
+     * sheet turns on, takes precedence over this, so writing still writes.
+     */
+    private fun enableTagDispatch() {
+        runCatching {
+            val adapter = NfcAdapter.getDefaultAdapter(this) ?: return
+            val pending = android.app.PendingIntent.getActivity(
+                this, 0,
+                Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE,
+            )
+            adapter.enableForegroundDispatch(this, pending, null, null)
+        }
+    }
+
+    /** The NDEF records the system attached to a tag intent, if any. */
+    @Suppress("DEPRECATION")
+    private fun ndefRecords(intent: Intent): List<RawRecord> {
+        val raw = intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES) ?: return emptyList()
+        return raw.filterIsInstance<android.nfc.NdefMessage>()
+            .flatMap { m -> m.records.map { r -> RawRecord(r.tnf.toInt(), r.type, r.payload) } }
     }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -163,13 +201,38 @@ class MainActivity : ComponentActivity() {
             messages.requestOpen(it)
             intent.removeExtra(com.zeroindex.intake.work.CoachNotifier.EXTRA_OPEN)
         }
-        val action = intent?.action
-        if (action != NfcAdapter.ACTION_NDEF_DISCOVERED && action != Intent.ACTION_VIEW) return
-        val id = TemplateLink.parse(intent.dataString)
-        if (id == null) {
-            if (intent.dataString?.startsWith("${TemplateLink.SCHEME}://${TemplateLink.HOST}", ignoreCase = true) != true) return
-            pendingTag = PendingTag("", "", MealSlot.LUNCH, emptyList(), "This tag does not hold a meal Intake can read.")
+        if (intent == null) return
+        val records = ndefRecords(intent)
+        val tap = TagTapRouter.route(intent.action, intent.dataString, records)
+        val tag = tagOf(intent)
+        // The system gave no readable message (a card its NFC stack does not parse as NDEF, such as some NTAG cards):
+        // read the card here instead of giving up.
+        if (tap is TagTap.NotOurs && tag != null && records.isEmpty() && intent.dataString == null) {
+            lifecycleScope.launch {
+                val read = withContext(Dispatchers.IO) { NfcTagWriter.read(tag) }
+                if (read is TagReadResult.Read) applyTap(TagTapRouter.routeContent(read.content))
+                else if (read is TagReadResult.Unreadable) messages.post(AppMessage(TagTapRouter.FOREIGN_MESSAGE))
+            }
             return
+        }
+        applyTap(tap)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun tagOf(intent: Intent): android.nfc.Tag? = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG)
+
+    private fun applyTap(tap: TagTap) {
+        val id = when (tap) {
+            TagTap.Ignore -> return
+            is TagTap.NotOurs -> {
+                messages.post(AppMessage(tap.message))
+                return
+            }
+            TagTap.BrokenIntakeLink -> {
+                pendingTag = PendingTag("", "", MealSlot.LUNCH, emptyList(), "This tag does not hold a meal Intake can read.")
+                return
+            }
+            is TagTap.LogTemplate -> tap.templateId
         }
         lifecycleScope.launch {
             val name = templates.nameOf(id)

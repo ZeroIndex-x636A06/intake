@@ -38,7 +38,19 @@ import kotlinx.coroutines.launch
 class AppFlowViewModel @Inject constructor(
     private val repository: OnboardingRepository,
     settingsRepository: SettingsRepository,
+    private val training: com.zeroindex.intake.data.repository.TrainingRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    /**
+     * Where the workout notification leads: the session in progress. With none (it was discarded or finished, and this
+     * notification is a leftover) the notification is cancelled and null comes back, so a tap never starts an empty workout.
+     */
+    suspend fun activeWorkoutId(): String? {
+        val active = com.zeroindex.intake.domain.task.WorkoutLiveTap.target(training.activeSession()?.id)
+        if (active == null) com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
+        return active
+    }
 
     /** The in-app "Reduce motion" switch; combined with the system animation scale in IntakeApp. */
     val reduceMotionSetting: StateFlow<Boolean> = settingsRepository.settings

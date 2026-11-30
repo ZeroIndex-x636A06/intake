@@ -135,7 +135,7 @@ class TimerService : Service() {
 
     private fun buildDoneNotification(label: String) =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_intake)
             .setContentTitle("$label done")
             .setContentText("Time to go again.")
             .setAutoCancel(true)
