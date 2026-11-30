@@ -418,7 +418,10 @@ class SettingsRepository @Inject constructor(
             waterReminderEndHour = (p[Keys.waterReminderEndHour] ?: 20).coerceIn(0, 23),
             firstUseAtMillis = p[Keys.firstUseAt],
         )
-    }.onEach { com.zeroindex.intake.domain.training.OneRepMax.formula = it.oneRepMaxFormula }
+    }.onEach {
+        com.zeroindex.intake.domain.training.OneRepMax.formula = it.oneRepMaxFormula
+        com.zeroindex.intake.domain.theme.NotificationAccent.themeId = it.themeColour
+    }
 
     suspend fun setWeightUnit(unit: WeightUnit) = put { it[Keys.weightUnit] = unit.name }
     suspend fun setLengthUnit(unit: LengthUnit) = put { it[Keys.lengthUnit] = unit.name }

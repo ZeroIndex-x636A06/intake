@@ -61,7 +61,7 @@ class ReminderNotifier @Inject constructor(
         manager.notify(
             notificationId,
             NotificationCompat.Builder(context, kind.channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_stat_intake)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

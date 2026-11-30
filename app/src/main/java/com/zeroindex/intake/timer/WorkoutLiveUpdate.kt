@@ -15,6 +15,9 @@ import com.zeroindex.intake.R
 import com.zeroindex.intake.domain.task.EntryProgress
 import com.zeroindex.intake.domain.task.TaskLink
 import com.zeroindex.intake.domain.task.WorkoutLiveText
+import com.zeroindex.intake.domain.theme.NotificationAccent
+import com.zeroindex.intake.domain.training.UpNextSet
+import com.zeroindex.intake.domain.units.WeightUnit
 
 /**
  * The workout's notification, which is also the rest timer's notification: one notification (id [NOTIFICATION_ID]) shows the
@@ -35,6 +38,9 @@ object WorkoutLiveUpdate {
         val exercise: String?,
         val entries: List<EntryProgress>,
         val currentIndex: Int,
+        /** The plan's next set (for the rest line), or null when every set is done. */
+        val next: UpNextSet? = null,
+        val weightUnit: WeightUnit = WeightUnit.KILOGRAMS,
         val startedAtMs: Long,
         val pausedMs: Long,
         /** The wall-clock time the pause began, or null when the workout is running. */
@@ -43,22 +49,36 @@ object WorkoutLiveUpdate {
 
     @Volatile private var last: Snapshot? = null
 
+    /** Sessions that ended: nothing is posted for them again, however late a state change or a rest tick arrives. */
+    private val guard = com.zeroindex.intake.domain.task.WorkoutLiveGuard()
+
+    /** A workout screen opened for [sessionId] (also a reopened one): it may post again. */
+    fun begin(sessionId: String) = guard.begin(sessionId)
+
     /** The workout's state changed. Shows it, unless a rest is counting down (the rest notification owns the slot until it ends). */
     fun update(context: Context, snapshot: Snapshot) {
+        if (guard.isEnded(snapshot.sessionId)) return
         last = snapshot
-        if (TimerService.state.value.let { it.running || it.paused }) return
+        val rest = TimerService.state.value
+        if (rest.running || rest.paused) {
+            // The rest owns the slot. A set was just logged, so the "next" line is new: redraw the rest with it (once per state change).
+            if (rest.remainingSeconds > 0) post(context, build(context, snapshot, rest))
+            return
+        }
         post(context, build(context, snapshot, rest = null))
     }
 
-    /** The workout ended or was discarded. */
-    fun clear(context: Context) {
+    /** The workout ended or was discarded: the notification goes and [sessionId] can never post again. Safe to call twice. */
+    fun clear(context: Context, sessionId: String? = null) {
+        sessionId?.let(guard::end)
         last = null
         manager(context).cancel(NOTIFICATION_ID)
     }
 
     /** A rest ended or was stopped: the workout notification comes back. */
     fun restore(context: Context) {
-        last?.let { post(context, build(context, it, rest = null)) } ?: manager(context).cancel(NOTIFICATION_ID)
+        val snapshot = last?.takeUnless { guard.isEnded(it.sessionId) }
+        if (snapshot != null) post(context, build(context, snapshot, rest = null)) else manager(context).cancel(NOTIFICATION_ID)
     }
 
     /** The rest countdown: same notification slot, same workout context, a countdown chronometer. */
@@ -68,26 +88,32 @@ object WorkoutLiveUpdate {
     private fun build(context: Context, snapshot: Snapshot?, rest: TimerState?): Notification {
         ensureChannel(context)
         val resting = rest != null && rest.remainingSeconds > 0
+        val ticking = resting && !rest!!.paused
         val entries = snapshot?.entries.orEmpty()
         val current = snapshot?.entries?.getOrNull(snapshot.currentIndex)
-        val title = if (resting) rest!!.label else snapshot?.workoutName ?: "Workout"
-        val text = if (resting) {
-            WorkoutLiveText.text(snapshot?.exercise, current, resting = true, restSecondsLeft = rest!!.remainingSeconds)
+        val unit = snapshot?.weightUnit ?: WeightUnit.KILOGRAMS
+        // The title and the line under it never say the same thing. During a rest the system chronometer shows the time, so
+        // the title is just "Rest"; the exercise comes back as the title once the rest is over.
+        val lines = if (resting) {
+            WorkoutLiveText.restLines(snapshot?.next, unit, rest!!.remainingSeconds, chronometerShown = ticking, workoutName = snapshot?.workoutName)
         } else {
-            WorkoutLiveText.text(snapshot?.exercise, current, resting = false, restSecondsLeft = null)
+            WorkoutLiveText.setLines(snapshot?.workoutName, snapshot?.exercise, current, snapshot?.next, unit)
         }
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_stat_intake)
+            .setContentTitle(lines.title)
+            .setContentText(lines.text)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setContentIntent(open(context, snapshot?.sessionId))
-        if (resting && !rest!!.paused) {
+        val accent = NotificationAccent.argb()
+        accent?.let { builder.setColor(it) }
+        lines.subText?.let { builder.setSubText(it) }
+        if (ticking) {
             // The countdown ticks on its own: nothing is posted each second.
             builder.setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                .setWhen(WorkoutLiveText.restEndsAt(System.currentTimeMillis(), rest.remainingSeconds))
+                .setWhen(WorkoutLiveText.restEndsAt(System.currentTimeMillis(), rest!!.remainingSeconds))
             builder.addAction(0, "+30 s", service(context, TimerService.ACTION_EXTEND, 2))
             builder.addAction(0, "Skip rest", service(context, TimerService.ACTION_STOP, 1))
         } else if (resting) {
@@ -100,22 +126,24 @@ object WorkoutLiveUpdate {
             builder.setSubText("Paused").setShowWhen(false)
         }
         if (entries.isNotEmpty()) {
-            val max = WorkoutLiveText.max(entries)
-            val value = WorkoutLiveText.progress(entries)
+            // One bar, one meaning: sets done in the workout. One segment per exercise, as long as its sets.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                 builder.setStyle(
                     NotificationCompat.ProgressStyle()
-                        .setProgressSegments(WorkoutLiveText.segments(entries).map { NotificationCompat.ProgressStyle.Segment(it) })
-                        .setProgress(value),
+                        .setProgressSegments(
+                            WorkoutLiveText.segments(entries).map { len ->
+                                NotificationCompat.ProgressStyle.Segment(len).also { seg -> accent?.let { seg.setColor(it) } }
+                            },
+                        )
+                        .setProgress(WorkoutLiveText.progress(entries)),
                 )
             } else {
-                builder.setProgress(max, value, false)
+                builder.setProgress(WorkoutLiveText.max(entries), WorkoutLiveText.progress(entries), false)
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && canPromote(context)) {
             builder.setRequestPromotedOngoing(true)
-            // During a rest the chip shows the ticking countdown; otherwise the sets done.
-            if (!(resting && !rest!!.paused)) builder.setShortCriticalText(WorkoutLiveText.chip(null, entries).takeIf { entries.isNotEmpty() } ?: "Workout")
+            WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, ticking, entries)?.let { builder.setShortCriticalText(it) }
         }
         return builder.build()
     }

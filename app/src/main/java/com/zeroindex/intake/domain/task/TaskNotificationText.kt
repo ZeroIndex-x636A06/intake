@@ -33,6 +33,14 @@ object TaskNotificationText {
         )
     }
 
+    /** The line under the title, never the title again: a stage that repeats the title reads "Working" (running) or "Done". */
+    fun nonRepeating(spec: NotificationSpec, finished: Boolean): String =
+        if (spec.text.isBlank() || spec.text.trim().equals(spec.title.trim(), ignoreCase = true)) {
+            if (finished) "Done" else "Working"
+        } else {
+            spec.text
+        }
+
     /** The task's own short text, else a whole percent when the bar is determinate, else nothing. */
     fun chip(task: BackgroundTask): String? {
         task.chip?.takeIf { it.isNotBlank() && it.length <= CHIP_MAX }?.let { return it }

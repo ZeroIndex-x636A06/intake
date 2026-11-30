@@ -79,9 +79,9 @@ class RestAndClockTest {
     fun `up next is the first open set of the exercise in hand, then the next exercise`() {
         val bench = UpNextExercise("Bench press", setOf(0, 1), 3, 80.0, 8, false)
         val row = UpNextExercise("Row", emptySet(), 3, 60.0, 10, false)
-        assertThat(UpNext.find(listOf(bench, row), 0)).isEqualTo(UpNextSet("Bench press", 3, 80.0, 8, false))
+        assertThat(UpNext.find(listOf(bench, row), 0)).isEqualTo(UpNextSet("Bench press", 3, 80.0, 8, false, 3))
         val benchDone = bench.copy(loggedSetIndexes = setOf(0, 1, 2))
-        assertThat(UpNext.find(listOf(benchDone, row), 0)).isEqualTo(UpNextSet("Row", 1, 60.0, 10, false))
+        assertThat(UpNext.find(listOf(benchDone, row), 0)).isEqualTo(UpNextSet("Row", 1, 60.0, 10, false, 3))
         assertThat(UpNext.find(listOf(benchDone, row.copy(loggedSetIndexes = setOf(0, 1, 2))), 0)).isNull()
         assertThat(UpNext.find(emptyList(), 0)).isNull()
     }

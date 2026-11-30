@@ -2,6 +2,8 @@ package com.zeroindex.intake.domain.task
 
 import com.google.common.truth.Truth.assertThat
 import com.zeroindex.intake.domain.pdf.PdfChunkPlanner
+import com.zeroindex.intake.domain.training.UpNextSet
+import com.zeroindex.intake.domain.units.WeightUnit
 import org.junit.Test
 
 class StagePlanTest {
@@ -351,9 +353,78 @@ class WorkoutLiveTextTest {
         assertThat(WorkoutLiveText.clock(5)).isEqualTo("0:05")
         assertThat(WorkoutLiveText.clock(3725)).isEqualTo("1:02:05")
         assertThat(WorkoutLiveText.clock(-3)).isEqualTo("0:00")
-        assertThat(WorkoutLiveText.chip(72, entries)).isEqualTo("Rest 1:12")
-        assertThat(WorkoutLiveText.chip(null, entries)).isEqualTo("4/9")
-        assertThat(WorkoutLiveText.chip(0, entries)).isEqualTo("4/9")
+        assertThat(WorkoutLiveText.clock(48)).isEqualTo("0:48")
+        // A frozen (paused) rest shows its time; a ticking one shows none, the chronometer is the chip.
+        assertThat(WorkoutLiveText.shortCriticalText(48, restTicking = false, entries = entries)).isEqualTo("0:48")
+        assertThat(WorkoutLiveText.shortCriticalText(48, restTicking = true, entries = entries)).isNull()
+        assertThat(WorkoutLiveText.shortCriticalText(null, restTicking = false, entries = entries)).isEqualTo("4/9")
+        assertThat(WorkoutLiveText.shortCriticalText(0, restTicking = false, entries = entries)).isEqualTo("4/9")
+        assertThat(WorkoutLiveText.shortCriticalText(null, restTicking = false, entries = emptyList())).isNull()
+    }
+
+    @Test
+    fun `three exercises of 5, 3 and 4 sets make segments of 5, 3 and 4 and count the sets done`() {
+        val three = listOf(EntryProgress(5, 5), EntryProgress(3, 2), EntryProgress(4, 0))
+        assertThat(WorkoutLiveText.segments(three)).containsExactly(5, 3, 4).inOrder()
+        assertThat(WorkoutLiveText.max(three)).isEqualTo(12)
+        assertThat(WorkoutLiveText.progress(three)).isEqualTo(7)
+        assertThat(WorkoutLiveText.completedPerEntry(three)).containsExactly(5, 2, 0).inOrder()
+        assertThat(WorkoutLiveText.completedPerEntry(listOf(EntryProgress(3, 9)))).containsExactly(3)
+        assertThat(WorkoutLiveText.shortCriticalText(null, false, three)).isEqualTo("7/12")
+    }
+
+    private val deadlift = UpNextSet("Deadlift", setNumber = 3, weightKg = 100.0, reps = 5, bodyweight = false, plannedSets = 5)
+
+    @Test
+    fun `rest says Rest and what is next, in kg or lb, and never repeats itself`() {
+        val kg = WorkoutLiveText.restLines(deadlift, WeightUnit.KILOGRAMS, 48, chronometerShown = true, workoutName = "Pull day")
+        assertThat(kg.title).isEqualTo("Rest")
+        assertThat(kg.text).isEqualTo("Next: Deadlift · set 3 of 5 · 100 kg × 5")
+        assertThat(kg.subText).isEqualTo("Pull day")
+        val lb = WorkoutLiveText.restLines(deadlift, WeightUnit.POUNDS, 48, chronometerShown = true)
+        assertThat(lb.text).isEqualTo("Next: Deadlift · set 3 of 5 · 220.5 lb × 5")
+        assertThat(lb.subText).isNull()
+        assertThat(lb.title).doesNotContain("Deadlift")
+    }
+
+    @Test
+    fun `a paused rest has its time in the title, an unknown weight or no next set is handled`() {
+        assertThat(WorkoutLiveText.restLines(deadlift, WeightUnit.KILOGRAMS, 48, chronometerShown = false).title).isEqualTo("Rest · 0:48")
+        val noWeight = deadlift.copy(weightKg = 0.0, reps = null)
+        assertThat(WorkoutLiveText.restLines(noWeight, WeightUnit.KILOGRAMS, 10, true).text).isEqualTo("Next: Deadlift · set 3 of 5")
+        val bw = UpNextSet("Pull-up", 2, 0.0, 8, bodyweight = true, plannedSets = 3)
+        assertThat(WorkoutLiveText.restLines(bw, WeightUnit.POUNDS, 10, true).text).isEqualTo("Next: Pull-up · set 2 of 3 · BW × 8")
+        assertThat(WorkoutLiveText.restLines(null, WeightUnit.KILOGRAMS, 10, true).text).isEqualTo("All sets done")
+    }
+
+    @Test
+    fun `during a set the title is the exercise and the text is the set and its target`() {
+        val lines = WorkoutLiveText.setLines("Pull day", "Deadlift", EntryProgress(5, 2), deadlift, WeightUnit.KILOGRAMS)
+        assertThat(lines.title).isEqualTo("Deadlift")
+        assertThat(lines.text).isEqualTo("Set 3 of 5 · 100 kg × 5")
+        assertThat(lines.subText).isEqualTo("Pull day")
+        // No target for another exercise's set: the set line of the entry in hand.
+        assertThat(WorkoutLiveText.setLines(null, "Squat", EntryProgress(4, 1), deadlift, WeightUnit.KILOGRAMS).text).isEqualTo("Set 2 of 4")
+        assertThat(WorkoutLiveText.setLines(null, "Squat", EntryProgress(4, 4), deadlift, WeightUnit.KILOGRAMS).text).isEqualTo("All sets done")
+        assertThat(WorkoutLiveText.setLines("Pull day", null, null, null, WeightUnit.KILOGRAMS).title).isEqualTo("Pull day")
+    }
+
+    @Test
+    fun `lines never repeat each other`() {
+        val same = WorkoutLiveText.LiveLines.of("Rest", "rest", subText = "Rest")
+        assertThat(same.text).isEqualTo("In progress")
+        assertThat(same.subText).isNull()
+        assertThat(WorkoutLiveText.LiveLines.of("Squat", "", "Squat").text).isEqualTo("In progress")
+        // A workout named like its exercise does not show twice.
+        assertThat(WorkoutLiveText.setLines("Squat", "Squat", EntryProgress(3, 0), null, WeightUnit.KILOGRAMS).subText).isNull()
+    }
+
+    @Test
+    fun `task text never repeats the title`() {
+        val spec = NotificationSpec(title = "Menu import", text = "menu import", ongoing = true)
+        assertThat(TaskNotificationText.nonRepeating(spec, finished = false)).isEqualTo("Working")
+        assertThat(TaskNotificationText.nonRepeating(spec, finished = true)).isEqualTo("Done")
+        assertThat(TaskNotificationText.nonRepeating(spec.copy(text = "Reading the menu"), false)).isEqualTo("Reading the menu")
     }
 
     @Test
@@ -364,9 +435,32 @@ class WorkoutLiveTextTest {
     }
 
     @Test
-    fun `text line`() {
-        assertThat(WorkoutLiveText.text("Squat", EntryProgress(4, 1), resting = false, restSecondsLeft = null)).isEqualTo("Squat · Set 2 of 4")
-        assertThat(WorkoutLiveText.text("Squat", EntryProgress(4, 1), resting = true, restSecondsLeft = 60)).isEqualTo("Rest · next Squat")
-        assertThat(WorkoutLiveText.text(null, null, resting = false, restSecondsLeft = null)).isEqualTo("Workout in progress")
+    fun `the notification accent follows the theme colour and is none for the wallpaper choice`() {
+        assertThat(com.zeroindex.intake.domain.theme.NotificationAccent.argb("lime")).isEqualTo(0xFFD4F25A.toInt())
+        assertThat(com.zeroindex.intake.domain.theme.NotificationAccent.argb("crimson")).isEqualTo(0xFFF76486.toInt())
+        assertThat(com.zeroindex.intake.domain.theme.NotificationAccent.argb("wallpaper")).isNull()
+    }
+}
+
+class WorkoutLiveGuardTest {
+    @Test
+    fun `an ended session can never post again, a reopened one can`() {
+        val guard = WorkoutLiveGuard()
+        assertThat(guard.isEnded("a")).isFalse()
+        guard.end("a")
+        assertThat(guard.isEnded("a")).isTrue()
+        assertThat(guard.isEnded("b")).isFalse()
+        guard.end("a")
+        assertThat(guard.isEnded("a")).isTrue()
+        guard.begin("a")
+        assertThat(guard.isEnded("a")).isFalse()
+    }
+
+    @Test
+    fun `a tap opens the session in progress, never the id on the notification, and no session means a stale notification`() {
+        assertThat(WorkoutLiveTap.target("live")).isEqualTo("live")
+        assertThat(WorkoutLiveTap.target(null)).isNull()
+        assertThat(WorkoutLiveTap.isStale(null)).isTrue()
+        assertThat(WorkoutLiveTap.isStale("live")).isFalse()
     }
 }

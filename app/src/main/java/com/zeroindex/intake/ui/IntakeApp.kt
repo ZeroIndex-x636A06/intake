@@ -162,7 +162,8 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
                     is com.zeroindex.intake.domain.task.TaskLink.Destination.Video ->
                         navController.navigate(Route.VideoDetail(destination.videoId)) { launchSingleTop = true }
                     is com.zeroindex.intake.domain.task.TaskLink.Destination.Workout ->
-                        navController.navigate(Route.ActiveWorkout(destination.sessionId)) { launchSingleTop = true }
+                        // Only the session in progress is opened; a notification left over from a finished or discarded one is cleared.
+                        flow.activeWorkoutId()?.let { id -> navController.navigate(Route.ActiveWorkout(id)) { launchSingleTop = true } }
                     is com.zeroindex.intake.domain.task.TaskLink.Destination.MakeWorkout ->
                         navController.navigate(Route.MakeWorkout(destination.videoId)) { launchSingleTop = true }
                     null -> Unit

@@ -84,7 +84,15 @@ object WorkoutClock {
 }
 
 /** The next set to do, for the "Up next" line in the rest strip. */
-data class UpNextSet(val exerciseName: String, val setNumber: Int, val weightKg: Double, val reps: Int?, val bodyweight: Boolean)
+data class UpNextSet(
+    val exerciseName: String,
+    val setNumber: Int,
+    val weightKg: Double,
+    val reps: Int?,
+    val bodyweight: Boolean,
+    /** Sets planned for this exercise (0 when unknown). */
+    val plannedSets: Int = 0,
+)
 
 /** One exercise as the up-next finder sees it, in session order. */
 data class UpNextExercise(
@@ -109,7 +117,7 @@ object UpNext {
         for (i in order) {
             val e = exercises[i]
             val open = (0 until e.plannedSets).firstOrNull { it !in e.loggedSetIndexes } ?: continue
-            return UpNextSet(e.name, open + 1, e.weightKg, e.reps, e.bodyweight)
+            return UpNextSet(e.name, open + 1, e.weightKg, e.reps, e.bodyweight, e.plannedSets)
         }
         return null
     }

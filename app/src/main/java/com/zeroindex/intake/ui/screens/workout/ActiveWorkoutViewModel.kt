@@ -213,10 +213,19 @@ class ActiveWorkoutViewModel @Inject constructor(
         initialValue = ActiveWorkoutUiState(sessionId = sessionId),
     )
 
+    private var liveJob: kotlinx.coroutines.Job? = null
+
+    /** The session is ending: stop following the state and take the notification down first, so no late emission can post it again. */
+    private fun endLive() {
+        liveJob?.cancel()
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext, sessionId)
+    }
+
     init {
         load()
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.begin(sessionId)
         // The workout's live notification follows the state: a post per change (a set, a pick, a pause), never per second.
-        viewModelScope.launch {
+        liveJob = viewModelScope.launch {
             uiState.map { s ->
                 val session = s.session
                 if (s.loading || session == null || session.finishedAt != null) null
@@ -226,6 +235,8 @@ class ActiveWorkoutViewModel @Inject constructor(
                     exercise = s.current?.exercise?.name,
                     entries = s.entryProgress,
                     currentIndex = s.currentIndex,
+                    next = s.upNext,
+                    weightUnit = s.settings.weightUnit,
                     startedAtMs = session.startedAt,
                     pausedMs = s.pause?.pausedMs ?: 0L,
                     pausedSince = s.pause?.pausedSince,
@@ -439,27 +450,30 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     /** Finishes the session, then reports its id so the screen can open the summary. */
     fun finish(onFinished: (sessionId: String) -> Unit) = viewModelScope.launch {
+        endLive()
         val paused = pauseStore.finish(sessionId, System.currentTimeMillis())
         swapStore.clear(sessionId)
         repository.finishSession(sessionId, pausedMs = paused.pausedMs, reopenGapMs = paused.reopenGapMs, reopenedAt = paused.reopenedAt)
-        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext, sessionId)
         onFinished(sessionId)
     }
 
     /** "Still training?" > "Finish it": ends the workout at [finishAt] (the last set and its rest), not now. */
     fun finishAt(finishAt: Long?, onFinished: (sessionId: String) -> Unit) = viewModelScope.launch {
+        endLive()
         val reopen = pauseStore.forSession(sessionId)
         swapStore.clear(sessionId)
         repository.finishSession(sessionId, finishAt, reopenGapMs = reopen?.reopenGapMs ?: 0L, reopenedAt = reopen?.reopenedAt)
-        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext, sessionId)
         onFinished(sessionId)
     }
 
     /** "Discard": the session and its sets are hidden (a soft delete). */
     fun discard(onDone: () -> Unit) = viewModelScope.launch {
+        endLive()
         repository.discardSession(sessionId)
         pauseStore.clear(sessionId)
-        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
+        com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext, sessionId)
         swapStore.clear(sessionId)
         onDone()
     }
