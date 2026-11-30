@@ -51,7 +51,7 @@ import java.time.format.DateTimeFormatter
 fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hiltViewModel()) {
     val message by viewModel.message.collectAsStateWithLifecycle()
     val import by viewModel.import.collectAsStateWithLifecycle()
-    val exporting by viewModel.exporting.collectAsStateWithLifecycle()
+    val exportTask by viewModel.exportTask.collectAsStateWithLifecycle()
     val lastExport by viewModel.lastExportAt.collectAsStateWithLifecycle()
     val includePhotos by viewModel.includePhotos.collectAsStateWithLifecycle()
     val timeFmt = remember { DateTimeFormatter.ofPattern("h:mm a") }
@@ -79,9 +79,13 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
             TextButton(onClick = viewModel::clearMessage) { Text("Dismiss") }
         }
         IntakeCard {
-            if (exporting) {
-                Text("Encrypting and saving...", style = MaterialTheme.typography.labelMedium)
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
+            exportTask?.let { task ->
+                // The same progress as the notification; the export keeps going if this screen or the app is left.
+                Text(task.stage, style = MaterialTheme.typography.labelMedium)
+                val fraction = task.progress.fractionOrNull
+                if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                TextButton(onClick = viewModel::cancelExport) { Text("Cancel export") }
             }
             Text(
                 "Everything, deleted rows included, as one file. Importing merges by last change and shows what will change " +
@@ -143,14 +147,21 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
         ImportStage.Idle -> Unit
         is ImportStage.Working -> AlertDialog(
             onDismissRequest = {},
-            title = { Text("Please wait") },
+            title = { Text("Working on your backup") },
             text = {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.height(28.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stage.label)
+                    if (stage.fraction != null) LinearProgressIndicator(progress = { stage.fraction }, modifier = Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(
+                        "It keeps going if you leave this screen, and a notification shows its progress.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
-            confirmButton = {},
+            confirmButton = { TextButton(onClick = viewModel::hideProgress) { Text("Keep going in the background") } },
+            dismissButton = { TextButton(onClick = viewModel::cancelWork) { Text("Cancel") } },
         )
         is ImportStage.NeedsPassphrase -> {
             var pass by remember(stage) { mutableStateOf("") }

@@ -314,33 +314,36 @@ private fun WeightCard(state: ProgressUiState) {
         state.metrics.lastOrNull()?.let { latest ->
             val zone = ZoneId.systemDefault()
             val date = DateText.medium(ChartMath.localDate(latest.measuredAt, zone))
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = format(unit.fromKg(latest.weightKg)),
-                            style = MaterialTheme.typography.headlineMedium.merge(BigNumber),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = "${unit.label} · latest weigh-in, $date",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                    }
-                    state.trendWeightKg?.let { trendKg ->
-                        Text(
-                            text = "Trend ${format(unit.fromKg(trendKg))} ${unit.label}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+            // At large font scales the header stacks: the figure, its caption under it, then the trend and the rate (Q15-4).
+            val stacked = LocalDensity.current.fontScale > LARGE_TEXT_SCALE
+            val figure: @Composable () -> Unit = {
+                Text(
+                    text = format(unit.fromKg(latest.weightKg)),
+                    style = MaterialTheme.typography.headlineMedium.merge(BigNumber),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            val caption: @Composable (Modifier) -> Unit = { m ->
+                Text(
+                    text = "${unit.label} · latest weigh-in, $date",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = m,
+                )
+            }
+            val trendLine: @Composable () -> Unit = {
+                state.trendWeightKg?.let { trendKg ->
+                    Text(
+                        text = "Trend ${format(unit.fromKg(trendKg))} ${unit.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
+            }
+            // One rate for the app, over the last four weeks whatever the range (Q11-4).
+            val rate: @Composable (Alignment.Horizontal) -> Unit = { align ->
                 if (weekly != null) {
-                    // One rate for the app, over the last four weeks whatever the range (Q11-4).
-                    Column(horizontalAlignment = Alignment.End) {
+                    Column(horizontalAlignment = align) {
                         IntakeChip(com.zeroindex.intake.domain.tdee.WeightRate.text(weekly, unit))
                         Text(
                             com.zeroindex.intake.domain.tdee.WeightRate.PERIOD_LABEL,
@@ -348,6 +351,27 @@ private fun WeightCard(state: ProgressUiState) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    figure()
+                    caption(Modifier)
+                    trendLine()
+                    Spacer(Modifier.height(4.dp))
+                    rate(Alignment.Start)
+                }
+            } else {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            figure()
+                            Spacer(Modifier.width(5.dp))
+                            caption(Modifier.padding(bottom = 4.dp))
+                        }
+                        trendLine()
+                    }
+                    rate(Alignment.End)
                 }
             }
         }
@@ -418,11 +442,14 @@ private fun Bento(state: ProgressUiState) {
         }
         add { m -> DaysLoggedTile(state, m) }
     }
+    // At large font scales Days logged (always the last tile) gets a full-width row: half width wraps its caption into a sliver (Q15-4).
+    val large = LocalDensity.current.fontScale > LARGE_TEXT_SCALE
+    val rows = if (large) tiles.dropLast(1).chunked(2) + listOf(tiles.takeLast(1)) else tiles.chunked(2)
     Column(verticalArrangement = Arrangement.spacedBy(IntakeSpacing.GridGap2)) {
-        tiles.chunked(2).forEach { pair ->
+        rows.forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.GridGap2)) {
                 pair.forEach { tile -> tile(Modifier.weight(1f).fillMaxHeight()) }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                if (pair.size == 1 && !large) Spacer(Modifier.weight(1f))
             }
         }
     }

@@ -73,4 +73,16 @@ class AppMessages(private val actionScope: CoroutineScope) {
     fun openConsumed() {
         _openRequest.value = null
     }
+
+    /** A finished menu import to open for review (the "done" notification's tap): the source id. Consumed by the menu screen. */
+    private val _reviewRequest = MutableStateFlow<String?>(null)
+    val reviewRequest: StateFlow<String?> = _reviewRequest
+
+    fun requestReview(sourceId: String) {
+        _reviewRequest.value = sourceId
+    }
+
+    fun reviewConsumed() {
+        _reviewRequest.value = null
+    }
 }

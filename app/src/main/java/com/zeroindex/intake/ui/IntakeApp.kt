@@ -141,11 +141,32 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
     val reduce = LocalReduceMotion.current
 
     val snackbar = remember { SnackbarHostState() }
+    com.zeroindex.intake.ui.task.TaskPermissionHost()
     if (messages != null) {
         val open by messages.openRequest.collectAsState()
         LaunchedEffect(open) {
             if (open == com.zeroindex.intake.work.CoachNotifier.OPEN_COACH) {
                 navController.navigate(Route.WeeklyCheckIn)
+                messages.openConsumed()
+            } else if (open != null) {
+                // A background task's notification: the screen that shows its progress or its result.
+                when (val destination = com.zeroindex.intake.domain.task.TaskLink.parse(open)) {
+                    is com.zeroindex.intake.domain.task.TaskLink.Destination.MenuSources ->
+                        navController.navigate(Route.MenuSources) { launchSingleTop = true }
+                    is com.zeroindex.intake.domain.task.TaskLink.Destination.MenuReview -> {
+                        messages.requestReview(destination.sourceId)
+                        navController.navigate(Route.MenuSources) { launchSingleTop = true }
+                    }
+                    is com.zeroindex.intake.domain.task.TaskLink.Destination.Backup ->
+                        navController.navigate(Route.SettingsGroup("sync")) { launchSingleTop = true }
+                    is com.zeroindex.intake.domain.task.TaskLink.Destination.Video ->
+                        navController.navigate(Route.VideoDetail(destination.videoId)) { launchSingleTop = true }
+                    is com.zeroindex.intake.domain.task.TaskLink.Destination.Workout ->
+                        navController.navigate(Route.ActiveWorkout(destination.sessionId)) { launchSingleTop = true }
+                    is com.zeroindex.intake.domain.task.TaskLink.Destination.MakeWorkout ->
+                        navController.navigate(Route.MakeWorkout(destination.videoId)) { launchSingleTop = true }
+                    null -> Unit
+                }
                 messages.openConsumed()
             }
         }

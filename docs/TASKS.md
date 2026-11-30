@@ -6,6 +6,17 @@ The brief is `docs/SPEC-v3.md`. To claim a task, put your branch name next to it
 and push that change before you start. When you finish, move the task to Done
 with its merge commit. Read `CLAUDE.md` before you claim anything.
 
+## Future features (after current work is complete)
+
+The owner's order: first finish current functionality and fix all known bugs (the QA loop ends with a full pass with no S1–S3 findings). Only then work through this list, top to bottom unless the owner reorders it.
+
+1. Workout overlay on video, with "mark where you are" in the video. Personal edition: drawn on the video. Public: beside the YouTube player, because YouTube's rules forbid covering it. Status: not started.
+2. Form judging from the camera or video (owner-requested, later). Status: not started.
+3. Multiplayer and competitive features (owner-requested Nov 30; details to be decided with the owner). Ideas to discuss, not decided: friends and shared workouts, training together live, challenges and streak competitions, leaderboards, shared programs. Needs accounts and the server, and a privacy design (what is shared, opt-in only). Status: not started.
+4. In-app issue reporting to GitHub issues via the owner's server (deferred by the owner). Status: not started.
+5. Public edition split and store release (see the owner's launch plan doc; Personal edition is finished first). Status: not started.
+6. iOS and Apple Watch rebuild in Swift (after the Android app is finished). Status: not started.
+
 ## In progress
 
 **Design v6: done, merged** (core, nav, today, insights, train, train2, food, plan, allergens, you, wear, plus the integration wiring listed in `RESUME.md`). Compile, unit tests, lint (0 errors) and the sync server tests pass; nothing has been rendered on the emulator or a device, at any font scale or in either theme. Next: an emulator pass over every v6 screen, then the owner's phone test.
@@ -21,7 +32,7 @@ Drinks page simplified to one list with a size sheet. No schema change. See `RES
 (`NutritionMealScreen`, route `NutritionMeal`), day switcher on the Nutrition tab (future days blocked), meal template editor lists "Recent" then
 "All saved" (`domain/template/TemplatePicker.kt`). No schema change. See `RESUME.md`.
 
-**Video player + transcripts: landed** on `agent/integrate-video` (schema v7; not seen on a device). **Later, owner-requested, unclaimed:** overlay / form-judging on video.
+**Video player + transcripts: landed** on `agent/integrate-video` (schema v7; not seen on a device). **Later, owner-requested, unclaimed:** overlay and form-judging on video. See "Future features" above.
 
 **Videos tab, round 5 item 14** (branch `worktree-agent-a03c7ea740999eae8`, not pushed, not seen on a device). One filter row with a Filters sheet,
 Saved as a compact row near the top, overflow menu for the key note, quota and cache clearing, infinite scroll with `nextPageToken` (search and
@@ -265,3 +276,6 @@ Done and unit-tested, not run on a device, no schema change. Safety: estimates a
 - 16 Equipment: 40 specific items in four groups, quick picks, requirements per exercise used by the generator, swaps and the library, legacy migration, Settings checklist, welcome-flow Equipment step with "Advanced: pick each item", wizard step. No schema change (JSON set in the profile).
 - 17 Training log lists all sessions by week with PR counts; session detail shows every set, notes and Repeat; exercise detail has "Your history".
 - Unit-tested only; not seen on an emulator or a phone. See `docs/WORKOUTS.md`.
+
+## Background tasks and live updates (branch agent/background-progress)
+- Landed: one background-task framework (menu import, backup export/import, video downloads, captions, AI workout draft) with a progress notification, Cancel/Retry and Android 16 live updates (also the active workout). Unit-tested, lint clean. Emulator smoke test pending (the next QA pass); the promoted live update form is not seen on any device. See RESUME.md and docs/FEATURES.md section 11.

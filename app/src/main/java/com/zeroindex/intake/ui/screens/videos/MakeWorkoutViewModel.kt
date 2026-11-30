@@ -32,6 +32,14 @@ import com.zeroindex.intake.domain.videos.VideoWorkoutDrafter
 import com.zeroindex.intake.ui.navigation.Route
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import com.zeroindex.intake.data.ai.video.AiWorkoutExercise
+import com.zeroindex.intake.data.task.BackgroundTaskManager
+import com.zeroindex.intake.data.task.TranscriptRunner
+import com.zeroindex.intake.domain.task.BackgroundTask
+import com.zeroindex.intake.domain.task.TaskKind
+import com.zeroindex.intake.domain.task.TaskState
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +106,7 @@ class MakeWorkoutViewModel @Inject constructor(
     private val clock: Clock,
     private val transcripts: TranscriptRepository,
     private val settingsRepository: SettingsRepository,
+    private val tasks: BackgroundTaskManager,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val videoId: String = savedStateHandle.toRoute<Route.MakeWorkout>().videoId
@@ -110,6 +119,7 @@ class MakeWorkoutViewModel @Inject constructor(
     private var aiJob: Job? = null
 
     init {
+        observeTasks()
         viewModelScope.launch {
             entities = training.exercises()
             library = entities.map { ExerciseEntry(it.id, it.name) }
@@ -256,24 +266,8 @@ class MakeWorkoutViewModel @Inject constructor(
         val meta = s.meta ?: return
         if (s.transcriptBusy) return
         _state.update { it.copy(transcriptBusy = true, transcriptNote = null) }
-        viewModelScope.launch {
-            val result = try {
-                transcripts.fetch(videoId)
-            } catch (e: CancellationException) {
-                _state.update { it.copy(transcriptBusy = false) }
-                throw e
-            }
-            when (result) {
-                is TranscriptResult.Found -> applyTranscript(meta, result.transcript)
-                TranscriptResult.NotEnabled -> _state.update {
-                    it.copy(transcriptBusy = false, directOn = false, transcriptNote = "Turn on direct playback in Settings to fetch transcripts automatically.")
-                }
-                TranscriptResult.NoCaptions -> _state.update {
-                    it.copy(transcriptBusy = false, transcriptNote = "This video has no captions in English or your language. You can paste a transcript below.")
-                }
-                is TranscriptResult.Failed -> _state.update { it.copy(transcriptBusy = false, transcriptNote = result.message) }
-            }
-        }
+        // A background task: it carries on if this screen is left, and the captions are waiting in app storage when back.
+        tasks.start(TaskKind.TRANSCRIPT, videoId, "Captions: ${meta.title.take(40)}", replace = true)
     }
 
     private fun applyTranscript(meta: VideoMeta, transcript: Transcript) {
@@ -310,46 +304,99 @@ class MakeWorkoutViewModel @Inject constructor(
         }
     }
 
+    /** "Improve with AI": one request, from this tap only. It runs as a background task and its answer waits here when back. */
     fun improveWithAi() {
         val s = _state.value
         val meta = s.meta ?: return
         if (s.aiBusy) return
         _state.update { it.copy(aiBusy = true, aiError = null, aiStartedAt = clock.nowMillis()) }
-        aiJob = viewModelScope.launch {
-            try {
-                val chapters = ChapterParser.chapters(meta.description)
-                val result = ai.improve(meta, chapters, s.transcript)
-                if (result.isEmpty()) {
-                    _state.update { it.copy(aiBusy = false, aiError = "AI did not find a workout in this video's title and description.") }
-                } else {
-                    val lines = result.map {
-                        ParsedExerciseLine(
-                            rawText = it.name, name = it.name, sets = it.sets.takeIf { n -> n > 0 }, reps = it.reps.takeIf { n -> n > 0 },
-                            seconds = it.seconds, restSec = it.restSec, startSec = it.startSec?.toInt()?.takeIf { t -> t >= 0 },
-                        )
-                    }
-                    val draft = VideoWorkoutDrafter.fromLines(lines, library, DraftSource.AI)
-                    // A time the model left out is kept from the deterministic draft when the same exercise was in it.
-                    val before = _state.value.items
-                    val items = draft.items.map { n ->
-                        if (n.startSec != null) n else n.copy(startSec = before.firstOrNull { b ->
-                            (n.exerciseId != null && n.exerciseId == b.exerciseId) || b.exerciseName.equals(n.exerciseName, ignoreCase = true)
-                        }?.startSec)
-                    }
-                    _state.update { it.copy(aiBusy = false, source = DraftSource.AI, items = items) }
-                }
-            } catch (e: CancellationException) {
-                _state.update { it.copy(aiBusy = false) }
-                throw e
-            } catch (e: AiError) {
-                _state.update { it.copy(aiBusy = false, aiError = e.message) }
-            } catch (e: Exception) {
-                _state.update { it.copy(aiBusy = false, aiError = "AI could not read the video text. Nothing was changed.") }
+        val params = buildMap {
+            put("title", meta.title)
+            put("description", meta.description)
+            put("duration", meta.durationSec.toString())
+            s.transcript?.let { put("transcript", Json.encodeToString(Transcript.serializer(), it)) }
+        }
+        tasks.start(TaskKind.VIDEO_WORKOUT_AI, videoId, "Workout draft: ${meta.title.take(40)}", params, replace = true)
+    }
+
+    fun cancelAi() {
+        aiTaskId?.let(tasks::cancel)
+        _state.update { it.copy(aiBusy = false) }
+    }
+
+    private var aiTaskId: String? = null
+    private val trackedTasks = HashSet<String>()
+    private val handledTasks = HashSet<String>()
+
+    private fun observeTasks() {
+        viewModelScope.launch {
+            tasks.observe(TaskKind.TRANSCRIPT, videoId).collect { t ->
+                if (t == null) return@collect
+                if (t.isRunning) {
+                    trackedTasks += t.id
+                    _state.update { it.copy(transcriptBusy = true) }
+                } else if (t.id in trackedTasks && handledTasks.add(t.id)) onTranscriptDone(t)
+            }
+        }
+        viewModelScope.launch {
+            tasks.observe(TaskKind.VIDEO_WORKOUT_AI, videoId).collect { t ->
+                if (t == null) return@collect
+                if (t.isRunning) {
+                    trackedTasks += t.id
+                    aiTaskId = t.id
+                    _state.update { it.copy(aiBusy = true) }
+                } else if (t.id in trackedTasks && handledTasks.add(t.id)) onAiDone(t)
             }
         }
     }
 
-    fun cancelAi() { aiJob?.cancel() }
+    private suspend fun onTranscriptDone(t: BackgroundTask) {
+        val meta = _state.value.meta
+        when {
+            t.state == TaskState.DONE && meta != null -> {
+                val transcript = transcripts.cached(videoId)
+                if (transcript != null) applyTranscript(meta, transcript) else _state.update { it.copy(transcriptBusy = false) }
+            }
+            t.outcome == TranscriptRunner.NOT_ENABLED -> _state.update {
+                it.copy(transcriptBusy = false, directOn = false, transcriptNote = t.failure)
+            }
+            t.state == TaskState.FAILED -> _state.update { it.copy(transcriptBusy = false, transcriptNote = t.failure) }
+            else -> _state.update { it.copy(transcriptBusy = false) }
+        }
+    }
+
+    private fun onAiDone(t: BackgroundTask) {
+        if (t.state == TaskState.FAILED) {
+            _state.update { it.copy(aiBusy = false, aiError = t.failure) }
+            return
+        }
+        if (t.state != TaskState.DONE) {
+            _state.update { it.copy(aiBusy = false) }
+            return
+        }
+        val result = tasks.result(TaskKind.VIDEO_WORKOUT_AI, videoId)
+            ?.let { runCatching { Json.decodeFromString(ListSerializer(AiWorkoutExercise.serializer()), it) }.getOrNull() }
+        tasks.dismiss(t)
+        if (result.isNullOrEmpty()) {
+            _state.update { it.copy(aiBusy = false, aiError = "AI did not find a workout in this video's title and description.") }
+            return
+        }
+        val lines = result.map {
+            ParsedExerciseLine(
+                rawText = it.name, name = it.name, sets = it.sets.takeIf { n -> n > 0 }, reps = it.reps.takeIf { n -> n > 0 },
+                seconds = it.seconds, restSec = it.restSec, startSec = it.startSec?.toInt()?.takeIf { n -> n >= 0 },
+            )
+        }
+        val draft = VideoWorkoutDrafter.fromLines(lines, library, DraftSource.AI)
+        // A time the model left out is kept from the deterministic draft when the same exercise was in it.
+        val before = _state.value.items
+        val items = draft.items.map { n ->
+            if (n.startSec != null) n else n.copy(startSec = before.firstOrNull { b ->
+                (n.exerciseId != null && n.exerciseId == b.exerciseId) || b.exerciseName.equals(n.exerciseName, ignoreCase = true)
+            }?.startSec)
+        }
+        _state.update { it.copy(aiBusy = false, source = DraftSource.AI, items = items) }
+    }
 
     /** Saves the reviewed list as a My workout linked to the video. [start] also opens a session on it. */
     fun save(start: Boolean, onSaved: (programId: String, sessionId: String?) -> Unit) {

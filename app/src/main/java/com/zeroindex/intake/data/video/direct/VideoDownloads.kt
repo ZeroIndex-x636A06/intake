@@ -4,21 +4,25 @@ import android.content.Context
 import com.zeroindex.intake.data.db.dao.VideoDao
 import com.zeroindex.intake.data.db.entity.DownloadedVideoEntity
 import com.zeroindex.intake.data.db.entity.newId
+import com.zeroindex.intake.data.task.BackgroundTaskManager
+import com.zeroindex.intake.domain.task.TaskKind
+import com.zeroindex.intake.domain.task.TaskState
 import com.zeroindex.intake.domain.time.Clock
 import com.zeroindex.intake.domain.videos.VideoMeta
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,9 +39,10 @@ data class DownloadedVideo(val id: String, val videoId: String, val title: Strin
 
 /**
  * Downloads made with yt-dlp (opt-in). Files live in `files/video_downloads` (app-private storage, never shared storage and
- * never in a backup); the `downloaded_video` row lists them. A download runs on the app's own scope while the app process
- * lives: if Android ends the process it stops, and the partial file is removed the next time. Delete removes the file first,
- * then soft-deletes the row (nothing is hard-deleted).
+ * never in a backup); the `downloaded_video` row lists them. A download is a background task ([BackgroundTaskManager]):
+ * it keeps going when the screen or the app is left, with a progress notification and Cancel. If Android ends the process
+ * the work starts again by itself (a download is safe to repeat), and any partial file is replaced. yt-dlp reports a
+ * percentage, not bytes, so that is what the bar shows. Delete removes the file first, then soft-deletes the row.
  */
 @Singleton
 class VideoDownloads @Inject constructor(
@@ -45,13 +50,21 @@ class VideoDownloads @Inject constructor(
     private val dao: VideoDao,
     private val engine: YtDlpEngine,
     private val clock: Clock,
+    private val tasks: BackgroundTaskManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val jobs = mutableMapOf<String, Job>()
-    private val _active = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
+    private val dismissed = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Downloads in progress or failed this run, by video id. */
-    val active: StateFlow<Map<String, DownloadState>> = _active.asStateFlow()
+    /** Downloads in progress or failed, by video id: the same tasks the notification shows. */
+    val active: StateFlow<Map<String, DownloadState>> = combine(tasks.observeKind(TaskKind.VIDEO_DOWNLOAD), dismissed) { list, hidden ->
+        list.mapNotNull { t ->
+            when {
+                t.isRunning -> t.key to DownloadState.Running(t.progress.fractionOrNull?.times(100f) ?: -1f)
+                t.state == TaskState.FAILED && t.id !in hidden -> t.key to DownloadState.Failed(t.failure ?: "The download failed.")
+                else -> null
+            }
+        }.toMap()
+    }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     val directory: File get() = File(context.filesDir, "video_downloads")
 
@@ -70,44 +83,47 @@ class VideoDownloads @Inject constructor(
     /** Bytes on disk for every download, for "Storage used". */
     fun usedBytes(rows: List<DownloadedVideo>): Long = rows.sumOf { it.sizeBytes }
 
+    /** A person's tap: starts the download as a background task (one per video). */
     fun start(meta: VideoMeta) {
+        tasks.start(
+            TaskKind.VIDEO_DOWNLOAD, meta.id, "Downloading ${meta.title.ifBlank { "video" }}",
+            mapOf(
+                "title" to meta.title, "channel" to meta.channelTitle, "duration" to meta.durationSec.toString(),
+                "thumb" to meta.thumbnailUrl.orEmpty(),
+            ),
+            replace = true,
+        )
+    }
+
+    /** What the background task runs. Reports yt-dlp's percentage; returns the saved file. */
+    suspend fun downloadNow(meta: VideoMeta, onProgress: (Float) -> Unit): File {
         val id = meta.id
-        synchronized(jobs) { if (jobs[id]?.isActive == true) return }
-        _active.update { it + (id to DownloadState.Running(-1f)) }
-        val job = scope.launch {
-            try {
-                if (fileFor(id) != null) {
-                    _active.update { it - id }
-                    return@launch
-                }
-                val file = engine.download(id, directory, processId = id) { p -> _active.update { it + (id to DownloadState.Running(p)) } }
-                val now = clock.nowMillis()
-                dao.upsertDownloaded(
-                    DownloadedVideoEntity(
-                        id = newId(), videoId = id, title = meta.title.ifBlank { "YouTube video" }, channelTitle = meta.channelTitle,
-                        durationSec = meta.durationSec.takeIf { it > 0 }, thumbnailUrl = meta.thumbnailUrl, fileName = file.name,
-                        sizeBytes = file.length(), createdAt = now, updatedAt = now,
-                    ),
-                )
-                _active.update { it - id }
-            } catch (e: CancellationException) {
-                _active.update { it - id }
-                throw e
-            } catch (e: Exception) {
-                _active.update { it + (id to DownloadState.Failed(e.message ?: "The download failed.")) }
-            }
-        }
-        synchronized(jobs) { jobs[id] = job }
+        fileFor(id)?.let { return it }
+        val file = engine.download(id, directory, processId = id, onProgress = onProgress)
+        val now = clock.nowMillis()
+        dao.upsertDownloaded(
+            DownloadedVideoEntity(
+                id = newId(), videoId = id, title = meta.title.ifBlank { "YouTube video" }, channelTitle = meta.channelTitle,
+                durationSec = meta.durationSec.takeIf { it > 0 }, thumbnailUrl = meta.thumbnailUrl, fileName = file.name,
+                sizeBytes = file.length(), createdAt = now, updatedAt = now,
+            ),
+        )
+        return file
     }
 
     /** Stops a running download and removes what it had written. */
     fun cancel(videoId: String) {
         engine.cancel(videoId)
-        synchronized(jobs) { jobs.remove(videoId) }?.cancel()
-        _active.update { it - videoId }
+        scope.launch {
+            tasks.observe(TaskKind.VIDEO_DOWNLOAD, videoId).first()?.takeIf { it.isRunning }?.let { tasks.cancel(it.id) }
+        }
     }
 
-    fun dismissFailure(videoId: String) = _active.update { map -> if (map[videoId] is DownloadState.Failed) map - videoId else map }
+    fun dismissFailure(videoId: String) {
+        scope.launch {
+            tasks.observe(TaskKind.VIDEO_DOWNLOAD, videoId).first()?.let { t -> dismissed.update { it + t.id } }
+        }
+    }
 
     /** Delete: the file goes first, then the row is soft-deleted. */
     suspend fun delete(id: String, videoId: String) = withContext(Dispatchers.IO) {

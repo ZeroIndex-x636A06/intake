@@ -1,0 +1,164 @@
+package com.zeroindex.intake.data.task
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.ForegroundInfo
+import androidx.work.WorkManager
+import com.zeroindex.intake.R
+import com.zeroindex.intake.domain.task.BackgroundTask
+import com.zeroindex.intake.domain.task.MenuImportStages
+import com.zeroindex.intake.domain.task.NotificationSpec
+import com.zeroindex.intake.domain.task.TaskKind
+import com.zeroindex.intake.domain.task.TaskLink
+import com.zeroindex.intake.domain.task.TaskNotificationText
+import com.zeroindex.intake.domain.task.TaskProgress
+import com.zeroindex.intake.domain.task.TaskState
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The one "Background tasks" notification channel, and the notifications on it: a running task (title, stage, progress bar,
+ * Cancel), then a "done" or "failed" one that replaces it (failed has Retry). On Android 16 and later a running task asks to
+ * be a promoted live update (status-bar chip, lock screen); where that is off or unavailable it is the ordinary
+ * notification. Without the notification permission every call is a harmless no-op and the work carries on.
+ */
+@SuppressLint("MissingPermission") // every notify is behind canNotify(), and failures are caught
+@Singleton
+class TaskNotifier @Inject constructor(@ApplicationContext private val context: Context) {
+
+    private val manager get() = NotificationManagerCompat.from(context)
+
+    fun ensureChannel() {
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Background tasks", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Progress of long actions such as a menu import, an export or a download, and when they finish."
+                setShowBadge(false)
+            },
+        )
+    }
+
+    fun runningId(taskId: String) = RUNNING_BASE + (taskId.hashCode() and 0xFFFF)
+    fun finishedId(taskId: String) = FINISHED_BASE + (taskId.hashCode() and 0xFFFF)
+
+    /** What the worker hands to the foreground service. Type "dataSync": the work moves data (files, network, the database). */
+    fun foregroundInfo(task: BackgroundTask): ForegroundInfo {
+        ensureChannel()
+        return ForegroundInfo(
+            runningId(task.id),
+            build(task, TaskNotificationText.running(task)),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+    }
+
+    fun showRunning(task: BackgroundTask) {
+        if (!canNotify()) return
+        ensureChannel()
+        runCatching { manager.notify(runningId(task.id), build(task, TaskNotificationText.running(task))) }
+    }
+
+    /** Replaces the running notification by the done or failed one. A cancelled task leaves nothing in the tray. */
+    fun showFinished(task: BackgroundTask) {
+        runCatching { manager.cancel(runningId(task.id)) }
+        val spec = TaskNotificationText.forTask(task)
+        if (spec == null || task.state == TaskState.CANCELLED || !canNotify()) return
+        ensureChannel()
+        runCatching { manager.notify(finishedId(task.id), build(task, spec)) }
+    }
+
+    fun clear(taskId: String) {
+        runCatching {
+            manager.cancel(runningId(taskId))
+            manager.cancel(finishedId(taskId))
+        }
+    }
+
+    private fun canNotify(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** Promotion is requested only while the person has it allowed for this app; otherwise the notification is the ordinary one. */
+    private fun canPromote(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
+        return runCatching {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canPostPromotedNotifications()
+        }.getOrDefault(false)
+    }
+
+    fun build(task: BackgroundTask, spec: NotificationSpec): Notification {
+        val link = if (task.state.isFinished) task.resultLink ?: TaskLink.forRunning(task.kind, task.key) else TaskLink.forRunning(task.kind, task.key)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(spec.title)
+            .setContentText(spec.text)
+            .setOnlyAlertOnce(true)
+            .setOngoing(spec.ongoing)
+            .setAutoCancel(!spec.ongoing)
+            .setCategory(if (spec.ongoing) NotificationCompat.CATEGORY_PROGRESS else NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openApp(task.id, link))
+        if (spec.ongoing) {
+            builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                // Android 16: a segmented bar. The stages of a menu import are its segments; everything else is one segment.
+                val segments = segmentsFor(task.kind)
+                val style = NotificationCompat.ProgressStyle()
+                    .setProgressSegments(segments.map { NotificationCompat.ProgressStyle.Segment(it) })
+                    .setProgressIndeterminate(spec.indeterminate)
+                if (!spec.indeterminate) style.setProgress(((task.progress as? TaskProgress.Determinate)?.fraction ?: 0f).times(TaskProgress.PERMILLE).toInt())
+                builder.setStyle(style)
+                if (canPromote()) {
+                    builder.setRequestPromotedOngoing(true)
+                    spec.chip?.let { builder.setShortCriticalText(it) }
+                }
+            } else {
+                builder.setProgress(spec.progressMax, spec.progressValue, spec.indeterminate)
+            }
+            builder.addAction(0, "Cancel", WorkManager.getInstance(context).createCancelPendingIntent(UUID.fromString(task.id)))
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(spec.text))
+            if (spec.showRetry) builder.addAction(0, "Retry", retryIntent(task.id))
+        }
+        return builder.build()
+    }
+
+    private fun segmentsFor(kind: TaskKind): List<Int> =
+        if (kind == TaskKind.MENU_IMPORT) MenuImportStages.plan.segmentLengths() else listOf(TaskProgress.PERMILLE.toInt())
+
+    private fun openApp(taskId: String, link: String): PendingIntent {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+            putExtra(EXTRA_OPEN, link)
+        } ?: Intent()
+        return PendingIntent.getActivity(
+            context, taskId.hashCode(), launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun retryIntent(taskId: String): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        taskId.hashCode(),
+        Intent(context, TaskActionReceiver::class.java).setAction(TaskActionReceiver.ACTION_RETRY).putExtra(TaskActionReceiver.EXTRA_TASK_ID, taskId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    companion object {
+        const val CHANNEL_ID = "background-tasks"
+        private const val RUNNING_BASE = 4_000_000
+        private const val FINISHED_BASE = 4_100_000
+
+        /** Same extra the coach notification uses; the app reads it on launch (see IntakeApp). */
+        const val EXTRA_OPEN = "intake_open"
+    }
+}

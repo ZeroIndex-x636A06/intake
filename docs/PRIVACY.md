@@ -242,6 +242,31 @@ that this audit was limited to, or are design choices to confirm.
    therefore read "never in logs or exports, and only to their own service" until
    item 1 is changed. The Privacy screen uses that wording.
 
+## Background tasks, their notification and the foreground service
+
+Long actions (menu import, backup export and import, video downloads, captions, the AI workout draft) run as background tasks.
+This adds no network path and no new data leaving the phone: each task makes the same requests it made before, from the same tap.
+
+- **Notification.** One channel, "Background tasks", shows the task's title, stage and progress, and a done or failed message. The
+  text can name a restaurant or a video title that the person chose, and counts ("42 dishes read"). It never contains an API key, a
+  passphrase, a URL with a key, or anything from the person's food log. The permission (`POST_NOTIFICATIONS`) is asked once, when a
+  long task first starts; declining it does not stop the task. `POST_PROMOTED_NOTIFICATIONS` (Android 16) only lets the same
+  notification appear as a live update on the lock screen and status bar, and the active workout notification also shows the
+  workout name and the current exercise there.
+- **Foreground service.** WorkManager's own service, declared with type `dataSync` (permission `FOREGROUND_SERVICE_DATA_SYNC`),
+  keeps a running task alive while the app is in the background. It starts only after a tap and stops when the task ends.
+- **What is stored.** A task's inputs (a source's link, a picked file's address, pasted menu text) are written to a small file
+  in the app's private storage (`files/tasks`), not to WorkManager's input data, and are deleted when the task finishes (a failed
+  task keeps its file so Retry can run it again; files older than two weeks are removed). A small result (the review notes of a
+  menu import, the AI's workout draft) is kept the same way until the screen has read it. These files are in app-private storage and
+  are not part of a backup or sync.
+- **Secrets.** An API key is never put in a task's input, in a log or in the notification: the AI gateway reads it from encrypted
+  storage inside the worker. A backup passphrase is held in memory only and wiped once used; if the app is closed first, the task
+  fails and asks for it again. A backup read for review is held in memory only until it is applied or cancelled.
+- **AI.** A task that calls a model starts only from the person's tap and is never queued, scheduled or retried by itself; Retry is
+  another tap. The allergen rules are unchanged: every imported item is judged by the local engine and a model can only raise a
+  warning.
+
 ## Recipe Hunter recent searches
 
 Recipe Hunter keeps its last 20 searches on the phone so one can be reopened without spending again: the search parameters (goals, cuisines, notes, the AI-reading switch), the counts, the cost, the time, and every result's recipe as its page gave it (title, address, ingredients, steps, published numbers, picture address). Stored in its own preferences file (`intake_recipe_hunts`), not in the settings store the backup reads, so it is **not in a backup export and not synced**, and system backup is switched off for the app as before. Nothing is sent anywhere to keep or show it. Verdicts are not stored: reopening judges every recipe again on the phone against the allergen profile as it is then. Delete removes a search (its recipes are dropped and a small marker remains); nothing here is a secret.
