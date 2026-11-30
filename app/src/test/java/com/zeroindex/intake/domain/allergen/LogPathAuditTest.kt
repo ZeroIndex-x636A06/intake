@@ -44,7 +44,7 @@ class LogPathAuditTest {
         "data/swap/SwapRepository.kt" to Entry(Gate.SCANS, "choose(): warningScan rescans every source; contains is Blocked, may contain is NeedsWarning, only override = true logs (with AllergenOverride.noteFor)"),
         "data/ai/planb/PlanBFinder.kt" to Entry(Gate.SCANS, "log() is only reached from SwapRepository.choose"),
         "data/ai/vision/VisionTracker.kt" to Entry(Gate.SCANS, "photo estimate: recheck() then confirmingAllergens"),
-        "MainActivity.kt" to Entry(Gate.DELEGATED, "NFC tag: templates.log refuses CONTAINS and needs review for MAY_CONTAIN"),
+        "ui/tagtap/TagTapViewModel.kt" to Entry(Gate.DELEGATED, "NFC tag sheet: templates.log refuses CONTAINS and needs review for MAY_CONTAIN"),
         // Watch
         "wear/RemoteRequestHandler.kt" to Entry(Gate.SCANS, "AllergenLogGate.forWatch for foods and planned meals; templates.log refuses flagged ones"),
         // The row type itself
