@@ -39,14 +39,14 @@ class Type2TagTest {
     @Test
     fun ccForNtagSizes() {
         assertThat(Type2Tag.buildCc(144)).isEqualTo(bytes(0xE1, 0x10, 0x12, 0x00))
-        assertThat(Type2Tag.buildCc(504)).isEqualTo(bytes(0xE1, 0x10, 0x3F, 0x00))
+        assertThat(Type2Tag.buildCc(496)).isEqualTo(bytes(0xE1, 0x10, 0x3E, 0x00))
         assertThat(Type2Tag.buildCc(888)).isEqualTo(bytes(0xE1, 0x10, 0x6F, 0x00))
     }
 
     @Test
     fun storageSizeByteMapsToUserBytes() {
         assertThat(Type2Tag.ntagUserBytes(0x0F)).isEqualTo(144)
-        assertThat(Type2Tag.ntagUserBytes(0x11)).isEqualTo(504)
+        assertThat(Type2Tag.ntagUserBytes(0x11)).isEqualTo(496)
         assertThat(Type2Tag.ntagUserBytes(0x13)).isEqualTo(888)
         assertThat(Type2Tag.ntagUserBytes(0x00)).isNull()
     }
@@ -92,5 +92,14 @@ class Type2TagTest {
         assertThat(msg("NfcF")).contains("FeliCa")
         assertThat(msg("NfcA")).contains("can't hold a link")
         assertThat(msg()).contains("NTAG213")
+    }
+
+    @Test
+    fun writtenTlvPagesReadBackToTheSameMessage() {
+        val msg = ByteArray(70) { it.toByte() }
+        val pages = Type2Tag.pages(Type2Tag.buildTlv(msg))
+        val flat = pages.fold(ByteArray(0)) { a, p -> a + p }
+        val (offset, length) = Type2Tag.ndefRange(flat)!!
+        assertThat(flat.copyOfRange(offset, offset + length)).isEqualTo(msg)
     }
 }

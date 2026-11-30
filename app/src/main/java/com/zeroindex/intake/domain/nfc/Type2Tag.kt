@@ -16,10 +16,10 @@ object Type2Tag {
     private const val TLV_TERMINATOR = 0xFE
     private const val TLV_NULL = 0x00
 
-    /** NTAG user memory in bytes, from the GET_VERSION storage-size byte. */
+    /** NTAG NDEF area in bytes (what the CC declares), from the GET_VERSION storage-size byte. */
     fun ntagUserBytes(storageSizeByte: Int): Int? = when (storageSizeByte) {
         0x0F -> 144 // NTAG213
-        0x11 -> 504 // NTAG215
+        0x11 -> 496 // NTAG215: 504 bytes of user memory, but the NFC Forum CC (0x3E) declares 496; the last 8 are lock/config pages
         0x13 -> 888 // NTAG216
         else -> null
     }

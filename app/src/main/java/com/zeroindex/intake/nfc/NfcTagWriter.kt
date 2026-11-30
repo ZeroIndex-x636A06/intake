@@ -8,6 +8,7 @@ import android.nfc.tech.Ndef
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.NdefFormatable
 import com.zeroindex.intake.domain.nfc.RawRecord
+import com.zeroindex.intake.domain.nfc.TagPayload
 import com.zeroindex.intake.domain.nfc.TagContent
 import com.zeroindex.intake.domain.nfc.TagContents
 import com.zeroindex.intake.domain.nfc.TagKind
@@ -38,7 +39,9 @@ sealed interface TagReadResult {
 object NfcTagWriter {
 
     fun message(uri: String, packageName: String) = NdefMessage(
-        arrayOf(NdefRecord.createUri(uri), NdefRecord.createApplicationRecord(packageName)),
+        TagPayload.records(uri, packageName)
+            .map { NdefRecord(it.tnf.toShort(), it.type, ByteArray(0), it.payload) }
+            .toTypedArray(),
     )
 
     fun uidOf(tag: Tag): String = tag.id.joinToString("") { "%02X".format(it) }
