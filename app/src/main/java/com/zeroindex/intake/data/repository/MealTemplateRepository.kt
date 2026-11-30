@@ -124,6 +124,33 @@ class MealTemplateRepository @Inject constructor(
         )
     }
 
+    /**
+     * What the tag-tap prompt shows for a template: its foods with their figures and the foods that raised an allergen
+     * warning (the same local scan [checkOf] runs). Null when the template is gone or has no foods. The template has no
+     * photo column, so the prompt draws the placeholder the list uses.
+     */
+    suspend fun promptSource(templateId: String): com.zeroindex.intake.domain.nfc.PromptSource? {
+        val template = templateDao.all().firstOrNull { it.id == templateId } ?: return null
+        val items = summary(template).items
+        if (items.isEmpty()) return null
+        val warn = items.filter { (food, _) -> allergens.scan(food).hasAnything }.map { it.first.name }
+        val foods = items.map { (f, g) ->
+            val unlisted = Unlisted.decodeMacros(f.unlistedNutrients)
+            com.zeroindex.intake.domain.nfc.PromptFood(
+                name = f.name,
+                grams = g,
+                kcalPer100g = f.kcalPer100g,
+                proteinPer100g = f.proteinPer100g,
+                carbsPer100g = f.carbsPer100g,
+                fatPer100g = f.fatPer100g,
+                proteinListed = CoreMacro.PROTEIN !in unlisted,
+                carbsListed = CoreMacro.CARBS !in unlisted,
+                fatListed = CoreMacro.FAT !in unlisted,
+            )
+        }
+        return com.zeroindex.intake.domain.nfc.PromptSource(template.name, foods, warn)
+    }
+
     fun observeSummaries(): Flow<List<TemplateSummary>> = templateDao.observeAll().map { templates ->
         templates.map { t -> summary(t) }
     }
