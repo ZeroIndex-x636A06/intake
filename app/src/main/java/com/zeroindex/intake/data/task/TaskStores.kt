@@ -101,4 +101,7 @@ class TaskMemory @Inject constructor() {
 /** A kind of task's work. Expected failures are returned as [TaskOutcome.Failed], not thrown. Cancellation is thrown through. */
 interface TaskRunner {
     suspend fun run(taskId: String, input: TaskInput, report: (StageUpdate) -> Unit): TaskOutcome
+
+    /** Called when the task was interrupted (the process was ended) so a half-written result can be removed. Default: nothing to remove. */
+    fun cleanupAfterInterruption(input: TaskInput) = Unit
 }

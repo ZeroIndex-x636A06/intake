@@ -81,6 +81,11 @@ class BackupExportRunner @Inject constructor(
         runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
     }
 
+    /** The app was closed while the file was being written: the half-written export is removed. */
+    override fun cleanupAfterInterruption(input: TaskInput) {
+        input.params[P_URI]?.let { removePartial(Uri.parse(it)) }
+    }
+
     companion object {
         const val P_URI = "uri"
         const val P_PASSPHRASE = "passphrase"

@@ -57,6 +57,7 @@ class BackgroundTaskWorker @AssistedInject constructor(
             return Result.failure(TaskCodec.outputMap(TaskOutcome.Failed("The task's details were lost. Start it again.", retryable = false)).toData())
         }
         if (runAttemptCount > 0 && !kind.resumable) {
+            runners.forKind(kind).cleanupAfterInterruption(input)
             val failed = TaskOutcome.Failed("It was interrupted when the app was closed. Nothing was saved. Tap Retry to run it again.")
             notifier.showFinished(taskOf(input, failed, TaskState.FAILED))
             return Result.failure(TaskCodec.outputMap(failed).toData())
