@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -160,14 +161,16 @@ fun InsightsTrendChart(
         }
     }
 
+    // At large font scales the hint and the readout wrap to two lines, and the axis dates drop the weekday so they do not collide (Q15-4).
+    val largeText = density.fontScale > LARGE_TEXT_SCALE
     Column(modifier.fillMaxWidth()) {
         Text(
             text = readout ?: "Drag across the chart to read a day",
             style = MaterialTheme.typography.labelMedium,
             color = if (readout != null) MaterialTheme.colorScheme.onSurface else labelColor,
-            maxLines = 1,
+            maxLines = if (largeText) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().height(22.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 22.dp),
         )
         Canvas(
             modifier = Modifier
@@ -273,9 +276,12 @@ fun InsightsTrendChart(
 
         if (dateLabels && sortedRaw.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(start = with(density) { gutterPx.toDp() }, top = 2.dp)) {
-                Text(formatX(minX), style = labelStyle, maxLines = 1)
+                val axis: (Double) -> String = if (largeText) {
+                    { x -> DateText.medium(ChartMath.localDate(x.toLong(), ZoneId.systemDefault())) }
+                } else formatX
+                Text(axis(minX), style = labelStyle, maxLines = 1)
                 Spacer(Modifier.weight(1f))
-                Text(formatX(maxX), style = labelStyle, maxLines = 1)
+                Text(axis(maxX), style = labelStyle, maxLines = 1)
             }
         }
     }
@@ -573,3 +579,6 @@ fun JumpOverlayChart(
         }
     }
 }
+
+/** Font scale above which the Insights headers stack and wrap instead of squeezing into columns (Q15-4). */
+internal const val LARGE_TEXT_SCALE = 1.15f

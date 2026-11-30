@@ -11,6 +11,7 @@ import com.zeroindex.intake.data.repository.ExercisePrescription
 import com.zeroindex.intake.data.repository.TrainingRepository
 import com.zeroindex.intake.data.settings.AppSettings
 import com.zeroindex.intake.data.training.WorkoutPauseStore
+import com.zeroindex.intake.domain.training.BestSet
 import com.zeroindex.intake.domain.training.RepTarget
 import com.zeroindex.intake.domain.training.UpNext
 import com.zeroindex.intake.domain.training.UpNextExercise
@@ -111,7 +112,7 @@ data class ActiveWorkoutUiState(
             prescriptions.mapIndexed { i, p ->
                 val pr = p.prescription
                 val amrap = pr != null && RepTarget.isAmrap(pr.repsMin, pr.repsMax)
-                val last = p.lastSession.maxByOrNull { it.weightKg }
+                val last = BestSet.heaviest(p.lastSession, { it.weightKg }, { it.reps })
                 UpNextExercise(
                     name = p.exercise.name,
                     loggedSetIndexes = slotSets.getOrNull(i).orEmpty().filter { !it.isWarmup }.map { it.setIndex }.toSet(),
@@ -160,6 +161,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     private val repository: TrainingRepository,
     private val settingsRepository: SettingsRepository,
     private val pauseStore: WorkoutPauseStore,
+    private val swapStore: com.zeroindex.intake.data.training.WorkoutSwapStore,
     private val messages: com.zeroindex.intake.ui.AppMessages,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -244,11 +246,17 @@ class ActiveWorkoutViewModel @Inject constructor(
         val dayId = session?.programDayId
         val title = dayId?.let { repository.dayName(it) } ?: "Workout"
         meta.value = Triple(session, title, dayId == null)
-        val base = repository.prescriptionsFor(
+        val fromProgram = repository.prescriptionsFor(
             programDayId = dayId,
             // The current session's own sets must not feed its prescriptions.
             excludeSessionId = sessionId,
         )
+        // Swaps made earlier in this workout are kept in preferences, so a restart does not bring the old exercise back (Q15-1).
+        val replay = com.zeroindex.intake.domain.training.SessionSwaps.collapse(
+            fromProgram.map { SlotId(it.programExercise?.id, it.exercise.id) },
+            swapStore.forSession(sessionId),
+        )
+        val base = fromProgram.mapIndexed { i, old -> replay[i]?.let { swapped(old, it) } ?: old }
         // Exercises that were added or swapped in and already have sets (this is a resumed session) stay in the list.
         val have = base.map { it.exercise.id }.toSet()
         // A repeated blank workout starts with last time's exercises, with no sets logged yet.
@@ -327,7 +335,16 @@ class ActiveWorkoutViewModel @Inject constructor(
         val index = prescriptions.value.indexOfFirst { SlotId(it.programExercise?.id, it.exercise.id).key == slotKey }
         if (index < 0) return@launch
         val old = prescriptions.value[index]
-        val fresh = repository.freestylePrescription(newId, sessionId) ?: return@launch
+        val replaced = swapped(old, newId) ?: return@launch
+        swapStore.add(sessionId, com.zeroindex.intake.domain.training.SlotSwap(slotKey, newId))
+        prescriptions.value = prescriptions.value.toMutableList().also { it[index] = replaced }
+        history.value = history.value + repository.historyBefore(sessionId, listOf(newId))
+        picked.value = index
+    }
+
+    /** [old] with [newId] in its place: the plan's sets and rep range, and a weight carried over from the old exercise. */
+    private suspend fun swapped(old: ExercisePrescription, newId: String): ExercisePrescription? {
+        val fresh = repository.freestylePrescription(newId, sessionId) ?: return null
         val step = settingsRepository.settings.first().platesKgList.minOrNull()?.times(2) ?: 2.5
         val ownLast = fresh.lastSession.maxOfOrNull { it.weightKg }?.takeIf { it > 0 }
         val oldWeight = old.prescription?.weightKg ?: old.lastSession.maxOfOrNull { it.weightKg }
@@ -345,10 +362,7 @@ class ActiveWorkoutViewModel @Inject constructor(
                 else -> "Swapped in for ${old.exercise.name}. Pick a starting weight."
             },
         )
-        val replaced = fresh.copy(programExercise = null, prescription = prescription)
-        prescriptions.value = prescriptions.value.toMutableList().also { it[index] = replaced }
-        history.value = history.value + repository.historyBefore(sessionId, listOf(newId))
-        picked.value = index
+        return fresh.copy(programExercise = null, prescription = prescription)
     }
 
     /** "Save as workout": keeps this session as a saved single-session workout in My workouts. */
@@ -400,6 +414,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     /** Finishes the session, then reports its id so the screen can open the summary. */
     fun finish(onFinished: (sessionId: String) -> Unit) = viewModelScope.launch {
         val paused = pauseStore.finish(sessionId, System.currentTimeMillis())
+        swapStore.clear(sessionId)
         repository.finishSession(sessionId, pausedMs = paused.pausedMs, reopenGapMs = paused.reopenGapMs, reopenedAt = paused.reopenedAt)
         onFinished(sessionId)
     }
@@ -407,6 +422,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     /** "Still training?" > "Finish it": ends the workout at [finishAt] (the last set and its rest), not now. */
     fun finishAt(finishAt: Long?, onFinished: (sessionId: String) -> Unit) = viewModelScope.launch {
         val reopen = pauseStore.forSession(sessionId)
+        swapStore.clear(sessionId)
         repository.finishSession(sessionId, finishAt, reopenGapMs = reopen?.reopenGapMs ?: 0L, reopenedAt = reopen?.reopenedAt)
         onFinished(sessionId)
     }
@@ -415,6 +431,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     fun discard(onDone: () -> Unit) = viewModelScope.launch {
         repository.discardSession(sessionId)
         pauseStore.clear(sessionId)
+        swapStore.clear(sessionId)
         onDone()
     }
 
