@@ -12,10 +12,18 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.zeroindex.intake.R
+import androidx.core.graphics.drawable.IconCompat
 import com.zeroindex.intake.domain.task.EntryProgress
+import com.zeroindex.intake.domain.task.LiveBar
+import com.zeroindex.intake.domain.task.LiveLogGate
+import com.zeroindex.intake.domain.task.PlannedSet
+import com.zeroindex.intake.domain.task.WorkoutLiveActions
+import com.zeroindex.intake.domain.task.WorkoutLiveBar
 import com.zeroindex.intake.domain.task.TaskLink
 import com.zeroindex.intake.domain.task.WorkoutLiveText
 import com.zeroindex.intake.domain.theme.NotificationAccent
+import com.zeroindex.intake.domain.training.RestRules
+import com.zeroindex.intake.domain.training.RestSound
 import com.zeroindex.intake.domain.training.UpNextSet
 import com.zeroindex.intake.domain.units.WeightUnit
 
@@ -37,6 +45,13 @@ object WorkoutLiveUpdate {
         val sessionId: String,
         val workoutName: String,
         val exercise: String?,
+        /** The exercise in hand and the person's own photo of it (for the picture), when known. */
+        val exerciseId: String? = null,
+        val exercisePhotoPath: String? = null,
+        /** The rest after a set of this exercise, and how it ends: what "Log set" starts, as the in-app log does. */
+        val restSeconds: Int = 0,
+        val restVibrate: Boolean = true,
+        val restSound: RestSound = RestSound.OFF,
         val entries: List<EntryProgress>,
         val currentIndex: Int,
         /** The plan's next set (for the rest line), or null when every set is done. */
@@ -53,6 +68,9 @@ object WorkoutLiveUpdate {
     /** Sessions that ended: nothing is posted for them again, however late a state change or a rest tick arrives. */
     private val guard = com.zeroindex.intake.domain.task.WorkoutLiveGuard()
 
+    /** Stops a second tap on "Log set" from logging the same set twice. */
+    private val logGate = LiveLogGate()
+
     /** A workout screen opened for [sessionId] (also a reopened one): it may post again. */
     fun begin(sessionId: String) = guard.begin(sessionId)
 
@@ -60,6 +78,7 @@ object WorkoutLiveUpdate {
     fun update(context: Context, snapshot: Snapshot) {
         if (guard.isEnded(snapshot.sessionId)) return
         last = snapshot
+        logGate.shown(plannedSetOf(snapshot, resting = false))
         val rest = TimerService.state.value
         if (rest.running || rest.paused) {
             // The rest owns the slot. A set was just logged, so the "next" line is new: redraw the rest with it (once per state change).
@@ -85,6 +104,50 @@ object WorkoutLiveUpdate {
     fun restore(context: Context) {
         val snapshot = last?.takeUnless { guard.isEnded(it.sessionId) }
         if (snapshot != null) post(context, build(context, snapshot, rest = null)) else manager(context).cancel(NOTIFICATION_ID)
+    }
+
+    /** The set "Log set" would log for [snapshot] right now, or null when the button is not offered. */
+    private fun plannedSetOf(snapshot: Snapshot?, resting: Boolean): PlannedSet? {
+        snapshot ?: return null
+        return WorkoutLiveActions.plannedSet(snapshot.next, snapshot.exercise, paused = snapshot.pausedSince != null, resting = resting)
+    }
+
+    /**
+     * A "Log set" tap arrived carrying [tapped]. Returns the snapshot to log for, or null when nothing may be logged: the workout
+     * has ended or is another one, the button was stale (the notification has moved on), a rest is running, or the same tap
+     * was already taken. The caller logs through the repository and then calls [afterLogged].
+     */
+    fun claimLogSet(sessionId: String, tapped: PlannedSet): Snapshot? {
+        val snapshot = last ?: return null
+        if (snapshot.sessionId != sessionId || guard.isEnded(sessionId)) return null
+        val rest = TimerService.state.value
+        val resting = rest.running || rest.paused
+        if (!WorkoutLiveActions.stillCurrent(tapped, plannedSetOf(snapshot, resting))) return null
+        return if (logGate.claim(tapped)) snapshot else null
+    }
+
+    /**
+     * [snapshot]'s planned set was logged from the notification. Redraws the workout with that set counted (the screen, when it
+     * is open, follows the database and posts the true state right after), then starts the rest as the in-app log does.
+     */
+    fun afterLogged(context: Context, snapshot: Snapshot) {
+        if (guard.isEnded(snapshot.sessionId)) return
+        val (entries, next) = WorkoutLiveActions.advance(snapshot.entries, snapshot.currentIndex, snapshot.next)
+        val advanced = snapshot.copy(entries = entries, next = next)
+        last = advanced
+        val seconds = RestRules.clamp(snapshot.restSeconds)
+        if (seconds > RestRules.NO_TIMER) {
+            TimerService.start(
+                context = context,
+                seconds = seconds,
+                label = "Rest \u00B7 ${snapshot.exercise.orEmpty()}",
+                vibrate = snapshot.restVibrate,
+                sound = snapshot.restSound,
+            )
+        } else {
+            TimerService.stop(context)
+            post(context, build(context, advanced, rest = null))
+        }
     }
 
     /** The rest countdown: same notification slot, same workout context, the clock in the title. */
@@ -116,19 +179,54 @@ object WorkoutLiveUpdate {
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setContentIntent(open(context, snapshot?.sessionId))
         NotificationAccent.argb()?.let { builder.setColor(it) }
+
+        // The picture: the exercise in hand between sets, the next exercise during a rest. A local photo only, from a cache.
+        val pictureOf = if (resting) snapshot?.next else null
+        val pictureId = pictureOf?.exerciseId?.takeIf { it.isNotBlank() } ?: snapshot?.exerciseId
+        val picturePath = if (pictureOf != null) pictureOf.photoPath else snapshot?.exercisePhotoPath
+        LiveExerciseImage.get(context, pictureId, picturePath)?.let { builder.setLargeIcon(it) }
+
         if (resting) {
-            if (!paused) builder.addAction(0, "+30 s", service(context, TimerService.ACTION_EXTEND, 2))
-            builder.addAction(0, "Skip rest", service(context, TimerService.ACTION_STOP, 1))
+            // The rest's own time is the bar: it fills as the rest runs (the service re-posts once a second). Before Android 16 the
+            // compat style turns this into the plain bar (max = rest length, progress = time gone by).
+            val bar = WorkoutLiveBar.restBar(rest!!.remainingSeconds, rest.totalSeconds)
+            builder.setStyle(progressStyle(context, bar, tracker = R.drawable.ic_live_timer, end = R.drawable.ic_live_go))
+            if (!paused) {
+                builder.addAction(0, "\u221215 s", service(context, TimerService.ACTION_EXTEND, 3, -REDUCE_SECONDS))
+                builder.addAction(0, "+30 s", service(context, TimerService.ACTION_EXTEND, 2, EXTEND_SECONDS))
+            }
+            builder.addAction(0, "Skip rest", service(context, TimerService.ACTION_STOP, 1, EXTEND_SECONDS))
+        } else {
+            // Between rests: a segment per set of this exercise, done ones in the theme colour. The exercise's place in the
+            // workout ("Exercise 3 of 6") is the label, because a promoted update can only carry one bar.
+            val bar = WorkoutLiveBar.setBar(current)
+            if (bar != null) {
+                builder.setStyle(progressStyle(context, bar, tracker = R.drawable.ic_live_dumbbell, end = null))
+            } else if (entries.isNotEmpty()) {
+                builder.setProgress(WorkoutLiveText.max(entries), WorkoutLiveText.progress(entries), false)
+            }
+            WorkoutLiveBar.exerciseLabel(snapshot?.currentIndex ?: 0, entries.size)?.let { builder.setSubText(it) }
+            plannedSetOf(snapshot, resting = false)?.let { planned ->
+                builder.addAction(0, "Log set", logSetIntent(context, snapshot!!.sessionId, planned))
+            }
         }
-        // One plain determinate bar, sets done of sets planned, on every Android version. The Android 16 ProgressStyle was not used:
-        // it always draws a tracker dot at the current position (a large pill at the far left at 0) and an end dot, and One UI
-        // painted its segments as one bar. A plain bar has neither and is a standard style, so it can still be promoted.
-        if (entries.isNotEmpty()) builder.setProgress(WorkoutLiveText.max(entries), WorkoutLiveText.progress(entries), false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && canPromote(context)) {
             builder.setRequestPromotedOngoing(true)
             WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, entries)?.let { builder.setShortCriticalText(it) }
         }
         return builder.build()
+    }
+
+    /** One compat ProgressStyle bar: explicit segment colours, a tracker glyph at the fill, an optional end glyph. */
+    private fun progressStyle(context: Context, bar: LiveBar, tracker: Int, end: Int?): NotificationCompat.ProgressStyle {
+        val accent = NotificationAccent.argb() ?: DEFAULT_ACCENT
+        val style = NotificationCompat.ProgressStyle()
+            .setStyledByProgress(false)
+            .setProgressSegments(bar.segments.map { NotificationCompat.ProgressStyle.Segment(it.length).setColor(if (it.done) accent else MUTED) })
+            .setProgress(bar.progress)
+            .setProgressTrackerIcon(IconCompat.createWithResource(context, tracker))
+        if (end != null) style.setProgressEndIcon(IconCompat.createWithResource(context, end))
+        return style
     }
 
     private fun canPromote(context: Context): Boolean {
@@ -156,7 +254,7 @@ object WorkoutLiveUpdate {
 
     private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    /** "Open" is the tap on the notification: back to the workout. Logging a set needs weight and reps, so it is not done from here. */
+    /** The tap on the notification: back to the workout in progress. ("Log set" is its own button, see [logSetIntent].) */
     private fun open(context: Context, sessionId: String?): PendingIntent {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
             sessionId?.let { putExtra("intake_open", TaskLink.workout(it)) }
@@ -164,11 +262,31 @@ object WorkoutLiveUpdate {
         return PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun service(context: Context, action: String, code: Int): PendingIntent = PendingIntent.getService(
+    /** A button that talks to the timer service. Each [code] is its own PendingIntent, so the buttons do not overwrite each other. */
+    private fun service(context: Context, action: String, code: Int, seconds: Int): PendingIntent = PendingIntent.getService(
         context, code,
-        Intent(context, TimerService::class.java).setAction(action).putExtra(TimerService.EXTRA_SECONDS, EXTEND_SECONDS),
+        Intent(context, TimerService::class.java).setAction(action).putExtra(TimerService.EXTRA_SECONDS, seconds),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** "Log set": carries the set it was drawn for, so a stale button (the notification moved on) logs nothing. */
+    private fun logSetIntent(context: Context, sessionId: String, set: PlannedSet): PendingIntent = PendingIntent.getBroadcast(
+        context, 4,
+        Intent(context, WorkoutLiveActionReceiver::class.java)
+            .setAction(WorkoutLiveActionReceiver.ACTION_LOG_SET)
+            .putExtra(WorkoutLiveActionReceiver.EXTRA_SESSION, sessionId)
+            .putExtra(WorkoutLiveActionReceiver.EXTRA_EXERCISE, set.exerciseId)
+            .putExtra(WorkoutLiveActionReceiver.EXTRA_PROGRAM_EXERCISE, set.programExerciseId)
+            .putExtra(WorkoutLiveActionReceiver.EXTRA_SET_INDEX, set.setIndex)
+            .putExtra(WorkoutLiveActionReceiver.EXTRA_WEIGHT_KG, set.weightKg)
+            .putExtra(WorkoutLiveActionReceiver.EXTRA_REPS, set.reps),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     private const val EXTEND_SECONDS = 30
+    private const val REDUCE_SECONDS = 15
+
+    /** Segment colours: the theme colour when it is fixed (a lime default for "Match wallpaper"), and a neutral grey for what is left. */
+    private const val DEFAULT_ACCENT = 0xFF8FB800.toInt()
+    private const val MUTED = 0xFF8A8F98.toInt()
 }

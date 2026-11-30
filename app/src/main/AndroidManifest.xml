@@ -125,6 +125,7 @@
             xmlns:tools="http://schemas.android.com/tools" />
         <!-- The Retry button of a failed background task's notification. -->
         <receiver android:name=".data.task.TaskActionReceiver" android:exported="false" />
+        <receiver android:name=".timer.WorkoutLiveActionReceiver" android:exported="false" />
 
         <!-- WorkManager is initialised through Hilt rather than on startup. -->
         <provider

@@ -92,7 +92,15 @@ data class UpNextSet(
     val bodyweight: Boolean,
     /** Sets planned for this exercise (0 when unknown). */
     val plannedSets: Int = 0,
-)
+    /** The exercise and its program row, so the notification's "Log set" can log this set through the repository. Empty when unknown. */
+    val exerciseId: String = "",
+    val programExerciseId: String? = null,
+    /** The person's own photo file of a custom exercise, for the notification's picture. */
+    val photoPath: String? = null,
+) {
+    /** The zero-based index the set is stored under ([setNumber] counts from 1). */
+    val setIndex: Int get() = (setNumber - 1).coerceAtLeast(0)
+}
 
 /** One exercise as the up-next finder sees it, in session order. */
 data class UpNextExercise(
@@ -102,6 +110,9 @@ data class UpNextExercise(
     val weightKg: Double,
     val reps: Int?,
     val bodyweight: Boolean,
+    val exerciseId: String = "",
+    val programExerciseId: String? = null,
+    val photoPath: String? = null,
 )
 
 object UpNext {
@@ -117,7 +128,7 @@ object UpNext {
         for (i in order) {
             val e = exercises[i]
             val open = (0 until e.plannedSets).firstOrNull { it !in e.loggedSetIndexes } ?: continue
-            return UpNextSet(e.name, open + 1, e.weightKg, e.reps, e.bodyweight, e.plannedSets)
+            return UpNextSet(e.name, open + 1, e.weightKg, e.reps, e.bodyweight, e.plannedSets, e.exerciseId, e.programExerciseId, e.photoPath)
         }
         return null
     }
