@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -539,10 +540,10 @@ private fun WorkoutHeader(
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onBackground)
             Text(
                 if (paused) "$clock · Paused · $progress" else "$clock · $progress",
-                // One line at any font size (Q7-23): large text steps down a size, then ellipsis as the last resort.
+                // Large text steps down a size and may take a second line, so "set 1 of 5" is never cut off (Q18-4).
                 style = (if (LocalDensity.current.fontScale > 1.25f) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
                     .copy(fontFamily = SpaceGrotesk, fontFeatureSettings = "tnum"),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = if (paused) MaterialTheme.intake.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -589,6 +590,13 @@ private fun RestStrip(
         shape = IntakeShape.Card,
         modifier = modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 4.dp),
     ) {
+        // At large text the step and Skip buttons drop to their own row, so nothing is squeezed or cut (Q18-4).
+        val stacked = LocalDensity.current.fontScale >= 1.3f
+        val buttons: @Composable () -> Unit = {
+            RestStepButton("-15 s", onSubtract)
+            RestStepButton("+15 s", onAdd)
+            AccentButton(onClick = onSkip, small = true) { Text("Skip", style = MaterialTheme.typography.labelLarge) }
+        }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RestRing(
@@ -601,18 +609,24 @@ private fun RestStrip(
                 ) {}
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text(TimerService.format(remaining), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), color = onHero)
-                    Text(if (paused) "Paused" else label, style = MaterialTheme.typography.labelSmall, color = heroMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (paused) "Paused" else label, style = MaterialTheme.typography.labelSmall, color = heroMuted(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                RestStepButton("-15 s", onSubtract)
-                RestStepButton("+15 s", onAdd)
-                AccentButton(onClick = onSkip, small = true) { Text("Skip", style = MaterialTheme.typography.labelLarge) }
+                if (!stacked) buttons()
+            }
+            if (stacked) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) { buttons() }
             }
             if (upNext != null) {
                 Text(
                     "Up next: $upNext",
                     style = MaterialTheme.typography.bodySmall,
                     color = heroMuted(),
-                    maxLines = 1,
+                    // The weight and reps matter: the line wraps rather than cutting them off.
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -629,9 +643,10 @@ private fun RestStepButton(label: String, onClick: () -> Unit) {
         color = MaterialTheme.intake.onHero.copy(alpha = 0.14f),
         contentColor = MaterialTheme.intake.onHero,
         shape = IntakeShape.Pill,
-        modifier = Modifier.size(IntakeSpacing.TouchTarget),
+        // At least a touch target, growing with the text instead of cutting the "s" or the "+" off.
+        modifier = Modifier.defaultMinSize(minWidth = IntakeSpacing.TouchTarget, minHeight = IntakeSpacing.TouchTarget),
     ) {
-        Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
     }
 }
 
@@ -811,9 +826,10 @@ private fun ExerciseSetsCard(
                     // and what still does not fit ends in an ellipsis rather than breaking a word in half.
                     Text(
                         item.exercise.name,
-                        style = MaterialTheme.typography.titleLarge.copy(hyphens = androidx.compose.ui.text.style.Hyphens.None),
+                        style = MaterialTheme.typography.titleMedium.copy(hyphens = androidx.compose.ui.text.style.Hyphens.None),
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        // Wraps by whole words; three lines is the limit before an ellipsis (Q18-4: "Barbell Bench Pr...").
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -829,11 +845,8 @@ private fun ExerciseSetsCard(
                 }
             }
             SoftButton(onClick = onOpenDetail, small = true) {
-                Icon(IntakeIcons.Play, contentDescription = if (LocalDensity.current.fontScale > 1.25f) "Show how to do ${item.exercise.name}" else null, modifier = Modifier.size(IconSize.Small))
-                if (LocalDensity.current.fontScale <= 1.25f) {
-                    Spacer(Modifier.width(4.dp))
-                    Text("Form", style = MaterialTheme.typography.labelMedium)
-                }
+                // Icon only: the name needs the width more than the word does (Q18-4).
+                Icon(IntakeIcons.Play, contentDescription = "Show how to do ${item.exercise.name}", modifier = Modifier.size(IconSize.Small))
             }
             Box {
                 IconCircleButton(IntakeIcons.More, "More for ${item.exercise.name}", { menu = true }, style = IconCircleStyle.Soft)

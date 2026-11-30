@@ -9,7 +9,9 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.zeroindex.intake.data.task.TaskInput
+import com.zeroindex.intake.data.task.InterruptedTaskSweeper
 import com.zeroindex.intake.data.task.TaskInputStore
+import com.zeroindex.intake.data.task.TaskMemory
 import com.zeroindex.intake.data.task.TaskNotifier
 import com.zeroindex.intake.data.task.TaskRunners
 import com.zeroindex.intake.domain.task.BackgroundTask
@@ -40,6 +42,7 @@ class BackgroundTaskWorker @AssistedInject constructor(
     private val runners: TaskRunners,
     private val notifier: TaskNotifier,
     private val inputs: TaskInputStore,
+    private val memory: TaskMemory,
 ) : CoroutineWorker(context, params) {
 
     private val taskId: String get() = inputData.getString(K_ID).orEmpty()
@@ -56,12 +59,25 @@ class BackgroundTaskWorker @AssistedInject constructor(
         if (input == null || kind == null) {
             return Result.failure(TaskCodec.outputMap(TaskOutcome.Failed("The task's details were lost. Start it again.", retryable = false)).toData())
         }
-        if (runAttemptCount > 0 && !kind.resumable) {
-            runners.forKind(kind).cleanupAfterInterruption(input)
-            val failed = TaskOutcome.Failed("It was interrupted when the app was closed. Nothing was saved. Tap Retry to run it again.")
-            notifier.showFinished(taskOf(input, failed, TaskState.FAILED))
+        if ((runAttemptCount > 0 || inputs.isSettled(taskId)) && !kind.resumable) {
+            val failed = TaskOutcome.Failed(InterruptedTaskSweeper.INTERRUPTED)
+            // The sweep at app start usually got here first: then the file is already cleared and the failure already shown.
+            if (!inputs.isSettled(taskId)) {
+                runners.forKind(kind).cleanupAfterInterruption(input)
+                inputs.markSettled(taskId)
+                notifier.showFinished(taskOf(input, failed, TaskState.FAILED))
+            }
             return Result.failure(TaskCodec.outputMap(failed).toData())
         }
+        memory.live.add(taskId)
+        try {
+            return runTask(input, kind)
+        } finally {
+            memory.live.remove(taskId)
+        }
+    }
+
+    private suspend fun runTask(input: TaskInput, kind: TaskKind): Result {
         // A foreground notification keeps the work alive in the background. If the system will not allow one right now,
         // the work still runs and the in-app progress still shows.
         runCatching { setForeground(notifier.foregroundInfo(taskOf(input, null, TaskState.RUNNING))) }

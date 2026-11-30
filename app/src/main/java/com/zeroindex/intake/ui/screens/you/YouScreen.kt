@@ -283,13 +283,28 @@ fun YouScreen(
                         repeat(3 - state.recentDays.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.RowGap)) {
-                    Button(onClick = onOpenPhotos, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = IntakeShape.Button) {
+                // At large text the two buttons stack, each the full width, so "Add photo" stays on one line (Q18-4).
+                val stackPhotoButtons = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+                val addPhoto: @Composable (Modifier) -> Unit = { m ->
+                    Button(onClick = onOpenPhotos, modifier = m.heightIn(min = 48.dp), shape = IntakeShape.Button) {
                         Icon(IntakeIcons.Camera, contentDescription = null, modifier = Modifier.size(IconSize.Small))
                         Spacer(Modifier.width(8.dp))
-                        Text("Add photo")
+                        Text("Add photo", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
-                    SoftButton(onClick = onOpenCompare, enabled = state.photoCount >= 2, modifier = Modifier.weight(1f)) { Text("Compare") }
+                }
+                val compare: @Composable (Modifier) -> Unit = { m ->
+                    SoftButton(onClick = onOpenCompare, enabled = state.photoCount >= 2, modifier = m) { Text("Compare") }
+                }
+                if (stackPhotoButtons) {
+                    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(IntakeSpacing.RowGap)) {
+                        addPhoto(Modifier.fillMaxWidth())
+                        compare(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.RowGap)) {
+                        addPhoto(Modifier.weight(1f))
+                        compare(Modifier.weight(1f))
+                    }
                 }
                 Text(
                     "Not in exports unless you switch it on in Settings > Sync and export.",

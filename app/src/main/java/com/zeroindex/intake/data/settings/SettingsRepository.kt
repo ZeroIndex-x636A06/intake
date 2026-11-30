@@ -35,6 +35,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
@@ -422,6 +423,9 @@ class SettingsRepository @Inject constructor(
         com.zeroindex.intake.domain.training.OneRepMax.formula = it.oneRepMaxFormula
         com.zeroindex.intake.domain.theme.NotificationAccent.themeId = it.themeColour
     }
+        // The mapping above (about eighty keys, several JSON decodes) is off the main thread: a collector on the main thread, such
+        // as the first composition, would otherwise run it there (a cold-start ANR on a slow device, Q17-4).
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     suspend fun setWeightUnit(unit: WeightUnit) = put { it[Keys.weightUnit] = unit.name }
     suspend fun setLengthUnit(unit: LengthUnit) = put { it[Keys.lengthUnit] = unit.name }

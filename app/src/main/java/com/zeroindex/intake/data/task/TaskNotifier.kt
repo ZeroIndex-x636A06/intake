@@ -147,7 +147,9 @@ class TaskNotifier @Inject constructor(@ApplicationContext private val context: 
             builder.addAction(0, "Cancel", WorkManager.getInstance(context).createCancelPendingIntent(UUID.fromString(task.id)))
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(TaskNotificationText.nonRepeating(spec, true)))
-            if (spec.showRetry) builder.addAction(0, "Retry", retryIntent(task.id))
+            if (spec.showRetry) builder.addAction(0, "Retry", retryIntent(task.id, link))
+            // Swiping the failure away counts as Dismiss: the empty partial file goes and the kept input is dropped (Q17-2, Q18-3).
+            if (task.state == TaskState.FAILED) builder.setDeleteIntent(dismissIntent(task.id))
         }
         return builder.build()
     }
@@ -164,18 +166,50 @@ class TaskNotifier @Inject constructor(@ApplicationContext private val context: 
         )
     }
 
-    private fun retryIntent(taskId: String): PendingIntent = PendingIntent.getBroadcast(
+    private fun retryIntent(taskId: String, link: String): PendingIntent = PendingIntent.getBroadcast(
         context,
         taskId.hashCode(),
-        Intent(context, TaskActionReceiver::class.java).setAction(TaskActionReceiver.ACTION_RETRY).putExtra(TaskActionReceiver.EXTRA_TASK_ID, taskId),
+        Intent(context, TaskActionReceiver::class.java).setAction(TaskActionReceiver.ACTION_RETRY)
+            .putExtra(TaskActionReceiver.EXTRA_TASK_ID, taskId).putExtra(TaskActionReceiver.EXTRA_LINK, link),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+
+    private fun dismissIntent(taskId: String): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        taskId.hashCode() xor DISMISS_SALT,
+        Intent(context, TaskActionReceiver::class.java).setAction(TaskActionReceiver.ACTION_DISMISS).putExtra(TaskActionReceiver.EXTRA_TASK_ID, taskId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /**
+     * Retry was tapped on a notification whose task was already dismissed or handled, so there is nothing to run again. The
+     * stale one is replaced by a short note that opens the screen where the person can start it afresh (an activity cannot be
+     * started from the receiver itself on current Android, so the note's tap does it).
+     */
+    fun showRetryUnavailable(taskId: String, link: String) {
+        clear(taskId)
+        if (!canNotify()) return
+        ensureChannel()
+        val note = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_intake)
+            .setContentTitle("Nothing to retry")
+            .setContentText("That one was already dismissed. Tap to open it and start again.")
+            .setAutoCancel(true)
+            .setTimeoutAfter(NOTE_TIMEOUT_MS)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openApp(taskId, link))
+            .build()
+        runCatching { manager.notify(finishedId(taskId), note) }
+    }
 
     companion object {
         const val CHANNEL_ID = "background-tasks"
         private const val RUNNING_BASE = 4_000_000
         private const val FINISHED_BASE = 4_100_000
         private const val ID_SPAN = 0x10000
+        private const val DISMISS_SALT = 0x5A5A
+        private const val NOTE_TIMEOUT_MS = 15_000L
 
         /** Same extra the coach notification uses; the app reads it on launch (see IntakeApp). */
         const val EXTRA_OPEN = "intake_open"

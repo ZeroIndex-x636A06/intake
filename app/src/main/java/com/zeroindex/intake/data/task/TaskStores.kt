@@ -40,7 +40,15 @@ class TaskInputStore @Inject constructor(@ApplicationContext private val context
 
     fun delete(id: String) {
         runCatching { File(dir, "$id.json").delete() }
+        runCatching { File(dir, "$id.settled").delete() }
     }
+
+    /** An interrupted task whose partial result was already cleared and whose failure was already shown (see [InterruptedTaskSweeper]). */
+    fun markSettled(id: String) {
+        runCatching { File(dir, "$id.settled").writeText("1") }
+    }
+
+    fun isSettled(id: String): Boolean = runCatching { File(dir, "$id.settled").isFile }.getOrDefault(false)
 
     /** A small result a screen picks up when it returns (the review notes of a menu import, the AI's workout draft). */
     fun putResult(kind: TaskKind, key: String, text: String) = atomic(File(dir, "result-${kind.key}-${safe(key)}.json"), text)
@@ -81,6 +89,9 @@ class TaskInputStore @Inject constructor(@ApplicationContext private val context
 @Singleton
 class TaskMemory @Inject constructor() {
     private val secrets = ConcurrentHashMap<String, CharArray>()
+
+    /** Ids of the tasks this process started or is running now. A task WorkManager lists as running that is not here belongs to a process that ended. */
+    val live: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     @Volatile var preview: ImportPreview? = null
 

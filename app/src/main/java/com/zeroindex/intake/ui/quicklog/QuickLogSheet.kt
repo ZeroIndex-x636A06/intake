@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -138,6 +141,7 @@ private fun SheetBody(
     onDismiss: () -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val fontScale = LocalDensity.current.fontScale
     // Three columns as drawn; two once the text is large enough that a label would be cut (font scale 1.3 and up).
     val columns = if (fontScale >= 1.3f) 2 else 3
@@ -147,13 +151,14 @@ private fun SheetBody(
         Modifier
             .widthIn(max = 560.dp)
             .fillMaxWidth()
-            // Never taller than the room above the dock, so a landscape phone scrolls the sheet instead of clipping it.
-            .heightIn(max = screenHeight - 24.dp)
+            // Never taller than the room below the status bar, so a landscape phone or a large font scrolls the sheet instead of
+            // clipping it; the bottom padding below (inside the scroll) keeps the last row clear of the dock (Q18-2).
+            .heightIn(max = (screenHeight - statusBar - 12.dp).coerceAtLeast(200.dp))
             .background(MaterialTheme.colorScheme.surface, IntakeShape.Sheet)
             // Swallow taps on the sheet itself so they do not reach the scrim.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = dockClearance + 12.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = dockClearance + 20.dp),
     ) {
         // Grabber: 40 x 5, `line`, centred, 16 below.
         Box(
@@ -170,6 +175,7 @@ private fun SheetBody(
             Text(
                 stringResource(R.string.quick_log_title),
                 style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f, fill = false).semantics { heading() },
             )
             Text(

@@ -59,6 +59,7 @@ class BackgroundTaskManager @Inject constructor(
         notifier.clearStale(kind, key)
         val uuid = UUID.randomUUID()
         val id = uuid.toString()
+        memory.live.add(id)
         inputs.write(id, TaskInput(kind.key, key, title, params))
         secret?.let { memory.putSecret(secretKey(kind, key), it) }
         val built = OneTimeWorkRequestBuilder<BackgroundTaskWorker>()
@@ -111,6 +112,8 @@ class BackgroundTaskManager @Inject constructor(
         val input = inputs.read(taskId)
         inputs.delete(taskId)
         markHandled(taskId)
+        // Dismissing in the page takes the failure notification down too, so its Retry cannot be tapped on a task that is gone (Q18-3).
+        notifier.clear(taskId)
         return input
     }
 

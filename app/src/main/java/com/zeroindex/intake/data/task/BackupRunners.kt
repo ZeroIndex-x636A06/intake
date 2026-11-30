@@ -22,6 +22,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -47,8 +49,12 @@ class BackupExportRunner @Inject constructor(
         try {
             report(BackupStages.exportCollecting(encrypted, 0, 0))
             // Rows go from the database to the file a page at a time: the export is never held in memory.
-            val size = withContext(Dispatchers.IO) {
+            // The write runs on its own job so Cancel is felt at once: awaiting it is cancellable, whereas a blocking write (or the
+            // key derivation of a passphrase export) would hold the cancel back for many seconds with the empty file still in the folder.
+            var open: java.io.OutputStream? = null
+            val writing = CoroutineScope(Dispatchers.IO).async {
                 val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
+                open = out
                 out.use { stream ->
                     backup.exportTo(
                         out = stream,
@@ -57,6 +63,14 @@ class BackupExportRunner @Inject constructor(
                         onEncrypting = { report(BackupStages.exportEncrypting()) },
                     )
                 }
+            }
+            val size = try {
+                writing.await()
+            } catch (e: CancellationException) {
+                // Stop the writer (its next write fails) before the file is removed in the handler below.
+                runCatching { open?.close() }
+                writing.cancel()
+                throw e
             }
             settings.setLastExportAt(clock.nowMillis())
             val note = if (encrypted) "Encrypted with your passphrase." else "Not encrypted: keep it somewhere private."

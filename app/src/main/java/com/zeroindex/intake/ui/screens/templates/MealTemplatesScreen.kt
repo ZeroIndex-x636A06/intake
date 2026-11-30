@@ -18,6 +18,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.nfc.NfcAdapter
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -248,7 +250,7 @@ private fun WriteSheet(t: TemplateSummary, write: WriteState, nfc: NfcAdapter?, 
     }
     ModalBottomSheet(onDismissRequest = viewModel::stopWrite, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.fillMaxWidth().padding(IntakeSpacing.ScreenGutter).navigationBarsPadding(),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(IntakeSpacing.ScreenGutter).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

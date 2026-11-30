@@ -65,13 +65,14 @@ object MacroRingSplit {
     }
 
     /**
-     * The tile figures: kcal of the grams as the tile shows them (rounded to whole grams first), so a tile reading
-     * "13 g" always reads 52 kcal, never 54 from 13.4 g.
+     * The tile figures (decision O30-2: a tile shows its grams times 4, 4 or 9, not the foods' label calories). The factor is
+     * applied to the unrounded grams and only the result is rounded, so rounding a small amount of grams up (0.7 g of fat shown
+     * as "1 g") cannot inflate the tile: two bananas no longer add up to 237 kcal against 210 eaten (Q18-5).
      */
-    fun tileKcal(proteinGrams: Double, carbGrams: Double, fatGrams: Double): Kcal {
-        fun Double.whole() = if (isFinite() && this > 0.0) Math.round(this).toDouble() else 0.0
-        return kcal(proteinGrams.whole(), carbGrams.whole(), fatGrams.whole())
-    }
+    fun tileKcal(proteinGrams: Double, carbGrams: Double, fatGrams: Double): Kcal = kcal(proteinGrams, carbGrams, fatGrams)
+
+    /** The note under the tiles and the pie: why their kcal can differ from the eaten figure, which uses the foods' own calories. */
+    const val TILE_NOTE = "Macro calories are estimated at 4/9/4 kcal per gram, so they can differ from label calories (alcohol and fibre are among the reasons)."
 
     /**
      * The segments of an eaten arc that covers [arcFraction] (0..1) of the ring, in order protein, carbs, fat, with

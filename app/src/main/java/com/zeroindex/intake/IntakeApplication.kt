@@ -24,6 +24,7 @@ class IntakeApplication : Application(), Configuration.Provider {
     @Inject lateinit var syncScheduler: SyncScheduler
     @Inject lateinit var wearBridge: WearBridge
     @Inject lateinit var training: com.zeroindex.intake.data.repository.TrainingRepository
+    @Inject lateinit var interruptedTasks: com.zeroindex.intake.data.task.InterruptedTaskSweeper
     @Inject lateinit var settingsRepository: com.zeroindex.intake.data.settings.SettingsRepository
 
     override val workManagerConfiguration: Configuration
@@ -43,6 +44,19 @@ class IntakeApplication : Application(), Configuration.Provider {
                 com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(this@IntakeApplication)
             }
         }
+        // An export that was running when the app was force-stopped is settled now (partial file cleared, failure shown), at launch
+        // and whenever an activity comes back to the front, not a minute later when WorkManager gets round to it (Q18-6).
+        val sweepScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        sweepScope.launch { runCatching { interruptedTasks.sweep() } }
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: android.app.Activity) { sweepScope.launch { runCatching { interruptedTasks.sweep() } } }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityStarted(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivityStopped(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
         // Warm the exercise photo index in the background, so the first exercise list or sheet does not parse it on
         // the main thread.
         Thread({ com.zeroindex.intake.ui.components.ExerciseImages.index(this) }, "exercise-index").start()

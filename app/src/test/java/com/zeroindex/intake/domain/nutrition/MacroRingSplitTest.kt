@@ -79,10 +79,30 @@ class MacroRingSplitTest {
     }
 
     @org.junit.Test
-    fun tileKcalIsTheShownGramsTimesTheFactor() {
-        // 13.4 g of carbs shows as "13 g" and must read 52 kcal, not 54.
-        assertThat(MacroRingSplit.tileKcal(0.0, 13.4, 0.0)).isEqualTo(MacroRingSplit.Kcal(0, 52, 0))
-        assertThat(MacroRingSplit.tileKcal(21.6, 0.4, 6.5)).isEqualTo(MacroRingSplit.Kcal(88, 0, 63))
+    fun tileKcalIsTheGramsTimesTheFactorFromUnroundedGrams() {
+        // The factor is applied before any rounding: 13.4 g of carbs is 53.6 kcal, 54 (O30-2 keeps the tile as grams x factor).
+        assertThat(MacroRingSplit.tileKcal(0.0, 13.4, 0.0)).isEqualTo(MacroRingSplit.Kcal(0, 54, 0))
+        assertThat(MacroRingSplit.tileKcal(21.6, 0.4, 6.5)).isEqualTo(MacroRingSplit.Kcal(86, 2, 59))
         assertThat(MacroRingSplit.tileKcal(-1.0, Double.NaN, 0.0)).isEqualTo(MacroRingSplit.Kcal(0, 0, 0))
+    }
+
+    @org.junit.Test
+    fun smallIntakesDoNotInflateTheTilesByRoundingGrams() {
+        // Two bananas: 2.6 g protein (shown "3 g"), 0.7 g fat (shown "1 g"), 53.4 g carbs (shown "53 g").
+        // From the rounded grams the tiles read 12 + 9 + 212 = 233; from the unrounded grams 10 + 6 + 214 = 230.
+        val k = MacroRingSplit.tileKcal(2.6, 53.4, 0.7)
+        assertThat(k).isEqualTo(MacroRingSplit.Kcal(10, 214, 6))
+        val exact = 2.6 * 4 + 53.4 * 4 + 0.7 * 9
+        assertThat(Math.abs((k.protein + k.carbs + k.fat) - exact)).isAtMost(1.5)
+        // The rounded-grams total is further from the exact one than the unrounded-grams total.
+        val fromRounded = 3 * 4 + 1 * 9 + 53 * 4
+        assertThat(Math.abs(fromRounded - exact)).isGreaterThan(Math.abs((k.protein + k.carbs + k.fat) - exact))
+    }
+
+    @org.junit.Test
+    fun tileNoteNamesTheFactorsAndTheReasons() {
+        assertThat(MacroRingSplit.TILE_NOTE).contains("4/9/4")
+        assertThat(MacroRingSplit.TILE_NOTE).contains("alcohol")
+        assertThat(MacroRingSplit.TILE_NOTE).contains("fibre")
     }
 }

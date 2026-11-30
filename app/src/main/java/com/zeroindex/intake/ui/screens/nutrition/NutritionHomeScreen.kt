@@ -394,13 +394,14 @@ private fun MacroCards(model: DashboardModel, showSplit: Boolean, shares: MacroS
     val c = MaterialTheme.intake
     // The model is protein, carbs, fat (the ring split reads it that way); the cards show protein, fat, carbs as the mockup does.
     val g = model.macros.map { it.value ?: 0.0 }
-    // The grams on the tile times 4, 4 and 9, so the arithmetic can be checked on the tile itself (Q14-4). The eaten total
-    // uses the foods' own kcal and can differ by fibre, alcohol and rounding, so the tiles are not scaled to it.
+    // The grams times 4, 4 and 9 (Q14-4, O30-2), from the unrounded grams (Q18-5). The eaten total uses the foods' own kcal and
+    // can differ by fibre, alcohol and rounding, so the tiles are not scaled to it; the note under them says so.
     val kcal = MacroRingSplit.tileKcal(g[0], g[1], g[2])
     val kcalById = mapOf("protein" to kcal.protein, "carbs" to kcal.carbs, "fat" to kcal.fat)
     val colorById = mapOf("protein" to c.protein, "carbs" to c.carb, "fat" to c.fat)
     val pctById = shares?.let { mapOf("protein" to it.proteinPct, "carbs" to it.carbPct, "fat" to it.fatPct) }
     val ordered = listOf("protein", "fat", "carbs").mapNotNull { id -> model.macros.firstOrNull { it.id == id } }
+    Column {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ordered.forEach { row ->
             Surface(color = c.soft, shape = IntakeShape.InnerCard, modifier = Modifier.weight(1f)) {
@@ -419,6 +420,13 @@ private fun MacroCards(model: DashboardModel, showSplit: Boolean, shares: MacroS
                 }
             }
         }
+    }
+    Text(
+        MacroRingSplit.TILE_NOTE,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
     }
 }
 

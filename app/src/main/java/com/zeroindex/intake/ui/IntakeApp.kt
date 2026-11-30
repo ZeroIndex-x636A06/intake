@@ -290,6 +290,8 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
         LocalPillIsRail provides showRail,
         LocalSessionBarSpace provides if (sessionBarShown) SessionBarHeight else 0.dp,
         LocalFullscreenHost provides fullscreenHost,
+        // The shell is drawn outside any Surface, so bare Text would otherwise get the default near-black content colour in the dark theme (Q18-1).
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
     ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Row(Modifier.fillMaxSize()) {
