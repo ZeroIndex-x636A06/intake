@@ -39,11 +39,17 @@ class TemplateLinkTest {
     @Test
     fun `a tag tap asks first and a bad id is shown, not dropped (Q4-25)`() {
         assertThat(TemplateLink.parse("intake://log-template/not-a-real-id")).isNull()
-        val candidates = listOf(java.io.File("src/main/java/com/zeroindex/intake/MainActivity.kt"), java.io.File("app/src/main/java/com/zeroindex/intake/MainActivity.kt"))
-        val source = candidates.first { it.isFile }.readText()
-        // The only call that logs is inside logTemplate, which only the dialog's Log button reaches.
-        assertThat(Regex("templates\\.log\\(").findAll(source).count()).isEqualTo(1)
-        assertThat(source).contains("PlannedMealSlot.forTime")
-        assertThat(source).contains("This tag does not hold a meal")
+        fun read(path: String) = listOf(java.io.File("src/main/java/com/zeroindex/intake/$path"), java.io.File("app/src/main/java/com/zeroindex/intake/$path")).first { it.isFile }.readText()
+        val viewModel = read("ui/tagtap/TagTapViewModel.kt")
+        val activity = read("MainActivity.kt")
+        // The only call that logs is inside logNow, which only the sheet's Log button (TagTapViewModel.log) reaches.
+        assertThat(Regex("templates\\.log\\(").findAll(viewModel).count()).isEqualTo(1)
+        assertThat(Regex("logNow\\(").findAll(viewModel).count()).isEqualTo(2)
+        // The activity never logs: a tap only raises the prompt.
+        assertThat(activity).doesNotContain("templates.log(")
+        assertThat(viewModel).contains("PlannedMealSlot.forTime")
+        // A bad link or a deleted meal is shown in the sheet, not dropped.
+        assertThat(viewModel).contains("TapPrompt.Broken(TapPromptRules.BROKEN_MESSAGE)")
+        assertThat(read("domain/nfc/TapPrompt.kt")).contains("This tag does not hold a meal")
     }
 }

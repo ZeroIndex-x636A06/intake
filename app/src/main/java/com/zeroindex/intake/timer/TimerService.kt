@@ -73,14 +73,16 @@ class TimerService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification(label, seconds))
 
         val epoch = alertEpoch
+        val generation = synchronized(postLock) { ++tickGeneration }
         countdown = scope.launch {
             var remaining = seconds
             while (isActive && remaining > 0) {
                 delay(1_000)
                 remaining -= 1
-                // The app's own countdown (the ring) updates every second; the notification does not: its chronometer
-                // counts down by itself, so nothing is posted per second.
                 _state.value = TimerState(label, remaining, running = remaining > 0, totalSeconds = total)
+                // The notification carries the clock in its title, so it is posted once a second while the rest runs. A post is
+                // dropped when this countdown was replaced, paused or stopped, or the workout ended, after the tick began.
+                if (remaining > 0) postTick(epoch, generation, label, remaining)
             }
             // A stop (finish, discard, skip) bumps the epoch on the caller's thread before its intent is even delivered, so a
             // countdown that reached zero a moment earlier cannot alert for a rest that was already ended. The workout guard
@@ -103,8 +105,11 @@ class TimerService : Service() {
         val now = _state.value
         if (!now.running) return
         countdown?.cancel()
-        _state.value = now.copy(running = false, paused = true)
-        notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, now.label, now.remainingSeconds, paused = true))
+        synchronized(postLock) {
+            tickGeneration++
+            _state.value = now.copy(running = false, paused = true)
+            notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, now.label, now.remainingSeconds, paused = true))
+        }
     }
 
     /** "+30 s" on the notification: the rest carries on with more time (the same rule as the strip's +15 s). */
@@ -121,8 +126,12 @@ class TimerService : Service() {
 
     private fun stopTimer() {
         countdown?.cancel()
-        _state.value = TimerState()
-        notificationManager().cancel(NOTIFICATION_ID)
+        synchronized(postLock) {
+            tickGeneration++
+            alertEpoch++
+            _state.value = TimerState()
+            notificationManager().cancel(NOTIFICATION_ID)
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         // The workout's own notification takes the slot back while a workout is open.
         WorkoutLiveUpdate.restore(this)
@@ -133,6 +142,13 @@ class TimerService : Service() {
         countdown?.cancel()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun postTick(epoch: Int, generation: Int, label: String, remaining: Int) {
+        synchronized(postLock) {
+            if (generation != tickGeneration || epoch != alertEpoch || !WorkoutLiveUpdate.restAlertAllowed()) return
+            notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, label, remaining, paused = false))
+        }
     }
 
     private fun buildNotification(label: String, remaining: Int) = WorkoutLiveUpdate.buildRest(this, label, remaining, paused = false)
@@ -234,6 +250,10 @@ class TimerService : Service() {
 
         /** Bumped by every stop; a countdown only alerts if it is unchanged since it started. */
         @Volatile private var alertEpoch = 0
+
+        /** Guards the per-second post against a stop or pause that lands while it is being built. */
+        private val postLock = Any()
+        private var tickGeneration = 0
 
         private val _state = MutableStateFlow(TimerState())
 
