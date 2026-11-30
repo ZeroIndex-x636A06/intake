@@ -256,7 +256,7 @@ object SessionSummaries {
                 if (e > bestBefore + 0.05) records += RecordLine(name, PrKind.ESTIMATED_MAX, e, bestBefore, topSet.weightKg, exerciseSets.indexOf(topSet))
             }
             // Heaviest weight: the heaviest working set of the session, when it is heavier than any set before.
-            val heaviest = weighted.maxByOrNull { it.weightKg }
+            val heaviest = BestSet.heaviest(weighted, { it.weightKg }, { it.reps })
             if (heaviest != null && weightedBefore.isNotEmpty() && heaviest.weightKg > weightedBefore.maxOf { it.weightKg } + 0.01) {
                 records += RecordLine(name, PrKind.HEAVIEST_WEIGHT, heaviest.weightKg, weightedBefore.maxOf { it.weightKg }, heaviest.weightKg, exerciseSets.indexOf(heaviest))
             }

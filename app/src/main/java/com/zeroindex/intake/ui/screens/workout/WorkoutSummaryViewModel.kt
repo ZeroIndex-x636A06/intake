@@ -129,7 +129,7 @@ class WorkoutSummaryViewModel @Inject constructor(
             val unit = settings.weightUnit
             val sameReps = list.map { it.reps }.distinct().size == 1
             val sameWeight = list.map { Math.round(it.weightKg * 100) }.distinct().size == 1
-            val top = list.maxBy { it.weightKg }
+            val top = com.zeroindex.intake.domain.training.BestSet.heaviest(list, { it.weightKg }, { it.reps })!!
             val detail = when {
                 sameReps && sameWeight && top.weightKg > 0 -> "${list.size} × ${top.reps} @ ${WeightText.format(top.weightKg, unit)}"
                 sameReps && sameWeight -> "${list.size} × ${top.reps}"
