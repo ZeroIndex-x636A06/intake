@@ -15,6 +15,8 @@ import com.zeroindex.intake.domain.backup.PortableSettings
 import com.zeroindex.intake.domain.backup.RowVersion
 import com.zeroindex.intake.domain.backup.TablePlan
 import com.zeroindex.intake.domain.time.Clock
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -24,9 +26,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -102,42 +101,51 @@ class BackupService @Inject constructor(
     @Suppress("UNCHECKED_CAST") // each table's rows are encoded with that table's own serializer
     private fun <T : Audited> BackupTable<out Audited>.typed() = this as BackupTable<T>
 
-    /** [onTable] gets (tables done, tables in all) as each table is read. */
-    suspend fun exportJson(onTable: (Int, Int) -> Unit = { _, _ -> }): ByteArray {
-        val tableJson = LinkedHashMap<String, JsonArray>()
-        tables.forEachIndexed { index, table ->
-            onTable(index, tables.size)
-            val t = table.typed<Audited>()
-            tableJson[t.name] = JsonArray(t.read().map { json.encodeToJsonElement(t.serializer, it) })
+    /**
+     * Streams the whole export to [out], sealed with [passphrase] when one is given, without holding the file or a whole
+     * table in memory. [onTable] gets (tables done, tables in all) as each table starts. Returns the bytes written to [out].
+     * [out] is flushed, never closed: the caller owns it.
+     */
+    suspend fun exportTo(
+        out: OutputStream,
+        passphrase: CharArray? = null,
+        onTable: (Int, Int) -> Unit = { _, _ -> },
+        onEncrypting: () -> Unit = {},
+    ): Long {
+        val counted = CountingOutputStream(out)
+        val sealed = passphrase != null && passphrase.isNotEmpty()
+        // Key derivation is slow on purpose; keep it off the main thread.
+        val target: OutputStream = if (sealed) {
+            onEncrypting()
+            withContext(Dispatchers.Default) { BackupCrypto.encryptingStream(counted, passphrase!!) }
+        } else {
+            counted
         }
-        onTable(tables.size, tables.size)
-        val root = JsonObject(
-            mapOf(
-                "format" to JsonPrimitive(FORMAT),
-                "formatVersion" to JsonPrimitive(FORMAT_VERSION),
-                "schemaVersion" to JsonPrimitive(IntakeDatabase.VERSION),
-                "exportedAt" to JsonPrimitive(clock.nowMillis()),
-                "tables" to JsonObject(tableJson),
-                // docs/SYNC-EXPORT.md "Settings": versioned, user-facing preferences only. Secrets never get here.
-                "settings" to PortableSettings.encode(settings.rawSnapshot() + hydrationPrefs.rawSnapshot() + foodDataPrefs.rawSnapshot()),
-            ),
+        BackupJsonWriter.write(
+            out = target,
+            json = json,
+            format = FORMAT,
+            formatVersion = FORMAT_VERSION,
+            schemaVersion = IntakeDatabase.VERSION,
+            exportedAt = clock.nowMillis(),
+            tables = tables.map { it.source() },
+            // docs/SYNC-EXPORT.md "Settings": versioned, user-facing preferences only. Secrets never get here.
+            settings = PortableSettings.encode(settings.rawSnapshot() + hydrationPrefs.rawSnapshot() + foodDataPrefs.rawSnapshot()),
+            onTable = onTable,
         )
-        return json.encodeToString(JsonObject.serializer(), root).toByteArray()
+        if (sealed) target.close() else target.flush()
+        settings.setLastExportAt(clock.nowMillis())
+        return counted.count
     }
 
-    /** Export, optionally sealed with a passphrase; records the export for the 30-day prompt. */
+    /** The whole export in memory: for small payloads and tests. The app's export uses [exportTo]. */
     suspend fun exportBytes(passphrase: CharArray?, onTable: (Int, Int) -> Unit = { _, _ -> }, onEncrypting: () -> Unit = {}): ByteArray {
-        val plain = exportJson(onTable)
-        // Key derivation is slow on purpose; keep it off the main thread.
-        val out = if (passphrase != null && passphrase.isNotEmpty()) {
-            onEncrypting()
-            withContext(Dispatchers.Default) { BackupCrypto.encrypt(plain, passphrase) }
-        } else {
-            plain
-        }
-        settings.setLastExportAt(clock.nowMillis())
-        return out
+        val buffer = ByteArrayOutputStream()
+        exportTo(buffer, passphrase, onTable, onEncrypting)
+        return buffer.toByteArray()
     }
+
+    suspend fun exportJson(onTable: (Int, Int) -> Unit = { _, _ -> }): ByteArray = exportBytes(null, onTable)
 
     fun needsPassphrase(bytes: ByteArray): Boolean = BackupCrypto.isEncrypted(bytes)
 
@@ -202,7 +210,7 @@ class BackupService @Inject constructor(
             rows[t.name] = decoded
             MergePlan.plan(
                 table = t.name,
-                local = t.read().map { RowVersion(it.id, it.updatedAt, t.naturalKey?.invoke(it)) },
+                local = localVersions(t),
                 incoming = decoded.map { RowVersion(it.id, it.updatedAt, t.naturalKey?.invoke(it)) },
             )
         }
@@ -217,6 +225,19 @@ class BackupService @Inject constructor(
             settingsValues = PortableSettings.changes(current, inFile),
             settingsInFile = inFile.size,
         )
+    }
+
+    /** The local rows' versions, read a page at a time so a big table is never held whole. */
+    private suspend fun localVersions(t: BackupTable<Audited>): List<RowVersion> {
+        val out = ArrayList<RowVersion>()
+        var after = ""
+        val size = BackupJsonWriter.PAGE_SIZE * 4
+        while (true) {
+            val rows = t.page(after, size)
+            rows.mapTo(out) { RowVersion(it.id, it.updatedAt, t.naturalKey?.invoke(it)) }
+            if (rows.size < size) return out
+            after = rows.last().id
+        }
     }
 
     /**
@@ -326,4 +347,23 @@ class BackupService @Inject constructor(
 object CsvCell {
     fun escape(value: String): String =
         if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"${value.replace("\"", "\"\"")}\"" else value
+}
+
+/** Counts the bytes that pass through. Closing it only flushes: the stream it wraps belongs to the caller. */
+internal class CountingOutputStream(private val inner: OutputStream) : OutputStream() {
+    var count = 0L
+        private set
+
+    override fun write(b: Int) {
+        inner.write(b)
+        count++
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        inner.write(b, off, len)
+        count += len
+    }
+
+    override fun flush() = inner.flush()
+    override fun close() = inner.flush()
 }

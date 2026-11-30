@@ -20,6 +20,7 @@ import com.zeroindex.intake.R
 import com.zeroindex.intake.domain.task.BackgroundTask
 import com.zeroindex.intake.domain.task.MenuImportStages
 import com.zeroindex.intake.domain.task.NotificationSpec
+import com.zeroindex.intake.domain.task.StaleNotifications
 import com.zeroindex.intake.domain.task.TaskKind
 import com.zeroindex.intake.domain.task.TaskLink
 import com.zeroindex.intake.domain.task.TaskNotificationText
@@ -70,21 +71,36 @@ class TaskNotifier @Inject constructor(@ApplicationContext private val context: 
         runCatching { manager.notify(runningId(task.id), build(task, TaskNotificationText.running(task))) }
     }
 
-    /** Replaces the running notification by the done or failed one. A cancelled task leaves nothing in the tray. */
+    /**
+     * Replaces the running notification by the done or failed one, and cancels the older finished notifications this one
+     * makes out of date (see [StaleNotifications]). A cancelled task leaves nothing in the tray.
+     */
     fun showFinished(task: BackgroundTask) {
         runCatching { manager.cancel(runningId(task.id)) }
+        clearStale(task.kind, task.key)
         val spec = TaskNotificationText.forTask(task)
         if (spec == null || task.state == TaskState.CANCELLED || !canNotify()) return
         ensureChannel()
-        runCatching { manager.notify(finishedId(task.id), build(task, spec)) }
+        runCatching { manager.notify(StaleNotifications.tag(task.kind, task.key), finishedId(task.id), build(task, spec)) }
+    }
+
+    /** A task of this kind is starting, or its result was dealt with: its earlier finished notifications are out of date. */
+    fun clearStale(kind: TaskKind, key: String) {
+        runCatching {
+            finishedNotifications().filter { StaleNotifications.isStale(it.tag, kind, key) }.forEach { manager.cancel(it.tag, it.id) }
+        }
     }
 
     fun clear(taskId: String) {
         runCatching {
             manager.cancel(runningId(taskId))
-            manager.cancel(finishedId(taskId))
+            val id = finishedId(taskId)
+            manager.activeNotifications.filter { it.id == id }.forEach { manager.cancel(it.tag, it.id) }
         }
     }
+
+    private fun finishedNotifications() =
+        manager.activeNotifications.filter { it.id in FINISHED_BASE until FINISHED_BASE + ID_SPAN }
 
     private fun canNotify(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -159,6 +175,7 @@ class TaskNotifier @Inject constructor(@ApplicationContext private val context: 
         const val CHANNEL_ID = "background-tasks"
         private const val RUNNING_BASE = 4_000_000
         private const val FINISHED_BASE = 4_100_000
+        private const val ID_SPAN = 0x10000
 
         /** Same extra the coach notification uses; the app reads it on launch (see IntakeApp). */
         const val EXTRA_OPEN = "intake_open"

@@ -43,42 +43,44 @@ class BackupExportRunner @Inject constructor(
         val encrypted = wantsPassphrase
         try {
             report(BackupStages.exportCollecting(encrypted, 0, 0))
-            val bytes = backup.exportBytes(
-                passphrase = passphrase,
-                onTable = { done, total -> report(BackupStages.exportCollecting(encrypted, done, total)) },
-                onEncrypting = { report(BackupStages.exportEncrypting()) },
-            )
-            writeTo(uri, bytes, encrypted, report)
+            // Rows go from the database to the file a page at a time: the export is never held in memory.
+            val size = withContext(Dispatchers.IO) {
+                val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
+                out.use { stream ->
+                    backup.exportTo(
+                        out = stream,
+                        passphrase = passphrase,
+                        onTable = { done, total -> report(BackupStages.exportCollecting(encrypted, done, total)) },
+                        onEncrypting = { report(BackupStages.exportEncrypting()) },
+                    )
+                }
+            }
             settings.setLastExportAt(clock.nowMillis())
             val note = if (encrypted) "Encrypted with your passphrase." else "Not encrypted: keep it somewhere private."
-            return TaskOutcome.Done("Export saved (${TaskNotificationText.bytes(bytes.size.toLong(), null)}). $note", TaskLink.BACKUP)
+            return TaskOutcome.Done("Export saved (${TaskNotificationText.bytes(size, null)}). $note", TaskLink.BACKUP)
         } catch (e: CancellationException) {
             withContext(NonCancellable) { removePartial(uri) }
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable on purpose: running out of memory is an Error, and it must still remove the file and report a failure.
             withContext(NonCancellable) { removePartial(uri) }
-            return TaskOutcome.Failed("Could not write the export there. Nothing was kept.", retryable = !wantsPassphrase, link = TaskLink.BACKUP)
+            val reason = if (e is OutOfMemoryError) "The phone ran out of memory while exporting. Nothing was kept." else "Could not write the export there. Nothing was kept."
+            return TaskOutcome.Failed(reason, retryable = !wantsPassphrase, link = TaskLink.BACKUP)
         } finally {
             passphrase?.fill('\u0000')
         }
     }
 
-    private suspend fun writeTo(uri: Uri, bytes: ByteArray, encrypted: Boolean, report: (StageUpdate) -> Unit) = withContext(Dispatchers.IO) {
-        val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
-        out.use { stream ->
-            var offset = 0
-            while (offset < bytes.size) {
-                ensureActive()
-                val n = minOf(CHUNK, bytes.size - offset)
-                stream.write(bytes, offset, n)
-                offset += n
-                report(BackupStages.exportWriting(encrypted, offset.toLong(), bytes.size.toLong()))
-            }
-        }
-    }
-
+    /**
+     * Removes the file the picker created, so a cancelled or failed export leaves no 0-byte or half-written file behind.
+     * The picker's file is a document; a MediaStore entry (a pending download) goes through the resolver instead, and a
+     * file that cannot be deleted is at least emptied so it is not mistaken for a real export.
+     */
     private fun removePartial(uri: Uri) {
-        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+        val resolver = context.contentResolver
+        val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false) ||
+            runCatching { resolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+        if (!deleted) runCatching { resolver.openOutputStream(uri, "wt")?.close() }
     }
 
     /** The app was closed while the file was being written: the half-written export is removed. */

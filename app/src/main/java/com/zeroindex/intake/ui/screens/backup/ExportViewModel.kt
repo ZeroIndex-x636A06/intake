@@ -65,6 +65,9 @@ class ExportViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val message = MutableStateFlow<String?>(null)
+
+    /** The failed export that "Retry" runs again (its input is kept for that), or null when the message has no retry. */
+    val retryExportId = MutableStateFlow<String?>(null)
     val import = MutableStateFlow<ImportStage>(ImportStage.Idle)
 
     fun setIncludePhotos(on: Boolean) {
@@ -91,7 +94,14 @@ class ExportViewModel @Inject constructor(
                 if (t != null && t.isRunning) tracked += t.id
                 if (t != null && t.state.isFinished && t.id in tracked && handled.add(t.id)) {
                     message.value = if (t.state == TaskState.DONE) t.summary else if (t.state == TaskState.FAILED) t.failure else null
-                    tasks.dismiss(t)
+                    if (t.state == TaskState.FAILED && t.retryable) {
+                        // Its input stays so Retry can run it again.
+                        retryExportId.value = t.id
+                        tasks.dismiss(t, keepInput = true)
+                    } else {
+                        retryExportId.value = null
+                        tasks.dismiss(t)
+                    }
                 }
             }
         }
@@ -144,6 +154,14 @@ class ExportViewModel @Inject constructor(
             secret = passphrase.takeIf { withPass }?.toCharArray(),
             replace = true,
         )
+    }
+
+    /** "Retry" under a failed export's message: another explicit tap, never automatic. */
+    fun retryExport() {
+        val id = retryExportId.value ?: return
+        retryExportId.value = null
+        message.value = null
+        if (!tasks.retry(id)) message.value = "That export can no longer be repeated here. Start it again."
     }
 
     fun cancelExport() {
@@ -226,6 +244,7 @@ class ExportViewModel @Inject constructor(
     /** Stops the reading or the importing in flight. An import in a transaction that is stopped changes nothing. */
     fun cancelWork() {
         readTaskId?.let(tasks::cancel)
+        tasks.clearNotifications(TaskKind.BACKUP_READ, "import")
         hideWorking = false
         import.value = ImportStage.Idle
     }
@@ -237,9 +256,14 @@ class ExportViewModel @Inject constructor(
 
     fun cancelImport() {
         tasks.memory.preview = null
+        // The "Backup read ... to review" notification is out of date once the review is dropped.
+        tasks.clearNotifications(TaskKind.BACKUP_READ, "import")
         import.value = ImportStage.Idle
     }
-    fun clearMessage() { message.value = null }
+    fun clearMessage() {
+        message.value = null
+        retryExportId.value = null
+    }
 }
 
 private const val HEADER_BYTES = 64

@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -196,7 +198,7 @@ class TrainHomeViewModel @Inject constructor(
             unit = unit,
             busy = isBusy,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrainHomeState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrainHomeState())
 
     /** Starts (or resumes) a session on a program day, or an empty one when [dayId] is null. */
     fun start(dayId: String?, onStarted: (String) -> Unit) {

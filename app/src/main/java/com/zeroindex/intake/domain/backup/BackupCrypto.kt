@@ -45,6 +45,21 @@ object BackupCrypto {
         return MAGIC + salt + iv + cipher.doFinal(plain)
     }
 
+    /**
+     * The same file as [encrypt] makes, written as it goes: the header now, the ciphertext as bytes are written, the tag when
+     * the returned stream is closed (closing it also closes [out]). The whole plain text is never held.
+     */
+    fun encryptingStream(out: java.io.OutputStream, passphrase: CharArray, random: SecureRandom = SecureRandom()): java.io.OutputStream {
+        val salt = ByteArray(SALT).also(random::nextBytes)
+        val iv = ByteArray(IV).also(random::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key(passphrase, salt), GCMParameterSpec(TAG_BITS, iv))
+        out.write(MAGIC)
+        out.write(salt)
+        out.write(iv)
+        return javax.crypto.CipherOutputStream(out, cipher)
+    }
+
     fun decrypt(data: ByteArray, passphrase: CharArray): ByteArray {
         require(isEncrypted(data)) { "Not an encrypted Intake backup" }
         if (data.size < MAGIC.size + SALT + IV + TAG_BITS / 8) throw Truncated()

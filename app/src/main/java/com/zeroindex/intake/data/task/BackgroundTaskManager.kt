@@ -40,6 +40,7 @@ class BackgroundTaskManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val inputs: TaskInputStore,
     val memory: TaskMemory,
+    private val notifier: TaskNotifier,
 ) {
     private val workManager get() = WorkManager.getInstance(context)
     private val prefs = runCatching { context.getSharedPreferences("background_tasks", Context.MODE_PRIVATE) }.getOrNull()
@@ -54,6 +55,8 @@ class BackgroundTaskManager @Inject constructor(
      * Returns the task id, or null when it was not started.
      */
     fun start(kind: TaskKind, key: String, title: String, params: Map<String, String> = emptyMap(), secret: CharArray? = null, replace: Boolean = false): String? {
+        // The earlier result of this kind (a failed export with Retry, a backup waiting for review) is out of date now.
+        notifier.clearStale(kind, key)
         val uuid = UUID.randomUUID()
         val id = uuid.toString()
         inputs.write(id, TaskInput(kind.key, key, title, params))
@@ -84,10 +87,13 @@ class BackgroundTaskManager @Inject constructor(
     }
 
     /** Drops a finished task's leftovers (its kept input and result) when the person dismisses it. */
-    fun dismiss(task: BackgroundTask) {
-        inputs.delete(task.id)
+    fun dismiss(task: BackgroundTask, keepInput: Boolean = false) {
+        if (!keepInput) inputs.delete(task.id)
         inputs.clearResult(task.kind, task.key)
     }
+
+    /** The person dealt with a finished task's result (for example a backup review was imported or dropped). */
+    fun clearNotifications(kind: TaskKind, key: String) = notifier.clearStale(kind, key)
 
     fun result(kind: TaskKind, key: String): String? = inputs.result(kind, key)
 

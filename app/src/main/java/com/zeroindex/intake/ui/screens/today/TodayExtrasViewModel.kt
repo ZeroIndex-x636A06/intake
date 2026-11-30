@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
 /** What the "Today's workout" card shows. */
@@ -209,5 +211,5 @@ class TodayExtrasViewModel @Inject constructor(
     val extras: StateFlow<TodayExtras> = combine(workout, profile.observeBaseline(), focus, nextMeal, combine(exportState, activity) { e, a -> e to a }) { w, b, f, n, ea ->
         val (e, a) = ea
         TodayExtras(nextMeal = n, exportDue = e.first, lastExportAt = e.second, workout = w, baseline = b, focus = f, activity = a)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayExtras())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayExtras())
 }

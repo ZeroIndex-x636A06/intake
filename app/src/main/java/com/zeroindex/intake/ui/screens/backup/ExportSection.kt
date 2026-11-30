@@ -54,6 +54,7 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
     val exportTask by viewModel.exportTask.collectAsStateWithLifecycle()
     val lastExport by viewModel.lastExportAt.collectAsStateWithLifecycle()
     val includePhotos by viewModel.includePhotos.collectAsStateWithLifecycle()
+    val retryExport by viewModel.retryExportId.collectAsStateWithLifecycle()
     val timeFmt = remember { DateTimeFormatter.ofPattern("h:mm a") }
     fun at(millis: Long) = DateText.medium(millis) + ", " + timeFmt.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
@@ -76,7 +77,10 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         message?.let { m ->
             SandNote(m)
-            TextButton(onClick = viewModel::clearMessage) { Text("Dismiss") }
+            Row {
+                if (retryExport != null) TextButton(onClick = viewModel::retryExport) { Text("Retry") }
+                TextButton(onClick = viewModel::clearMessage) { Text("Dismiss") }
+            }
         }
         IntakeCard {
             exportTask?.let { task ->

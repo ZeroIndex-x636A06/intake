@@ -85,13 +85,18 @@ class BackgroundTaskWorker @AssistedInject constructor(
             runners.forKind(kind).run(taskId, input, report)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
+                // A half-written result (an export file) goes too; the runner removed it already when it could.
+                runCatching { runners.forKind(kind).cleanupAfterInterruption(input) }
                 notifier.clear(taskId)
                 inputs.delete(taskId)
             }
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: an out-of-memory Error would otherwise end the worker with no reason and no notification.
             Log.w(TAG, "Task ${kind.key} failed", e)
-            TaskOutcome.Failed("${kind.label} could not finish. Nothing was saved.")
+            runCatching { runners.forKind(kind).cleanupAfterInterruption(input) }
+            val reason = if (e is OutOfMemoryError) "${kind.label} ran out of memory. Nothing was saved." else "${kind.label} could not finish. Nothing was saved."
+            TaskOutcome.Failed(reason)
         }
         return finish(input, outcome, last)
     }
