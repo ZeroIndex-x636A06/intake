@@ -334,7 +334,7 @@ private fun Scrim(target: Rect?, reduce: Boolean) {
     val pad = with(density) { 8.dp.toPx() }
     val maxCorner = with(density) { 22.dp.toPx() }
     val scrim = MaterialTheme.intake.scrim
-    val ring = MaterialTheme.intake.accent
+    val ring = MaterialTheme.intake.accentOnDark
     val padded = target?.let { Rect(it.left - pad, it.top - pad, it.right + pad, it.bottom + pad) }
     val animated by animateRectAsState(
         targetValue = padded ?: Rect.Zero,

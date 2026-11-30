@@ -44,7 +44,15 @@ class IntakeColors(
     val badBg: Color,
     val ai: Color,
     val aiBg: Color,
-)
+    /** The accent as text or an icon on the dark dock and dark overlays: the accent itself, or a lighter tone when the accent is deep. */
+    val accentOnDark: Color = accent,
+) {
+    /** The same tokens with another accent pair: the only part a theme colour changes. */
+    fun withAccent(accent: Color, onAccent: Color, accentOnDark: Color = accent) = IntakeColors(
+        accent, onAccent, dock, dockInactive, scrim, hero, onHero, soft, protein, carb, fat, water, sleep, heart,
+        ok, okBg, warn, warnBg, bad, badBg, ai, aiBg, accentOnDark,
+    )
+}
 
 val LocalIntakeColors = staticCompositionLocalOf<IntakeColors> { error("no IntakeTheme") }
 

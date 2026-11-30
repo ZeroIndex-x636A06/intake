@@ -79,7 +79,7 @@ object SettingsRegistry {
         SettingSpec(3, "volumeUnit", SettingsGroup.APPEARANCE, ControlKind.SEGMENTED, "Drinks and water", advanced = false, isNew = false),
         SettingSpec(4, "portionUnit", SettingsGroup.APPEARANCE, ControlKind.SEGMENTED, "Food portions", advanced = false, isNew = true),
         SettingSpec(5, "themeMode", SettingsGroup.APPEARANCE, ControlKind.SEGMENTED, "Theme", advanced = false, isNew = false),
-        SettingSpec(6, "dynamicColor", SettingsGroup.APPEARANCE, ControlKind.SWITCH, "Use wallpaper colours", advanced = false, isNew = false),
+        SettingSpec(6, "dynamicColor", SettingsGroup.APPEARANCE, ControlKind.SEGMENTED, "Theme colour", advanced = false, isNew = false),
         SettingSpec(7, "reduceMotion", SettingsGroup.APPEARANCE, ControlKind.SWITCH, "Reduce motion", advanced = false, isNew = false),
         SettingSpec(8, "todayCard.next", SettingsGroup.APPEARANCE, ControlKind.SWITCH, "Today card: Next up", advanced = false, isNew = true),
         SettingSpec(9, "todayCard.water", SettingsGroup.APPEARANCE, ControlKind.SWITCH, "Today card: Water", advanced = false, isNew = true),

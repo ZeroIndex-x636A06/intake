@@ -65,6 +65,15 @@ object MacroRingSplit {
     }
 
     /**
+     * The tile figures: kcal of the grams as the tile shows them (rounded to whole grams first), so a tile reading
+     * "13 g" always reads 52 kcal, never 54 from 13.4 g.
+     */
+    fun tileKcal(proteinGrams: Double, carbGrams: Double, fatGrams: Double): Kcal {
+        fun Double.whole() = if (isFinite() && this > 0.0) Math.round(this).toDouble() else 0.0
+        return kcal(proteinGrams.whole(), carbGrams.whole(), fatGrams.whole())
+    }
+
+    /**
      * The segments of an eaten arc that covers [arcFraction] (0..1) of the ring, in order protein, carbs, fat, with
      * zero-share macros left out. Empty when there are no calories to split or the arc is empty.
      */

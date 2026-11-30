@@ -34,7 +34,7 @@ object PortableSettings {
 
     /** The exact preference names that are portable. */
     private val exact: Set<String> = setOf(
-        "weight_unit", "length_unit", "theme_mode", "dynamic_color", "reduce_motion",
+        "weight_unit", "length_unit", "theme_mode", "dynamic_color", "theme_colour", "reduce_motion",
         "default_rest_sec", "rest_vibrate", "bar_weight_kg", "available_plates_kg", "one_rep_max_formula",
         "rest_end_sound", "rest_end_flash", "keep_screen_awake", "effort_scale",
         "goal_weight_kg", "goal_rate_kg_per_week", "protein_g_per_kg", "fat_g_per_kg",
@@ -178,7 +178,7 @@ object PortableSettings {
         val groups = listOf(
             "units" to setOf("weight_unit", "length_unit", "volume_unit", "portion_unit"),
             "look and feel" to setOf(
-                "theme_mode", "dynamic_color", "reduce_motion", "today_card_next", "today_card_water",
+                "theme_mode", "dynamic_color", "theme_colour", "reduce_motion", "today_card_next", "today_card_water",
                 "today_card_weight", "today_card_meals", "today_card_activity", "profile_display_name",
             ),
             "reminders and videos" to setOf(

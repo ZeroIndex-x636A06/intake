@@ -136,7 +136,7 @@ fun SettingControl(
                         { viewModel.setThemeMode(ThemeMode.entries[it]) },
                     )
                 }
-                "dynamicColor" -> SwitchSetting("Use wallpaper colours", "Overrides the designed palette.", s.dynamicColor, viewModel::setDynamicColor)
+                "dynamicColor" -> ThemeColourPicker(s.themeColour, viewModel::setThemeColour)
                 "reduceMotion" -> SwitchSetting(
                     "Reduce motion", "Turns off sweeps, count-ups and bursts. Also on when your phone has animations off.",
                     s.reduceMotion, viewModel::setReduceMotion,

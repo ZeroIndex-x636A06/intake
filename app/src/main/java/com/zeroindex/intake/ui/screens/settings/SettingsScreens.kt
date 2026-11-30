@@ -92,7 +92,7 @@ internal fun groupSummary(
     group: SettingsGroup, s: AppSettings, hasOpenRouter: Boolean, hasYoutube: Boolean, hasUsda: Boolean,
     proteinG: Int? = null, weightKg: Double? = null,
 ): String = when (group) {
-    SettingsGroup.APPEARANCE -> "${s.weightUnit.label} · ${s.lengthUnit.label} · ${s.volumeUnit.label} · ${s.portionUnit.label} · ${s.themeMode.name.lowercase().replaceFirstChar(Char::uppercase)}"
+    SettingsGroup.APPEARANCE -> "${s.weightUnit.label} · ${s.lengthUnit.label} · ${s.volumeUnit.label} · ${s.portionUnit.label} · ${s.themeMode.name.lowercase().replaceFirstChar(Char::uppercase)} · ${if (s.themeColour == com.zeroindex.intake.domain.theme.ThemePalettes.WALLPAPER_ID) "Wallpaper" else com.zeroindex.intake.domain.theme.ThemePalettes.byId(s.themeColour).label}"
     SettingsGroup.NUTRITION -> (if (s.autoCalculateTargets) "Auto targets" else "Targets by hand") + " · ${com.zeroindex.intake.domain.nutrition.GramsPerKg.textOrSetting(proteinG?.toDouble(), weightKg, s.proteinGramsPerKg)} g protein per kg"
     SettingsGroup.WATER -> (s.hydrationBaseMl?.let { s.volumeUnit.format(it) } ?: "Target from your weight") + if (s.hydrationDynamic) " · adjusts daily" else ""
     SettingsGroup.TRAINING -> "${s.defaultRestSec / 60}:${"%02d".format(s.defaultRestSec % 60)} rest · ${s.weightUnit.format(s.barWeightKg)} bar"

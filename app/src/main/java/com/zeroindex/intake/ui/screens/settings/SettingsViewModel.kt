@@ -119,6 +119,7 @@ class SettingsViewModel @Inject constructor(
     fun setPortionUnit(unit: PortionUnit) = launchSetting { setPortionUnit(unit) }
     fun setThemeMode(mode: ThemeMode) = launchSetting { setThemeMode(mode) }
     fun setDynamicColor(enabled: Boolean) = launchSetting { setDynamicColor(enabled) }
+    fun setThemeColour(id: String) = launchSetting { setThemeColour(id) }
     fun setReduceMotion(enabled: Boolean) = launchSetting { setReduceMotion(enabled) }
     fun setTodayCard(card: TodayCard, shown: Boolean) = launchSetting { setTodayCard(card, shown) }
 

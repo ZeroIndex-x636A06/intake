@@ -50,7 +50,7 @@ How numbers and colours look. Nothing here changes your data.
 | 3 | Drinks and water | `volumeUnit` (SettingsRepository volume_unit) | Appearance and units | segmented (ml / fl oz) | Water sheet (use screen) | Appearance and units |
 | 4 | Food portions **(new)** | `portionUnit` (new) | Appearance and units | segmented (g / oz) | none (photo estimate always showed grams, bug B2) | Appearance and units |
 | 5 | Theme | `themeMode` (SettingsRepository theme_mode) | Appearance and units | segmented (System / Light / Dark) | Settings | Appearance and units |
-| 6 | Use wallpaper colours | `dynamicColor` (SettingsRepository dynamic_color) | Appearance and units | switch | Settings | Appearance and units |
+| 6 | Theme colour | `dynamicColor` (stored as theme_colour; dynamic_color kept in step for older builds) | Appearance and units | segmented (colour swatches) | Settings | Appearance and units |
 | 7 | Reduce motion | `reduceMotion` (SettingsRepository reduce_motion) | Appearance and units | switch | Settings | Appearance and units |
 | 8 | Today card: Next up **(new)** | `todayCard.next` (new) | Appearance and units | switch | planned "Edit Today" (use screen) | Appearance and units |
 | 9 | Today card: Water **(new)** | `todayCard.water` (new) | Appearance and units | switch | planned "Edit Today" (use screen) | Appearance and units |

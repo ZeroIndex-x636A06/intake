@@ -77,4 +77,12 @@ class MacroRingSplitTest {
         assertThat(k).isEqualTo(MacroRingSplit.Kcal(460, 920, 693))
         assertThat(MacroRingSplit.kcal(0.0, 0.0, 0.0)).isEqualTo(MacroRingSplit.Kcal(0, 0, 0))
     }
+
+    @org.junit.Test
+    fun tileKcalIsTheShownGramsTimesTheFactor() {
+        // 13.4 g of carbs shows as "13 g" and must read 52 kcal, not 54.
+        assertThat(MacroRingSplit.tileKcal(0.0, 13.4, 0.0)).isEqualTo(MacroRingSplit.Kcal(0, 52, 0))
+        assertThat(MacroRingSplit.tileKcal(21.6, 0.4, 6.5)).isEqualTo(MacroRingSplit.Kcal(88, 0, 63))
+        assertThat(MacroRingSplit.tileKcal(-1.0, Double.NaN, 0.0)).isEqualTo(MacroRingSplit.Kcal(0, 0, 0))
+    }
 }

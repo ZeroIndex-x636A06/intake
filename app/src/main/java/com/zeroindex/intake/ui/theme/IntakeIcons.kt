@@ -84,6 +84,7 @@ object IntakeIcons {
     val ForkKnife: ImageVector by lazy { line("ForkKnife", "M7 2v20M4 2v6a3 3 0 0 0 6 0V2M17 22V2c-2 0-3.5 3-3.5 7s1.5 4 3.5 4" to false) }
     val Dumbbell: ImageVector by lazy { line("Dumbbell", "M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12" to false) }
     val LineChart: ImageVector by lazy { line("LineChart", "M3 20h18M6 16l4-5 4 3 5-7" to false) }
+    val PieChart: ImageVector by lazy { line("PieChart", "M12 3 a9 9 0 1 0 9 9 h-9 z" to false, "M15 3.5 A9 9 0 0 1 20.5 9 H15 z" to false) }
     val Signal: ImageVector by lazy { line("Signal", "M6 8a6 6 0 0 1 0 8M10 6a9 9 0 0 1 0 12M14 4a12 12 0 0 1 0 16" to false) }
     val Clipboard: ImageVector by lazy { line("Clipboard", "M7 3 H17 a3 3 0 0 1 3 3 V18 a3 3 0 0 1 -3 3 H7 a3 3 0 0 1 -3 -3 V6 a3 3 0 0 1 3 -3 z" to false, "M8 8h8M8 12h8M8 16h5" to false) }
     val Cart: ImageVector by lazy { line("Cart", "M3 4h2l2.5 11h10L20 7H6.5" to false, "M7.5 19 a1.5 1.5 0 1 0 3 0 a1.5 1.5 0 1 0 -3 0" to false, "M15.5 19 a1.5 1.5 0 1 0 3 0 a1.5 1.5 0 1 0 -3 0" to false) }

@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -229,15 +231,17 @@ private fun OverviewCard(
         // Holding with nothing eaten shows nothing extra.
         val showSplit = held && shares != null
 
+        Box(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CalorieRingView(model, showSplit, protein, carbs, fat)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).padding(end = IntakeSpacing.TouchTarget), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${KcalFormat.format(model.calories.eaten)} eaten", style = MaterialTheme.typography.titleLarge)
                 model.calories.target?.let {
                     Text("of ${KcalFormat.format(it)} kcal", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                SplitButton(held = held, onHeld = { held = it }, modifier = Modifier.padding(top = 6.dp))
             }
+        }
+        SplitButton(held = held, onHeld = { held = it }, modifier = Modifier.align(Alignment.TopEnd))
         }
 
         MacroCards(model, showSplit, shares)
@@ -277,7 +281,7 @@ private fun OverviewCard(
 }
 
 /**
- * The "Hold to show macro split" pill under the eaten figure. Pressed and held it reports `true` through [onHeld]; released
+ * The pie-chart icon button in the card's top-right corner. Pressed and held it reports `true` through [onHeld]; released
  * it reports `false`. A screen reader's activation toggles it instead, since it cannot hold.
  */
 @Composable
@@ -286,11 +290,11 @@ private fun SplitButton(held: Boolean, onHeld: (Boolean) -> Unit, modifier: Modi
     Surface(
         color = if (held) MaterialTheme.colorScheme.primary else MaterialTheme.intake.soft,
         contentColor = if (held) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        shape = IntakeShape.Pill,
+        shape = androidx.compose.foundation.shape.CircleShape,
         modifier = modifier
-            .heightIn(min = IntakeSpacing.TouchTarget)
+            .size(IntakeSpacing.TouchTarget)
             .semantics {
-                contentDescription = "Hold to show macro split"
+                contentDescription = "Show macro split"
                 onClick(label = if (held) "Hide macro split" else "Show macro split") { onHeld(!held); true }
             }
             .pointerInput(Unit) {
@@ -305,8 +309,8 @@ private fun SplitButton(held: Boolean, onHeld: (Boolean) -> Unit, modifier: Modi
                 })
             },
     ) {
-        Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Text("Hold to show macro split", style = MaterialTheme.typography.labelMedium, maxLines = 2)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(IntakeIcons.PieChart, contentDescription = null, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -392,7 +396,7 @@ private fun MacroCards(model: DashboardModel, showSplit: Boolean, shares: MacroS
     val g = model.macros.map { it.value ?: 0.0 }
     // The grams on the tile times 4, 4 and 9, so the arithmetic can be checked on the tile itself (Q14-4). The eaten total
     // uses the foods' own kcal and can differ by fibre, alcohol and rounding, so the tiles are not scaled to it.
-    val kcal = MacroRingSplit.kcal(g[0], g[1], g[2])
+    val kcal = MacroRingSplit.tileKcal(g[0], g[1], g[2])
     val kcalById = mapOf("protein" to kcal.protein, "carbs" to kcal.carbs, "fat" to kcal.fat)
     val colorById = mapOf("protein" to c.protein, "carbs" to c.carb, "fat" to c.fat)
     val pctById = shares?.let { mapOf("protein" to it.proteinPct, "carbs" to it.carbPct, "fat" to it.fatPct) }

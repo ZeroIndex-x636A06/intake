@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
             }
             IntakeTheme(
                 themeMode = settings.themeMode,
-                dynamicColor = settings.dynamicColor,
+                themeColour = settings.themeColour,
             ) {
                 CompositionLocalProvider(LocalWindowSizeClass provides windowSize) {
                     IntakeApp(messages = messages)

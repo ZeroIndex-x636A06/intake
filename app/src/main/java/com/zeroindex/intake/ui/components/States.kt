@@ -60,12 +60,20 @@ fun StatusPill(text: String, modifier: Modifier = Modifier, tone: PillTone = Pil
         PillTone.Bad -> c.badBg to c.bad
     }
     Surface(color = bg, contentColor = fg, shape = CircleShape, modifier = modifier) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-        )
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            // A red pill is never colour alone: the alert icon goes with the words (it matters most under a red theme colour).
+            if (tone == PillTone.Bad) {
+                androidx.compose.material3.Icon(
+                    com.zeroindex.intake.ui.theme.IntakeIcons.ShieldAlert,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 4.dp).size(12.dp),
+                )
+            }
+            Text(text = text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
     }
 }
 

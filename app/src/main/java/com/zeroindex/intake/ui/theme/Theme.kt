@@ -11,7 +11,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import com.zeroindex.intake.data.settings.ThemeMode
+import com.zeroindex.intake.domain.theme.ThemePalettes
 
 /**
  * Material 3 roles for the Ink and Lime palette (DESIGN-V6 a.1). `primary` is the ink, so every default filled button, selected
@@ -99,7 +101,14 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = SoftDark,
 )
 
-/** "Use wallpaper colours" (default off): only the neutral surfaces and ink follow the wallpaper; status, macro and accent stay fixed. */
+/** Puts a palette's accent and its ink into the roles that carry the accent (`primaryContainer`, `inversePrimary`). */
+private fun ColorScheme.withAccent(accent: Color, onAccent: Color): ColorScheme = copy(
+    primaryContainer = accent,
+    onPrimaryContainer = onAccent,
+    inversePrimary = accent,
+)
+
+/** "Match wallpaper": the neutral surfaces and ink follow the wallpaper; status and macro colours stay fixed (the accent is set after this). */
 private fun ColorScheme.withFixedMeaning(fixed: ColorScheme): ColorScheme = copy(
     primaryContainer = fixed.primaryContainer,
     onPrimaryContainer = fixed.onPrimaryContainer,
@@ -118,13 +127,13 @@ private fun ColorScheme.withFixedMeaning(fixed: ColorScheme): ColorScheme = copy
 /**
  * SPEC section 3.6: dark and light both fully supported, following the system setting unless overridden in Settings.
  *
- * Dynamic colour defaults **off**: the palette in design/mockup-v6 is the intended look, and wallpaper colour would override the
- * status and macro colours that carry meaning. The setting is still there for anyone who prefers it.
+ * [themeColour] is a palette id of [ThemePalettes] ("lime" is the designed default) or "wallpaper" (Material You, Android 12 and up;
+ * below that it reads as the default). A palette changes only the accent family; status, allergen and macro colours never move.
  */
 @Composable
 fun IntakeTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    dynamicColor: Boolean = false,
+    themeColour: String = ThemePalettes.DEFAULT_ID,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -134,15 +143,26 @@ fun IntakeTheme(
     }
 
     val fixed = if (darkTheme) DarkColors else LightColors
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            (if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).withFixedMeaning(fixed)
-        }
-        else -> fixed
+    val palette = ThemePalettes.byId(themeColour)
+    val pair = if (darkTheme) palette.dark else palette.light
+    var accent = Color(0xFF000000L or pair.accent.toLong())
+    var onAccent = Color(0xFF000000L or pair.onAccent.toLong())
+    var accentOnDark = Color(0xFF000000L or pair.onDark.toLong())
+    val wallpaper = themeColour == ThemePalettes.WALLPAPER_ID && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val colorScheme = if (wallpaper) {
+        val context = LocalContext.current
+        // The accent is the wallpaper's light tone (tone 80 with tone 20 ink, always AA) in both modes, like the lime it replaces.
+        val pastel = dynamicDarkColorScheme(context)
+        accent = pastel.primary
+        onAccent = pastel.onPrimary
+        accentOnDark = accent
+        (if (darkTheme) pastel else dynamicLightColorScheme(context)).withFixedMeaning(fixed).withAccent(accent, onAccent)
+    } else {
+        fixed.withAccent(accent, onAccent)
     }
+    val base = if (darkTheme) IntakeColorsDark else IntakeColorsLight
 
-    CompositionLocalProvider(LocalIntakeColors provides if (darkTheme) IntakeColorsDark else IntakeColorsLight) {
+    CompositionLocalProvider(LocalIntakeColors provides base.withAccent(accent, onAccent, accentOnDark)) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = IntakeTypography,

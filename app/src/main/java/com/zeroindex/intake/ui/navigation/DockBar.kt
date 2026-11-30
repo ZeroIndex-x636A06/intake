@@ -54,7 +54,7 @@ internal class DockColors(val container: Color, val selected: Color, val unselec
 @Composable
 internal fun dockColors(): DockColors {
     val c = MaterialTheme.intake
-    return DockColors(container = c.dock, selected = c.accent, unselected = c.dockInactive)
+    return DockColors(container = c.dock, selected = c.accentOnDark, unselected = c.dockInactive)
 }
 
 /** The dock's shadow (`0 14 36 rgba(0,0,0,.22)`), the only strong shadow in the app. */

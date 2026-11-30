@@ -47,6 +47,8 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Off by default: the designed palette is the intended look. */
     val dynamicColor: Boolean = false,
+    /** Settings > Appearance > Theme colour: a palette id from [com.zeroindex.intake.domain.theme.ThemePalettes], or "wallpaper". */
+    val themeColour: String = com.zeroindex.intake.domain.theme.ThemePalettes.DEFAULT_ID,
     val defaultRestSec: Int = 120,
     val restTimerVibrate: Boolean = true,
     /** A short tone when rest ends; off by default. */
@@ -222,6 +224,7 @@ class SettingsRepository @Inject constructor(
         val lengthUnit = stringPreferencesKey("length_unit")
         val themeMode = stringPreferencesKey("theme_mode")
         val dynamicColor = booleanPreferencesKey("dynamic_color")
+        val themeColour = stringPreferencesKey("theme_colour")
         val defaultRestSec = intPreferencesKey("default_rest_sec")
         val restVibrate = booleanPreferencesKey("rest_vibrate")
         val restEndSound = stringPreferencesKey("rest_end_sound")
@@ -317,7 +320,8 @@ class SettingsRepository @Inject constructor(
                 ?: LengthUnit.INCHES,
             themeMode = p[Keys.themeMode]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
-            dynamicColor = p[Keys.dynamicColor] ?: false,
+            dynamicColor = com.zeroindex.intake.domain.theme.ThemePalettes.resolve(p[Keys.themeColour], p[Keys.dynamicColor] ?: false) == com.zeroindex.intake.domain.theme.ThemePalettes.WALLPAPER_ID,
+            themeColour = com.zeroindex.intake.domain.theme.ThemePalettes.resolve(p[Keys.themeColour], p[Keys.dynamicColor] ?: false),
             defaultRestSec = p[Keys.defaultRestSec] ?: 120,
             restTimerVibrate = p[Keys.restVibrate] ?: true,
             restEndSound = com.zeroindex.intake.domain.training.RestSound.fromName(p[Keys.restEndSound]),
@@ -420,6 +424,12 @@ class SettingsRepository @Inject constructor(
     suspend fun setLengthUnit(unit: LengthUnit) = put { it[Keys.lengthUnit] = unit.name }
     suspend fun setThemeMode(mode: ThemeMode) = put { it[Keys.themeMode] = mode.name }
     suspend fun setDynamicColor(enabled: Boolean) = put { it[Keys.dynamicColor] = enabled }
+    /** The wallpaper switch stays in step, so a backup read by an older build still means the same thing. */
+    suspend fun setThemeColour(id: String) = put {
+        val known = com.zeroindex.intake.domain.theme.ThemePalettes.resolve(id, false)
+        it[Keys.themeColour] = known
+        it[Keys.dynamicColor] = known == com.zeroindex.intake.domain.theme.ThemePalettes.WALLPAPER_ID
+    }
     suspend fun setDefaultRestSec(seconds: Int) = put { it[Keys.defaultRestSec] = seconds }
     suspend fun setRestVibrate(enabled: Boolean) = put { it[Keys.restVibrate] = enabled }
     suspend fun setRestEndSound(sound: com.zeroindex.intake.domain.training.RestSound) = put { it[Keys.restEndSound] = sound.name }

@@ -646,7 +646,7 @@ The full list, with defaults from the code:
 **Appearance and units** (12 controls, all shown, none advanced)
 - Weight: kg or lb [default lb]. Length: cm or in [default in]. Drinks and water: ml or fl oz [default US fl oz].
 - Food portions: g or oz [default g].
-- Theme: System, Light, Dark [default System]. Use wallpaper colours [off]. Reduce motion [off].
+- Theme: System, Light, Dark [default System]. Theme colour: a row of swatches (Lime [default], Ocean blue, Violet, Amber, Mint, Crimson, and Match wallpaper on Android 12 and up), a check on the current one, a live preview, labels like "Theme colour: Ocean blue, selected". Reduce motion [off].
 - Today card switches: Next up, Water, Weight, Meals, Activity [all on].
 
 **Nutrition** (15 controls, 7 of them advanced)
@@ -933,7 +933,9 @@ Local notifications only; nothing is sent to a server. Channels and their switch
 
 ### 8.11 Motion, theme and accessibility settings
 
-- Theme (System, Light, Dark), Use wallpaper colours [off: the designed palette is used], Reduce motion [off].
+- Theme (System, Light, Dark), Theme colour (Lime by default; the accent family only, so the + button, Finish, the selected tab and the lime-style chips change; allergen, warning, success and macro colours never do; it applies at once and is in the backup as `theme_colour`), Reduce motion [off].
+- Palettes live in `domain/theme/ThemePalettes.kt` and `ThemePalettesTest` fails any pair under 4.5:1 (3:1 for icons on a dark card). Crimson keeps its deeper pink-leaning red apart from the error red in both themes (tested). Match wallpaper takes the wallpaper's light tone as the accent.
+- Food > Diary: the macro split is a small pie-chart icon button in the top-right of the summary card ("Show macro split"; hold it, or activate it with a screen reader); the macro tiles show the shown grams times 4, 4 and 9.
 - Tab switches cross-fade; pushes slide; sheets slide up. With Reduce motion or the system's animations off, transitions are
   a short cross-fade.
 
@@ -1036,7 +1038,7 @@ preview; watch NFC write sheet; script diagnostics sheet.
   models; Use the offline download and direct playback option; Adjust water for weather; Add active calories to my target;
   Carb cycling and the other advanced nutrition options; Show salt or sodium (Off); Show products in other languages;
   Contribute to Open Food Facts; Include progress photos in the export; Workout reminder; Meal reminders; Water reminders;
-  Progress photo reminder; Use my measured sweat rate; Use wallpaper colours; Use AI to read pages the phone can't; Use AI
+  Progress photo reminder; Use my measured sweat rate; Theme colour; Use AI to read pages the phone can't; Use AI
   features needs an OpenRouter key before anything runs.
 - On by default: Weekly check-in notification; Export reminder; Next up, Water, Weight, Meals and Activity cards on Today;
   Work my targets out from my data; Adjust the target for the day; Default rest and vibrate; Show only workouts by default;

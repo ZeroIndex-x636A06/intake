@@ -481,7 +481,7 @@ private fun Scrubber(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = MaterialTheme.intake.accent
+    val accent = MaterialTheme.intake.accentOnDark
     val durationSec = (controller.durationMs / 1000L).toInt()
     val ticks = remember(chapters, durationSec) { PlayerChapters.tickFractions(chapters, durationSec) }
     // A fixed height, so the touch area is this strip and never the whole player (the Canvas below used to fill the parent).
