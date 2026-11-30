@@ -87,6 +87,9 @@ sealed interface Route {
     @Serializable data class VideoDetail(val videoId: String, val startSec: Int = 0) : Route
     /** "Make this a workout": review what was read from a video, then save it as a My workout. Inside the Train graph. */
     @Serializable data class MakeWorkout(val videoId: String) : Route
+
+    /** My equipment: the checklist of what the person has (the profile's list). Shared: Train and Make this a workout open it. */
+    @Serializable data object MyEquipment : Route
     @Serializable data object Performance : Route
     @Serializable data class ActiveWorkout(val sessionId: String) : Route
     /** The post-workout summary, also the read-only view of an older session (opened from Train and from the training log). */

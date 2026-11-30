@@ -23,6 +23,13 @@ Make this a workout can read the video's **captions**, so a follow-along that ne
 - **What leaves the phone:** with Get transcript, yt-dlp talks to YouTube the way a browser would (the video id and the usual web request); nothing else. Transcript text goes to the AI provider only when the person taps Improve with AI. See `docs/PRIVACY.md`.
 - **Not verified here:** fetching real captions from YouTube (the cloud build has no phone and yt-dlp could not be run against YouTube); the parsers and the drafter are tested on fixtures that follow the real VTT and json3 shapes.
 
+## Equipment on Make this a workout
+After the draft is read, each matched row is checked against the person's equipment (`EquipmentCheck`, domain; the same rules as swaps and the generator, `EquipmentRequirements`). A card at the top says how many items are ticked and how many rows need something that is not (a prompt to set it when the person has never saved a list: then nothing is flagged). A flagged row says "Needs a leg press, not in your equipment" and offers:
+- **Swap to <exercise>**: the best exercise for the same muscles (the swap ranking) that the person can do. The row then says "Swapped in for Leg press, which needs equipment you do not have". Nothing is swapped without the tap.
+- **Keep it**: the row stays and is not flagged again ("Kept as the video has it. Check you can do it with what you have.").
+- **Pick another**: the exercise picker.
+Rows that are not matched to the library, bodyweight rows and rows with no known equipment are never flagged. The card's **Change** (and the My equipment row on Train) opens the checklist. No AI is involved. Repeats: the drafter keeps "Deadlift 1 x 5" and "Deadlift 2 x 8" as two entries (one entry has one set count and one rep range); the active workout keeps their sets apart.
+
 ## The Videos screen (round 5, item 14)
 Top to bottom: the search box with an overflow menu; one filter row (**Workouts only**, **Hide Shorts**, **Filters** with a count); **Saved**; then Recommended or the search results.
 - **Filters** opens a sheet with muscle group, style and duration. The count is how many of those three are set. Muscle group and style add words to the search (`VideoBrowse.muscleWord`, so Apply costs one search when either changed); duration only hides videos on the phone.

@@ -81,6 +81,45 @@ fun EquipmentChecklist(
     }
 }
 
+/**
+ * The same checklist as rows of a lazy list, for a sheet: only the rows on screen are composed, which keeps a long sheet quick
+ * to open (the plain [EquipmentChecklist] composes every row at once).
+ */
+fun androidx.compose.foundation.lazy.LazyListScope.equipmentChecklistItems(
+    selected: Set<String>,
+    onChange: (Set<String>) -> Unit,
+    dumbbellMaxKg: Double?,
+    onDumbbellMax: (Double?) -> Unit,
+    unit: WeightUnit,
+) {
+    EquipmentGroup.entries.forEach { group ->
+        val groupItems = EquipmentItems.inGroup(group)
+        val ids = groupItems.map { it.id }.toSet()
+        item(key = "equip-head-${group.name}") {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(group.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onChange(selected + ids) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("All") }
+                TextButton(onClick = { onChange(selected - ids) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("None") }
+            }
+        }
+        items(groupItems.size, key = { "equip-${groupItems[it].id}" }) { i ->
+            val item = groupItems[i]
+            ItemRow(item, item.id in selected, unit) { on -> onChange(if (on) selected + item.id else selected - item.id) }
+        }
+        if (group == EquipmentGroup.FREE_WEIGHTS && selected.any { it == EquipmentItem.DUMBBELLS_FIXED.id || it == EquipmentItem.DUMBBELLS_ADJUSTABLE.id }) {
+            item(key = "equip-dumbbell-max") { DumbbellMax(dumbbellMaxKg, onDumbbellMax, unit) }
+        }
+    }
+    item(key = "equip-count") {
+        Text(
+            "${selected.size} of ${EquipmentItems.ALL.size} ticked.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
 @Composable
 private fun ItemRow(item: EquipmentItem, checked: Boolean, unit: WeightUnit, onToggle: (Boolean) -> Unit) {
     Row(

@@ -26,6 +26,7 @@ class TrainActions(
     val onOpenGenerator: () -> Unit,
     val onOpenVideo: (videoId: String) -> Unit,
     val onMakeWorkout: (videoId: String) -> Unit,
+    val onOpenEquipment: () -> Unit,
     val onOpenKeySettings: () -> Unit,
 )
 

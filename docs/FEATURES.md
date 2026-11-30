@@ -376,6 +376,7 @@ From top to bottom:
 6. **Recent sessions**: rows with date, title, "Unfinished" for an open session. **All sessions** opens the training log
    (4.6). Empty: "Finished workouts show up here, with their volume and records."
 7. **Programs** row: "Your plan, My workouts, make or import one" → Programs (4.2).
+8. **My equipment** row (under Programs): "9 items ticked" or "Not set yet" → the My equipment page (`Route.MyEquipment`), the same checklist as Settings > Training, saved in the profile. Also a card on Make this a workout.
 
 Tab tip once: "Build, generate or pick a program, or just start an empty workout."
 
@@ -453,8 +454,13 @@ Route `ActiveWorkout`. Top bar: back arrow (minimise: "Minimise the workout. It 
   numbers**, **Pick a weight**, **Show the plates** (plate chips per side: "Per side: 45 + 25 + 2.5"), **Add set**,
   set-level form notes, **Swap exercise** (sheet; "Not in your equipment"), move earlier or later, remove.
 - **Rest strip** when resting: countdown, **Skip**, rest vibrates when it ends (setting: Vibrate when rest ends).
-- **Up next** row.
-- **Add exercise** (exercise picker sheet, with "Add your own exercise").
+- **Up next** (heading "Up next", count "N exercises"): every entry of the workout, the one in hand marked "Now", finished ones
+  ticked ("1/1 done"). The same exercise twice is two entries with their own sets (`set_log.programExerciseId`, schema v8). The
+  header reads "set 3 of 20": sets logged plus one, of the plan's total (extra sets added with Add set count).
+- **Not in your equipment**: an exercise that needs equipment the person has not ticked in My equipment shows "Not in your
+  equipment" with a **Swap** button (the swap sheet). Nothing is shown until an equipment list has been saved; bodyweight work is
+  never flagged.
+- **Add exercise** (exercise picker sheet, with "Add your own exercise"). Adding an exercise already in the workout jumps to it.
 - **Finish workout** → dialog "Finish workout?" ("Nothing logged yet" if no sets) with **Finish workout** / **Keep going**.
   **Discard** asks "Discard this workout?" (**Discard** / **Keep going**).
 - Empty workout: "Empty workout", "Add an exercise".

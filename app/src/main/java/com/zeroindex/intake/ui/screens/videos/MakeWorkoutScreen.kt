@@ -55,7 +55,6 @@ import com.zeroindex.intake.ui.components.AiWaitCard
 import com.zeroindex.intake.ui.components.EmptyState
 import com.zeroindex.intake.ui.components.ErrorState
 import com.zeroindex.intake.ui.components.IntakeCard
-import com.zeroindex.intake.ui.components.MyEquipmentSheet
 import com.zeroindex.intake.ui.components.SandNote
 import com.zeroindex.intake.ui.components.Tag
 import com.zeroindex.intake.ui.screens.train.ExercisePickerSheet
@@ -72,11 +71,11 @@ fun MakeWorkoutScreen(
     onAddByHand: (programId: String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenVideoSettings: () -> Unit = {},
+    onOpenEquipment: () -> Unit = {},
     viewModel: MakeWorkoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingFor by remember { mutableStateOf<Int?>(null) }
-    var equipmentSheet by remember { mutableStateOf(false) }
 
     if (state.loading) {
         Box(modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -111,7 +110,7 @@ fun MakeWorkoutScreen(
                     equipmentSet = state.equipmentSet,
                     ownedCount = state.ownedItems.size,
                     flagged = state.flaggedCount,
-                    onOpen = { equipmentSheet = true },
+                    onOpen = onOpenEquipment,
                 )
             }
             state.error?.let { message ->
@@ -337,7 +336,6 @@ fun MakeWorkoutScreen(
         }
     }
 
-    if (equipmentSheet) MyEquipmentSheet(onDismiss = { equipmentSheet = false })
     pickingFor?.let { key ->
         ExercisePickerSheet(
             title = "Use which exercise?",

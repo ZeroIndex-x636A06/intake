@@ -1,19 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.zeroindex.intake.ui.components
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,7 +19,6 @@ import com.zeroindex.intake.data.settings.AppSettings
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.domain.goals.UserProfile
 import com.zeroindex.intake.domain.training.equipment.EquipmentCheck
-import com.zeroindex.intake.ui.theme.IntakeShape
 import com.zeroindex.intake.ui.theme.IntakeSpacing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -60,41 +51,38 @@ fun equipmentSummaryLine(profile: UserProfile): String =
     }
 
 /**
- * "My equipment": the same checklist as Settings > Training, in a sheet, for the Train tab and Make this a workout. Changes
- * save as they are made (the profile's equipment list); Done only closes it.
+ * "My equipment": the same checklist as Settings > Training, as a page of its own, for the Train tab and Make this a workout.
+ * Changes save as they are made (the profile's equipment list). A page rather than a sheet: a sheet this long stalled its first
+ * layout on the emulator.
  */
 @Composable
-fun MyEquipmentSheet(onDismiss: () -> Unit, viewModel: MyEquipmentViewModel = hiltViewModel()) {
+fun MyEquipmentScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier, viewModel: MyEquipmentViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val profile = settings.profile
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = IntakeSpacing.ScreenGutter)
-                .padding(bottom = 28.dp),
-        ) {
-            Text("My equipment", style = MaterialTheme.typography.headlineSmall)
+    LazyColumn(
+        modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(
+            start = IntakeSpacing.ScreenGutter,
+            end = IntakeSpacing.ScreenGutter,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+        ),
+    ) {
+        item(key = "head") {
             Text(
                 "Tick what you have. Exercises that need something you have not ticked are flagged in Make this a workout and in your workout, " +
-                    "and ranked lower in swaps. Bodyweight exercises are always available.",
+                    "and ranked lower in swaps. Bodyweight exercises are always available. The quick picks (Full gym, Home dumbbells) are in Settings > Training.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
             )
-            EquipmentPresetChips(profile.equipmentPreset, { p -> viewModel.update { it.withEquipmentPreset(p) } })
-            EquipmentChecklist(
-                selected = profile.effectiveEquipmentItems,
-                onChange = { items -> viewModel.update { it.withEquipmentItems(items) } },
-                dumbbellMaxKg = profile.dumbbellMaxKg,
-                onDumbbellMax = { kg -> viewModel.update { it.copy(dumbbellMaxKg = kg) } },
-                unit = settings.weightUnit,
-            )
-            Button(onClick = onDismiss, shape = IntakeShape.Button, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = IntakeSpacing.TouchTarget)) {
-                Text("Done", style = MaterialTheme.typography.labelLarge)
-            }
         }
+        equipmentChecklistItems(
+            selected = profile.effectiveEquipmentItems,
+            onChange = { items -> viewModel.update { it.withEquipmentItems(items) } },
+            dumbbellMaxKg = profile.dumbbellMaxKg,
+            onDumbbellMax = { kg -> viewModel.update { it.copy(dumbbellMaxKg = kg) } },
+            unit = settings.weightUnit,
+        )
     }
 }

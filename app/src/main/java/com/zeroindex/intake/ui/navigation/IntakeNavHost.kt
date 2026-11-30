@@ -384,6 +384,7 @@ fun IntakeNavHost(
                             onOpenGenerator = { navController.navigate(Route.ProgramGenerator) },
                             onOpenVideo = { id -> navController.navigate(Route.VideoDetail(id)) },
                             onMakeWorkout = { id -> navController.navigate(Route.MakeWorkout(id)) },
+                            onOpenEquipment = { navController.navigate(Route.MyEquipment) },
                             onOpenKeySettings = { openSettings("keys", null) },
                         ),
                     )
@@ -669,8 +670,12 @@ fun IntakeNavHost(
                         navController.navigate(Route.ProgramBuilder(id)) { popUpTo<Route.MakeWorkout> { inclusive = true } }
                     },
                     onOpenVideoSettings = { openSettings("videos", "directVideos") },
+                    onOpenEquipment = { navController.navigate(Route.MyEquipment) },
                 )
             }
+        }
+        composable<Route.MyEquipment> {
+            PushedScreen("My equipment", back) { pad -> com.zeroindex.intake.ui.components.MyEquipmentScreen(contentPadding = pad) }
         }
         // Add new shared routes above this line.
     }
