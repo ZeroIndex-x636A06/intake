@@ -237,7 +237,7 @@ private fun WriteSheet(t: TemplateSummary, write: WriteState, nfc: NfcAdapter?, 
                 activity,
                 { tag -> viewModel.onTag(tag, activity.packageName) },
                 NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or
-                    NfcAdapter.FLAG_READER_NFC_V or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK,
+                    NfcAdapter.FLAG_READER_NFC_V,
                 null,
             )
         }
@@ -280,12 +280,31 @@ private fun WriteSheet(t: TemplateSummary, write: WriteState, nfc: NfcAdapter?, 
                         ErrorState(body = "NFC is switched off in system settings. Turn it on, then hold the tag near the phone.")
                     }
                 }
+                is WriteState.Confirm -> {
+                    Text(write.message, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                    Button(
+                        onClick = viewModel::confirmOverwrite,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text("Overwrite") }
+                    TextButton(onClick = viewModel::cancelOverwrite) { Text("Cancel") }
+                }
+                is WriteState.Armed -> {
+                    Text(
+                        "Hold the same card against the phone again to write “${t.template.name}”.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    TextButton(onClick = viewModel::cancelOverwrite) { Text("Cancel") }
+                }
+                is WriteState.AlreadyHas -> {
+                    IntakeChip(write.message, tone = ChipTone.Ok)
+                }
                 is WriteState.Done -> {
                     when (val r = write.result) {
                         is TagWriteResult.Written -> IntakeChip("Tag written · tapping it now logs ${t.template.name}", tone = ChipTone.Ok)
                         TagWriteResult.ReadOnly -> ErrorState(title = "Couldn't write", body = "This tag is read-only. Use a blank, writable tag such as an NTAG213 sticker.")
                         is TagWriteResult.TooSmall -> ErrorState(title = "Couldn't write", body = "This tag holds ${r.available} bytes and this needs ${r.needed}. Try a larger NFC tag.")
-                        TagWriteResult.Unsupported -> ErrorState(title = "Couldn't write", body = "This tag does not support NDEF links. Use an NTAG21x sticker.")
+                        is TagWriteResult.Unsupported -> ErrorState(title = "Couldn't write", body = r.detail)
                         is TagWriteResult.Failed -> ErrorState(title = "Couldn't write", body = "${r.reason} Try again or use a different tag.")
                     }
                     if (write.result !is TagWriteResult.Written) {

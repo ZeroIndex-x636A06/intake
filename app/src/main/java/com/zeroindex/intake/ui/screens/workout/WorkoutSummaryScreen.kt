@@ -560,8 +560,8 @@ private fun RegionBar(v: RegionVolume, today: Double, whenLabel: String) {
     val total = (v.sets / full).toFloat().coerceIn(0f, 1f)
     val share = (today.coerceAtMost(v.sets) / full).toFloat().coerceIn(0f, 1f)
     val text = "${v.region.label}: ${WeeklyVolume.formatSets(v.sets)} of ${v.target} sets this week, ${WeeklyVolume.formatSets(today)} $whenLabel, ${WeeklyVolume.words(v.status)}"
-    Row(Modifier.fillMaxWidth().semantics { contentDescription = text }, verticalAlignment = Alignment.CenterVertically) {
-        // Widths follow the font scale (sp, not dp), and the label never breaks inside a word (Q13-5).
+    Row(Modifier.fillMaxWidth().semantics { contentDescription = text }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Gaps between label, bar and count so a long label never touches the bar (Q14-3). Widths follow the font scale (sp, not dp), and the label never breaks inside a word (Q13-5).
         val labelWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 104.sp.toDp() }
         val countWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 76.sp.toDp() }
         Text(v.region.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.width(labelWidth))

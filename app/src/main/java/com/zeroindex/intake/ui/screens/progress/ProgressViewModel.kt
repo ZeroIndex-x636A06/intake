@@ -75,6 +75,8 @@ data class ProgressUiState(
     /** Kilograms per week over the last four weeks, whatever range is on screen; the same figure Today shows (Q11-4). */
     val weeklyChangeKg: Double? = null,
     val trendNowKg: Double? = null,
+    /** Weigh-ins in the four-week window the rate is read over (Q14-2); not the chart range. */
+    val rateWeighIns: Int = 0,
     /** Why there is no maintenance estimate yet, in days of each kind (Q11-6). */
     val tdeeReadiness: com.zeroindex.intake.domain.tdee.TdeeCalculator.Readiness? = null,
 ) {
@@ -143,7 +145,7 @@ class ProgressViewModel @Inject constructor(
                         today.toEpochDay(),
                     )
                     val points = recent.map { WeightPoint(com.zeroindex.intake.domain.time.localDateOf(it.measuredAt, clock.zone()).toEpochDay(), it.weightKg) }
-                    Extras(rate, WeightRate.latestTrendKg(points, today.toEpochDay()), recent.map { com.zeroindex.intake.domain.time.localDateOf(it.measuredAt, clock.zone()).toEpochDay() }.toSet(), tdee, settings, photos, busyWeeksHealth.first, busyWeeksHealth.second, busyWeeksHealth.third, timeline.size, timeline.maxOfOrNull { it.takenAt })
+                    Extras(rate, WeightRate.latestTrendKg(points, today.toEpochDay()), WeightRate.countInWindow(points, today.toEpochDay()), recent.map { com.zeroindex.intake.domain.time.localDateOf(it.measuredAt, clock.zone()).toEpochDay() }.toSet(), tdee, settings, photos, busyWeeksHealth.first, busyWeeksHealth.second, busyWeeksHealth.third, timeline.size, timeline.maxOfOrNull { it.takenAt })
                 },
             ) { metrics, trend, intake, target, extras ->
                 val byDay = intake
@@ -177,6 +179,7 @@ class ProgressViewModel @Inject constructor(
                     photoNewestAt = extras.photoNewestAt,
                     weeklyChangeKg = extras.weeklyChangeKg,
                     trendNowKg = extras.trendNowKg,
+                    rateWeighIns = extras.rateWeighIns,
                     tdeeReadiness = com.zeroindex.intake.domain.tdee.TdeeCalculator.readiness(
                         extras.weighInDays,
                         adherence.withIndex().filter { (it.value ?: 0.0) > 0 }.map { today.minusDays((adherence.size - 1 - it.index).toLong()).toEpochDay() }.toSet(),
@@ -197,6 +200,7 @@ class ProgressViewModel @Inject constructor(
     private data class Extras(
         val weeklyChangeKg: Double?,
         val trendNowKg: Double?,
+        val rateWeighIns: Int,
         val weighInDays: Set<Long>,
         val tdee: TdeeEstimateEntity?,
         val settings: AppSettings,
