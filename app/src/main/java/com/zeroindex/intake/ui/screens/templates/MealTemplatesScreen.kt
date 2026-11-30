@@ -279,6 +279,12 @@ private fun WriteSheet(t: TemplateSummary, write: WriteState, nfc: NfcAdapter?, 
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                     )
+                    Text(
+                        "A brand-new card is set up for NFC the first time it is written, and that setup can't be undone. The meal link itself can be rewritten any time.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                     if (nfc?.isEnabled == false) {
                         ErrorState(body = "NFC is switched off in system settings. Turn it on, then hold the tag near the phone.")
                     }
