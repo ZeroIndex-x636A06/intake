@@ -24,8 +24,9 @@ import com.zeroindex.intake.domain.units.WeightUnit
  * workout while it runs and the countdown while a rest runs. On Android 16 and later it asks to be a promoted live update
  * (status-bar chip, lock screen); where that is off or unavailable it is the ordinary ongoing notification.
  *
- * It is posted when the workout's state changes (a set logged, an exercise picked, paused), never every second: the elapsed
- * time and the rest countdown tick on their own through the notification's chronometer.
+ * It is posted when the workout's state changes (a set logged, an exercise picked, paused), and once a second by the
+ * [TimerService] while a rest counts down (the clock is written into the title; no system chronometer). Nothing posts per second
+ * between rests.
  */
 object WorkoutLiveUpdate {
     const val NOTIFICATION_ID = 3001
@@ -86,69 +87,46 @@ object WorkoutLiveUpdate {
         if (snapshot != null) post(context, build(context, snapshot, rest = null)) else manager(context).cancel(NOTIFICATION_ID)
     }
 
-    /** The rest countdown: same notification slot, same workout context, a countdown chronometer. */
+    /** The rest countdown: same notification slot, same workout context, the clock in the title. */
     fun buildRest(context: Context, label: String, remainingSeconds: Int, paused: Boolean): Notification =
         build(context, last, TimerState(label = label, remainingSeconds = remainingSeconds, running = !paused, paused = paused))
 
     private fun build(context: Context, snapshot: Snapshot?, rest: TimerState?): Notification {
         ensureChannel(context)
         val resting = rest != null && rest.remainingSeconds > 0
-        val ticking = resting && !rest!!.paused
+        val paused = if (resting) rest!!.paused else snapshot?.pausedSince != null
         val entries = snapshot?.entries.orEmpty()
         val current = snapshot?.entries?.getOrNull(snapshot.currentIndex)
         val unit = snapshot?.weightUnit ?: WeightUnit.KILOGRAMS
-        // The title and the line under it never say the same thing. During a rest the system chronometer shows the time, so
-        // the title is just "Rest"; the exercise comes back as the title once the rest is over.
+        // Two lines of content, no sub text and no system chronometer (One UI glues it onto the title). The rest clock is in the
+        // title and the service posts once a second while a rest runs; between rests nothing ticks and nothing is posted.
         val lines = if (resting) {
-            WorkoutLiveText.restLines(snapshot?.next, unit, rest!!.remainingSeconds, chronometerShown = ticking, workoutName = snapshot?.workoutName)
+            WorkoutLiveText.restLines(snapshot?.next, unit, rest!!.remainingSeconds, paused)
         } else {
-            WorkoutLiveText.setLines(snapshot?.workoutName, snapshot?.exercise, current, snapshot?.next, unit)
+            WorkoutLiveText.setLines(snapshot?.workoutName, snapshot?.exercise, current, snapshot?.next, unit, paused)
         }
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_intake)
             .setContentTitle(lines.title)
             .setContentText(lines.text)
+            .setShowWhen(false)
+            .setUsesChronometer(false)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setContentIntent(open(context, snapshot?.sessionId))
-        val accent = NotificationAccent.argb()
-        accent?.let { builder.setColor(it) }
-        lines.subText?.let { builder.setSubText(it) }
-        if (ticking) {
-            // The countdown ticks on its own: nothing is posted each second.
-            builder.setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                .setWhen(WorkoutLiveText.restEndsAt(System.currentTimeMillis(), rest!!.remainingSeconds))
-            builder.addAction(0, "+30 s", service(context, TimerService.ACTION_EXTEND, 2))
+        NotificationAccent.argb()?.let { builder.setColor(it) }
+        if (resting) {
+            if (!paused) builder.addAction(0, "+30 s", service(context, TimerService.ACTION_EXTEND, 2))
             builder.addAction(0, "Skip rest", service(context, TimerService.ACTION_STOP, 1))
-        } else if (resting) {
-            builder.setSubText("Paused").setShowWhen(false)
-            builder.addAction(0, "Skip rest", service(context, TimerService.ACTION_STOP, 1))
-        } else if (snapshot != null && snapshot.pausedSince == null) {
-            // Elapsed time: a chronometer counting up from the (pause-adjusted) start.
-            builder.setShowWhen(true).setUsesChronometer(true).setWhen(WorkoutLiveText.elapsedBase(snapshot.startedAtMs, snapshot.pausedMs))
-        } else {
-            builder.setSubText("Paused").setShowWhen(false)
         }
-        if (entries.isNotEmpty()) {
-            // One bar, one meaning: sets done in the workout. One segment per exercise, as long as its sets.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-                builder.setStyle(
-                    NotificationCompat.ProgressStyle()
-                        .setProgressSegments(
-                            WorkoutLiveText.segments(entries).map { len ->
-                                NotificationCompat.ProgressStyle.Segment(len).also { seg -> accent?.let { seg.setColor(it) } }
-                            },
-                        )
-                        .setProgress(WorkoutLiveText.progress(entries)),
-                )
-            } else {
-                builder.setProgress(WorkoutLiveText.max(entries), WorkoutLiveText.progress(entries), false)
-            }
-        }
+        // One plain determinate bar, sets done of sets planned, on every Android version. The Android 16 ProgressStyle was not used:
+        // it always draws a tracker dot at the current position (a large pill at the far left at 0) and an end dot, and One UI
+        // painted its segments as one bar. A plain bar has neither and is a standard style, so it can still be promoted.
+        if (entries.isNotEmpty()) builder.setProgress(WorkoutLiveText.max(entries), WorkoutLiveText.progress(entries), false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && canPromote(context)) {
             builder.setRequestPromotedOngoing(true)
-            WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, ticking, entries)?.let { builder.setShortCriticalText(it) }
+            WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, entries)?.let { builder.setShortCriticalText(it) }
         }
         return builder.build()
     }
