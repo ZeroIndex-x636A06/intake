@@ -57,4 +57,46 @@ class WeightRateTest {
         assertThat(WeightRate.countInWindow(all.filter { it.dayIndex <= today - 40 }, today)).isEqualTo(0)
         assertThat(WeightRate.countInWindow(emptyList(), today)).isEqualTo(0)
     }
+
+    /** A concrete series: 90 days, 100 kg falling a steady 0.05 kg/day (0.35 kg/week) with a fixed +-0.6 kg wobble. */
+    private fun wobbly(): List<WeightPoint> = daily(today - 89, today) {
+        100.0 - 0.05 * (it - (today - 89)) + if (it % 3L == 0L) 0.6 else if (it % 3L == 1L) -0.6 else 0.0
+    }
+
+    @Test fun `the chart line over 1M is the same series the rate is read from (Q19-4)`() {
+        val points = wobbly()
+        val from = today - 29
+        val chart = WeightRate.chartTrend(points, from, today)
+        assertThat(chart.first().dayIndex).isEqualTo(from)
+        assertThat(chart.last().dayIndex).isEqualTo(today)
+        // The last value of the line is the "Trend" figure.
+        assertThat(chart.last().trendKg).isWithin(1e-9).of(WeightRate.latestTrendKg(points, today)!!)
+        // The drop a reader sees across the last four weeks of the line, per week, is the stated rate.
+        val window = chart.filter { it.dayIndex > today - WeightRate.WINDOW_DAYS }
+        val drawnPerWeek = (window.last().trendKg - window.first().trendKg) /
+            (window.last().dayIndex - window.first().dayIndex) * 7.0
+        val stated = WeightRate.weeklyKg(points, today)!!
+        assertThat(stated).isWithin(0.05).of(-0.35)
+        assertThat(drawnPerWeek).isWithin(0.03).of(stated)
+    }
+
+    @Test fun `a short range is seeded before it starts so the line does not begin on its own first dot`() {
+        val points = wobbly()
+        val from = today - 29
+        val seeded = WeightRate.chartTrend(points, from, today).first().trendKg
+        val unseeded = WeightTrend.smoothByTime(points.filter { it.dayIndex >= from }).first().trendKg
+        val first = points.first { it.dayIndex == from }.weightKg
+        assertThat(unseeded).isEqualTo(first)
+        // True trend on that day is about 100 - 0.05 * 60 = 97.0, and the seeded line sits near it, not on the dot.
+        assertThat(seeded).isWithin(0.5).of(97.0 + 0.45)
+        assertThat(kotlin.math.abs(seeded - first)).isGreaterThan(0.0)
+    }
+
+    @Test fun `a long range is not changed by the seeding`() {
+        val points = wobbly()
+        val from = today - 80
+        val chart = WeightRate.chartTrend(points, from, today)
+        val plain = WeightTrend.smoothByTime(points.filter { it.dayIndex >= from })
+        assertThat(chart.map { it.trendKg }).isEqualTo(plain.map { it.trendKg })
+    }
 }

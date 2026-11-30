@@ -184,11 +184,13 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
         }
         is ImportStage.Review -> {
             val p = stage.preview
+            // Q19-6: with nothing to change there is nothing to import, so the one button is Done.
+            val nothingToChange = p.totalChanges == 0 && p.settingsCount == 0
             AlertDialog(
                 onDismissRequest = viewModel::cancelImport,
                 title = {
                     val n = p.totalChanges + if (stage.restoreSettings) p.settingsCount else 0
-                    Text(if (p.totalChanges == 0 && p.settingsCount == 0) "Nothing to change" else "Import $n changes?")
+                    Text(if (nothingToChange) "Nothing to change" else "Import $n changes?")
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -218,8 +220,14 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
                         Text("Nothing is deleted. Where both sides changed a row, the later change wins.", style = MaterialTheme.typography.labelSmall)
                     }
                 },
-                confirmButton = { TextButton(onClick = viewModel::applyImport, enabled = p.totalChanges > 0 || (stage.restoreSettings && p.settingsCount > 0)) { Text("Import") } },
-                dismissButton = { TextButton(onClick = viewModel::cancelImport) { Text("Cancel") } },
+                confirmButton = {
+                    if (nothingToChange) {
+                        TextButton(onClick = viewModel::cancelImport) { Text("Done") }
+                    } else {
+                        TextButton(onClick = viewModel::applyImport, enabled = p.totalChanges > 0 || (stage.restoreSettings && p.settingsCount > 0)) { Text("Import") }
+                    }
+                },
+                dismissButton = if (nothingToChange) null else ({ TextButton(onClick = viewModel::cancelImport) { Text("Cancel") } }),
             )
         }
     }

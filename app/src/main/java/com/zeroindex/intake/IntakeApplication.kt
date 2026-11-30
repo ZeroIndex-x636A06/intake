@@ -47,7 +47,8 @@ class IntakeApplication : Application(), Configuration.Provider {
         // An export that was running when the app was force-stopped is settled now (partial file cleared, failure shown), at launch
         // and whenever an activity comes back to the front, not a minute later when WorkManager gets round to it (Q18-6).
         val sweepScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
-        sweepScope.launch { runCatching { interruptedTasks.sweep() } }
+        // Fast path first: the worker's "running" marker files, no WorkManager involved (Q19-5).
+        sweepScope.launch { runCatching { interruptedTasks.sweepMarkers() }; runCatching { interruptedTasks.sweep() } }
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: android.app.Activity) { sweepScope.launch { runCatching { interruptedTasks.sweep() } } }
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit

@@ -56,11 +56,13 @@ class TaskNotifier @Inject constructor(@ApplicationContext private val context: 
     fun finishedId(taskId: String) = FINISHED_BASE + (taskId.hashCode() and 0xFFFF)
 
     /** What the worker hands to the foreground service. Type "dataSync": the work moves data (files, network, the database). */
-    fun foregroundInfo(task: BackgroundTask): ForegroundInfo {
+    fun foregroundInfo(task: BackgroundTask, settled: Boolean = false): ForegroundInfo {
         ensureChannel()
+        // A settled task shows its failure text without a Cancel button or a progress bar (the work ends at once).
+        val spec = if (settled) TaskNotificationText.forTask(task) ?: TaskNotificationText.running(task) else TaskNotificationText.running(task)
         return ForegroundInfo(
             runningId(task.id),
-            build(task, TaskNotificationText.running(task)),
+            build(task, spec),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
     }

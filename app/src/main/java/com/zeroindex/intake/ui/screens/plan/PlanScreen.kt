@@ -197,7 +197,7 @@ fun PlanScreen(
                     Column(Modifier.weight(1f)) {
                         SubHead(
                             activePlan?.name ?: "Your plan",
-                            position?.label() ?: "Make a plan of any length, or import one.",
+                            position?.label() ?: "Nothing planned yet.",
                         )
                     }
                     TextButton(onClick = { showPlans = true }, modifier = Modifier.heightIn(min = 48.dp)) {

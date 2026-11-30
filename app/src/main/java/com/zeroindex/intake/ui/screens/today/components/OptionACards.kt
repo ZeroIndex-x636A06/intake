@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -110,12 +111,19 @@ fun CalorieCard(
     val ringColor = if (progress.isOverKcal) c.warn else c.accent
     val track = c.onHero.copy(alpha = 0.14f)
     val muted = heroMuted()
+    // The spoken summary and the "Eaten ... Target ..." line are strings built from formatted numbers; keep them per value.
+    val ringDescription = remember(left, target?.kcal, progress.consumed.kcal) {
+        if (left == null) "Calories eaten ${KcalFormat.format(progress.consumed.kcal)}. No target set." else
+            (if (left >= 0) "${KcalFormat.format(left)} calories left of ${target?.kcal?.let { KcalFormat.format(it) }}" else "${KcalFormat.format(abs(left))} calories over ${target?.kcal?.let { KcalFormat.format(it) }}")
+    }
+    val eatenLine = remember(target?.kcal, progress.consumed.kcal) {
+        if (target != null) "Eaten ${KcalFormat.format(progress.consumed.kcal)} · Target ${KcalFormat.format(target.kcal)}" else "Eaten ${KcalFormat.format(progress.consumed.kcal)} · No target yet"
+    }
     HeroCard(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(132.dp).pulseOn(pulseTrigger).clearAndSetSemantics {
-                    contentDescription = if (left == null) "Calories eaten ${KcalFormat.format(progress.consumed.kcal)}. No target set." else
-                        (if (left >= 0) "${KcalFormat.format(left)} calories left of ${target?.kcal?.let { KcalFormat.format(it) }}" else "${KcalFormat.format(abs(left))} calories over ${target?.kcal?.let { KcalFormat.format(it) }}")
+                    contentDescription = ringDescription
                 },
                 contentAlignment = Alignment.Center,
             ) {
@@ -145,10 +153,7 @@ fun CalorieCard(
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text(
-            if (target != null) "Eaten ${KcalFormat.format(progress.consumed.kcal)} · Target ${KcalFormat.format(target.kcal)}" else "Eaten ${KcalFormat.format(progress.consumed.kcal)} · No target yet",
-            style = MaterialTheme.typography.bodySmall, color = muted,
-        )
+        Text(eatenLine, style = MaterialTheme.typography.bodySmall, color = muted)
         if (activityBonusKcal > 0) {
             Text("Includes +$activityBonusKcal kcal from workouts", style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.padding(top = 2.dp))
         }

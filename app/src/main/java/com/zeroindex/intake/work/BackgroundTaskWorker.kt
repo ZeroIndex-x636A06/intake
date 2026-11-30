@@ -50,6 +50,11 @@ class BackgroundTaskWorker @AssistedInject constructor(
     /** Needed before Android 12 for expedited work; from 12 on it is used when the quota says run as foreground. */
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val input = inputs.read(taskId)
+        // A task the sweeper already settled is about to return its failure at once. Its foreground notification must not
+        // read "Starting" with Cancel beside the failure that is already showing (Q19-5): it says the failure instead.
+        if (input != null && inputs.isSettled(taskId)) {
+            return notifier.foregroundInfo(taskOf(input, TaskOutcome.Failed(InterruptedTaskSweeper.INTERRUPTED), TaskState.FAILED), settled = true)
+        }
         return notifier.foregroundInfo(taskOf(input, null, TaskState.RUNNING))
     }
 
@@ -70,9 +75,12 @@ class BackgroundTaskWorker @AssistedInject constructor(
             return Result.failure(TaskCodec.outputMap(failed).toData())
         }
         memory.live.add(taskId)
+        // The marker the sweeper reads at the next app start if this process is ended before the task finishes.
+        inputs.markRunning(taskId)
         try {
             return runTask(input, kind)
         } finally {
+            inputs.clearRunning(taskId)
             memory.live.remove(taskId)
         }
     }

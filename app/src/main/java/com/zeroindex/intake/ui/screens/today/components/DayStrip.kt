@@ -102,7 +102,10 @@ fun DayStrip(today: LocalDate, selected: LocalDate, onSelect: (LocalDate) -> Uni
 @Composable
 private fun DayCell(day: LocalDate, today: LocalDate, selected: LocalDate, modifier: Modifier, onSelect: (LocalDate) -> Unit) {
     val isSelected = day == selected
-    val letter = weekdayInitial(day)
+    // The initial and the spoken label are worked out once per day and language, not on every recomposition of the cell.
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val letter = remember(day, locale) { weekdayInitial(day) }
+    val description = remember(day, day == today, locale) { (if (day == today) "Today, " else "") + DateText.mediumWithWeekday(day) }
     val fill = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent
     val ink = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     val muted = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -114,7 +117,7 @@ private fun DayCell(day: LocalDate, today: LocalDate, selected: LocalDate, modif
             .semantics {
                 role = Role.Button
                 this.selected = isSelected
-                contentDescription = (if (day == today) "Today, " else "") + DateText.mediumWithWeekday(day)
+                contentDescription = description
             },
         onClick = { onSelect(day) },
     ) {

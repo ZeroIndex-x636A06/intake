@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,6 +49,11 @@ sealed interface KeyTestResult {
 
 /** Everything the Settings pages read, in one object. */
 data class SettingsUiState(
+    /**
+     * False until the stored settings have been read once (Q19-1). Until then [settings] is the type's defaults, which must not
+     * be drawn as if they were the person's choices ("System", "Auto targets", a 44.1 lb bar).
+     */
+    val loaded: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val foodData: FoodDataSettings = FoodDataSettings(),
     val keys: ApiKeyState = ApiKeyState(),
@@ -89,16 +95,20 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.settings,
         foodDataPrefs.settings,
         apiKeyStore.state,
-        hydrationRepository.observePresets(),
+        // The database-backed parts start empty (onStart) so the first emission waits only for the settings stores: on a cold
+        // start the first Room query is queued behind everything else that opens the database, and the Settings rows used to
+        // wait for it, 30 s on a large database (Q19-1).
+        hydrationRepository.observePresets().onStart { emit(emptyList()) },
         combine(
-            targetRepository.observeTargetFor(clock.today()),
-            bodyRepository.observeLatest(),
+            targetRepository.observeTargetFor(clock.today()).onStart { emit(null) },
+            bodyRepository.observeLatest().onStart { emit(null) },
             usdaTest,
             message,
             youtubeTest,
         ) { target, latest, test, msg, yt -> arrayOf(target?.kcal, latest?.weightKg, test, msg, yt, target?.proteinG) },
     ) { settings, food, keys, presets, rest ->
         SettingsUiState(
+            loaded = true,
             settings = settings,
             foodData = food,
             keys = keys,

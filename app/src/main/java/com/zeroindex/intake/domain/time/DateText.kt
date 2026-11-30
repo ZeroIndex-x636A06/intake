@@ -22,8 +22,15 @@ object DateText {
 
     /** The medium date with the weekday in front: "Mon 16 Nov 2026" or "Mon, Nov 16, 2026". */
     fun mediumWithWeekday(date: LocalDate, locale: Locale = Locale.getDefault()): String {
+        return weekdayFormatter(locale).format(date)
+    }
+
+    /** DateTimeFormatter is immutable and thread-safe, so one per locale is shared (it was built per call, per day cell). */
+    private val weekdayFormatters = java.util.concurrent.ConcurrentHashMap<Locale, DateTimeFormatter>()
+
+    private fun weekdayFormatter(locale: Locale): DateTimeFormatter = weekdayFormatters.getOrPut(locale) {
         val lead = if (dayFirst(locale)) "EEE " else "EEE, "
-        return DateTimeFormatter.ofPattern(lead + mediumPattern(locale), locale).format(date)
+        DateTimeFormatter.ofPattern(lead + mediumPattern(locale), locale)
     }
 
     fun medium(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =

@@ -41,12 +41,31 @@ class TaskInputStore @Inject constructor(@ApplicationContext private val context
     fun delete(id: String) {
         runCatching { File(dir, "$id.json").delete() }
         runCatching { File(dir, "$id.settled").delete() }
+        runCatching { File(dir, "$id.running").delete() }
     }
 
     /** An interrupted task whose partial result was already cleared and whose failure was already shown (see [InterruptedTaskSweeper]). */
     fun markSettled(id: String) {
         runCatching { File(dir, "$id.settled").writeText("1") }
+        clearRunning(id)
     }
+
+    /**
+     * The worker's own marker (Q19-5): written when a task's work begins and removed when it ends in any way (done, failed,
+     * cancelled). A marker that is still there in a NEW process, for a task that is not live in memory, means the process
+     * was ended in the middle of it. The sweeper reads these straight from files at app start, without waiting for WorkManager.
+     */
+    fun markRunning(id: String) {
+        runCatching { File(dir, "$id.running").writeText("1") }
+    }
+
+    fun clearRunning(id: String) {
+        runCatching { File(dir, "$id.running").delete() }
+    }
+
+    fun runningIds(): List<String> = runCatching {
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".running") }.orEmpty().map { it.name.removeSuffix(".running") }
+    }.getOrDefault(emptyList())
 
     fun isSettled(id: String): Boolean = runCatching { File(dir, "$id.settled").isFile }.getOrDefault(false)
 

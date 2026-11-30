@@ -149,7 +149,9 @@ fun SettingsHomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (query.isNotBlank()) {
+        if (!state.loaded) {
+            // Nothing is drawn for the groups until the stored settings are read: defaults would read as real choices (Q19-1).
+        } else if (query.isNotBlank()) {
             if (results.isEmpty()) {
                 item(key = "none") { Text("No setting matches \"$query\".", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -261,7 +263,15 @@ fun SettingsGroupScreen(
 @Composable
 private fun GroupContent(group: SettingsGroup, focus: String?, nav: SettingsNav, pad: PaddingValues, onOpenGroup: (SettingsGroup) -> Unit) {
     // Only the rows this profile draws: the Advanced count must match what opens (a Cut has no contest or reverse row).
-    val profile = hiltViewModel<SettingsViewModel>().uiState.collectAsStateWithLifecycle().value.settings.profile
+    val uiState = hiltViewModel<SettingsViewModel>().uiState.collectAsStateWithLifecycle().value
+    if (!uiState.loaded) {
+        // Q19-1: only the blurb until the stored settings are read; the controls would show defaults as if they were chosen.
+        Column(Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding() + 4.dp, start = 16.dp, end = 16.dp)) {
+            Text(group.blurb, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    val profile = uiState.settings.profile
     val shownRows = remember(group, profile.phase, profile.carbCycling) {
         SettingsRegistry.inGroup(group).filter { SettingVisibility.shown(it.id, profile.phase, profile.carbCycling) }
     }

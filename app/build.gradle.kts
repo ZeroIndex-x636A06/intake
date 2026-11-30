@@ -3,6 +3,7 @@ import javax.inject.Inject
 import org.gradle.api.file.FileSystemOperations
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 
 plugins {
@@ -63,7 +64,17 @@ if (wantsRelease && !hasReleaseKeystore) {
 // upgrade in place rather than needing an uninstall. yyMMddHH stays monotonic
 // and well inside Int range (max 99_123_123), and the hour means two builds on
 // the same day still upgrade.
-val buildStamp: LocalDateTime = LocalDateTime.now(ZoneOffset.UTC)
+// A ValueSource is re-evaluated on every build even when the configuration
+// cache is reused; if the hour changed the cache entry is discarded. A plain
+// LocalDateTime.now() here would be frozen into the cache (two builds hours
+// apart got the same versionCode).
+abstract class BuildHourSource : ValueSource<String, ValueSourceParameters.None> {
+    override fun obtain(): String =
+        LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH"))
+}
+val buildStamp: LocalDateTime = LocalDateTime.parse(
+    providers.of(BuildHourSource::class.java) {}.get() + ":00"
+)
 val dateVersionCode = buildStamp.year % 100 * 1_000_000 +
     buildStamp.monthValue * 10_000 +
     buildStamp.dayOfMonth * 100 +

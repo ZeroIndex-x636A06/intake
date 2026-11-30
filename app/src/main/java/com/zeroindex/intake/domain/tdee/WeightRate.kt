@@ -49,6 +49,21 @@ object WeightRate {
         return WeightTrend.smoothByTime(recent).lastOrNull()?.trendKg
     }
 
+    /**
+     * The line the weight chart draws for the range starting at [fromDay]: the same smoothed series the rate is read from
+     * (Q19-4). The average is seeded at least [SMOOTHING_DAYS] days back, so a short range such as 1M does not start the
+     * line on its own first dot (which made the drawn drop smaller than the stated rate), then the seed days are cut off.
+     * Callers pass points from [seedStartDay] on; earlier ones are ignored.
+     */
+    fun chartTrend(points: List<WeightPoint>, fromDay: Long, todayIndex: Long): List<TrendPoint> {
+        val seedFrom = seedStartDay(fromDay, todayIndex)
+        return WeightTrend.smoothByTime(points.filter { it.dayIndex >= seedFrom && it.dayIndex <= todayIndex })
+            .filter { it.dayIndex >= fromDay }
+    }
+
+    /** The first day whose weigh-ins feed the chart's trend for a range starting at [fromDay]. */
+    fun seedStartDay(fromDay: Long, todayIndex: Long): Long = minOf(fromDay, todayIndex - SMOOTHING_DAYS + 1)
+
     /** "−0.3 lb/week", "+0.4 kg/week", or "0.0 lb/week" with no sign when it rounds to nothing. */
     fun text(kgPerWeek: Double, unit: WeightUnit): String {
         val value = unit.fromKg(kgPerWeek)

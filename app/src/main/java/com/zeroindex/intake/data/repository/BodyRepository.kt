@@ -5,7 +5,7 @@ import com.zeroindex.intake.data.db.entity.BodyMetricEntity
 import com.zeroindex.intake.data.db.entity.newId
 import com.zeroindex.intake.domain.tdee.TrendPoint
 import com.zeroindex.intake.domain.tdee.WeightPoint
-import com.zeroindex.intake.domain.tdee.WeightTrend
+import com.zeroindex.intake.domain.tdee.WeightRate
 import com.zeroindex.intake.domain.time.Clock
 import com.zeroindex.intake.domain.time.localDateOf
 import java.time.LocalDate
@@ -33,8 +33,13 @@ class BodyRepository @Inject constructor(
         dao.observeInRange(clock.rangeFor(from).startInclusive, clock.rangeFor(to).endExclusive)
 
     /** SPEC §8: the trend line, not the raw weigh-ins, is what gets displayed. */
-    fun observeTrend(from: LocalDate, to: LocalDate): Flow<List<TrendPoint>> =
-        observeInRange(from, to).map { metrics -> WeightTrend.smoothByTime(metrics.toWeightPoints()) }
+    fun observeTrend(from: LocalDate, to: LocalDate): Flow<List<TrendPoint>> {
+        // Smoothed over the same series the weekly rate uses (Q19-4): seeded before a short range, then trimmed to it.
+        val seedFrom = minOf(from, to.minusDays((WeightRate.SMOOTHING_DAYS - 1).toLong()))
+        return observeInRange(seedFrom, to).map { metrics ->
+            WeightRate.chartTrend(metrics.toWeightPoints(), from.toEpochDay(), to.toEpochDay())
+        }
+    }
 
     suspend fun weightPointsSince(from: LocalDate): List<WeightPoint> =
         dao.inRange(clock.rangeFor(from).startInclusive, clock.nowMillis() + 1).toWeightPoints()
