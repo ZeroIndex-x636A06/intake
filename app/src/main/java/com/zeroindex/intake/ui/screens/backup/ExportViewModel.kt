@@ -8,6 +8,7 @@ import com.zeroindex.intake.data.task.BackupApplyRunner
 import com.zeroindex.intake.data.task.BackupExportRunner
 import com.zeroindex.intake.data.task.BackupReadRunner
 import com.zeroindex.intake.domain.task.BackgroundTask
+import com.zeroindex.intake.domain.task.ExportPartialFile
 import com.zeroindex.intake.domain.task.TaskKind
 import com.zeroindex.intake.domain.task.TaskState
 import androidx.lifecycle.ViewModel
@@ -91,15 +92,23 @@ class ExportViewModel @Inject constructor(
             tasks.observeKind(TaskKind.BACKUP_EXPORT).collect { list ->
                 val t = list.firstOrNull()
                 exportTask.value = t?.takeIf { it.isRunning }
-                if (t != null && t.isRunning) tracked += t.id
-                if (t != null && t.state.isFinished && t.id in tracked && handled.add(t.id)) {
+                if (t != null && t.isRunning && tracked.add(t.id)) {
+                    // A new export started (here or from a notification's Retry): the earlier result no longer applies.
+                    message.value = null
+                    retryExportId.value = null
+                }
+                // A task that failed in an earlier process (the app was force-stopped) is shown too, unless it was already dealt with.
+                val seenHere = t != null && t.id in tracked
+                val unseenFailure = t != null && t.state == TaskState.FAILED && !seenHere && !tasks.wasHandled(t.id)
+                if (t != null && t.state.isFinished && (seenHere || unseenFailure) && handled.add(t.id)) {
                     message.value = if (t.state == TaskState.DONE) t.summary else if (t.state == TaskState.FAILED) t.failure else null
-                    if (t.state == TaskState.FAILED && t.retryable) {
-                        // Its input stays so Retry can run it again.
+                    if (t.state == TaskState.FAILED && t.retryable && tasks.canRetry(t.id)) {
+                        // Its input stays so Retry can run it again; the file stays (emptied) for the same reason.
                         retryExportId.value = t.id
-                        tasks.dismiss(t, keepInput = true)
+                        if (seenHere) tasks.dismiss(t, keepInput = true)
                     } else {
                         retryExportId.value = null
+                        tasks.markHandled(t.id)
                         tasks.dismiss(t)
                     }
                 }
@@ -148,6 +157,9 @@ class ExportViewModel @Inject constructor(
         // The picked file stays writable for the background task even if the app is closed and reopened meanwhile.
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         val withPass = passphrase.isNotEmpty()
+        // The earlier result ("Export saved ... Not encrypted", or a failure) says nothing about this export.
+        message.value = null
+        retryExportId.value = null
         tasks.start(
             TaskKind.BACKUP_EXPORT, "export", "Export",
             mapOf(BackupExportRunner.P_URI to uri.toString(), BackupExportRunner.P_PASSPHRASE to if (withPass) "1" else "0"),
@@ -161,6 +173,7 @@ class ExportViewModel @Inject constructor(
         val id = retryExportId.value ?: return
         retryExportId.value = null
         message.value = null
+        tasks.markHandled(id)
         if (!tasks.retry(id)) message.value = "That export can no longer be repeated here. Start it again."
     }
 
@@ -262,7 +275,15 @@ class ExportViewModel @Inject constructor(
     }
     fun clearMessage() {
         message.value = null
+        // Dismissing a failure instead of retrying: the emptied file is deleted, so no 0-byte file stays in the person's folder.
+        val failedId = retryExportId.value
         retryExportId.value = null
+        if (failedId != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val uri = tasks.discard(failedId)?.params?.get(BackupExportRunner.P_URI)?.let(Uri::parse) ?: return@launch
+                BackupExportRunner.applyPartial(context, uri, ExportPartialFile.onDismiss())
+            }
+        }
     }
 }
 

@@ -457,10 +457,43 @@ class WorkoutLiveGuardTest {
     }
 
     @Test
+    fun `the rest-done alert is dropped once the session ended or no workout is open`() {
+        val guard = WorkoutLiveGuard()
+        assertThat(guard.allowsRestAlert("a")).isTrue()
+        assertThat(guard.allowsRestAlert(null)).isFalse()
+        guard.end("a")
+        assertThat(guard.allowsRestAlert("a")).isFalse()
+        guard.begin("a")
+        assertThat(guard.allowsRestAlert("a")).isTrue()
+    }
+
+    @Test
     fun `a tap opens the session in progress, never the id on the notification, and no session means a stale notification`() {
         assertThat(WorkoutLiveTap.target("live")).isEqualTo("live")
         assertThat(WorkoutLiveTap.target(null)).isNull()
         assertThat(WorkoutLiveTap.isStale(null)).isTrue()
         assertThat(WorkoutLiveTap.isStale("live")).isFalse()
+    }
+}
+
+class ExportPartialFileTest {
+    @Test
+    fun `a failed export that can be retried keeps its file emptied, so Retry has somewhere to write`() {
+        assertThat(ExportPartialFile.afterEnd(ExportEnd.FAILED, retryOffered = true)).isEqualTo(PartialFileAction.EMPTY)
+        assertThat(ExportPartialFile.afterEnd(ExportEnd.INTERRUPTED, retryOffered = true)).isEqualTo(PartialFileAction.EMPTY)
+    }
+
+    @Test
+    fun `cancelling, dismissing, or a failure with no Retry deletes the file so no 0-byte file is left`() {
+        assertThat(ExportPartialFile.afterEnd(ExportEnd.CANCELLED, retryOffered = true)).isEqualTo(PartialFileAction.DELETE)
+        assertThat(ExportPartialFile.afterEnd(ExportEnd.FAILED, retryOffered = false)).isEqualTo(PartialFileAction.DELETE)
+        assertThat(ExportPartialFile.afterEnd(ExportEnd.INTERRUPTED, retryOffered = false)).isEqualTo(PartialFileAction.DELETE)
+        assertThat(ExportPartialFile.onDismiss()).isEqualTo(PartialFileAction.DELETE)
+    }
+
+    @Test
+    fun `only a plain export can be retried into the same file`() {
+        assertThat(ExportPartialFile.retryOffered(withPassphrase = false)).isTrue()
+        assertThat(ExportPartialFile.retryOffered(withPassphrase = true)).isFalse()
     }
 }

@@ -72,8 +72,13 @@ object WorkoutLiveUpdate {
     fun clear(context: Context, sessionId: String? = null) {
         sessionId?.let(guard::end)
         last = null
+        // A rest still counting down for this workout must not alert after it ended.
+        TimerService.cancelPendingAlert()
         manager(context).cancel(NOTIFICATION_ID)
     }
+
+    /** False when the rest-done alert belongs to a workout that has ended (or none is open). */
+    fun restAlertAllowed(): Boolean = guard.allowsRestAlert(last?.sessionId)
 
     /** A rest ended or was stopped: the workout notification comes back. */
     fun restore(context: Context) {

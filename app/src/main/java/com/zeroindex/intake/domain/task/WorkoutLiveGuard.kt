@@ -13,6 +13,9 @@ class WorkoutLiveGuard {
     @Synchronized fun begin(sessionId: String) { ended.remove(sessionId) }
 
     @Synchronized fun isEnded(sessionId: String): Boolean = sessionId in ended
+
+    /** The rest-done alert may post only for a workout in progress: [liveSessionId] is null once the workout was cleared. */
+    @Synchronized fun allowsRestAlert(liveSessionId: String?): Boolean = liveSessionId != null && liveSessionId !in ended
 }
 
 /** What tapping the workout's notification opens. */

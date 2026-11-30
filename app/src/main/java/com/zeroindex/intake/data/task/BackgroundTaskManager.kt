@@ -92,6 +92,28 @@ class BackgroundTaskManager @Inject constructor(
         inputs.clearResult(task.kind, task.key)
     }
 
+    /** True when a failed task's kept input exists, so Retry can still start it. */
+    fun canRetry(taskId: String): Boolean = inputs.read(taskId) != null
+
+    /** Whether the person already saw this finished task's result in the app (shown or dismissed). */
+    fun wasHandled(taskId: String): Boolean = runCatching { prefs?.getStringSet(KEY_HANDLED, emptySet())?.contains(taskId) }.getOrNull() ?: false
+
+    fun markHandled(taskId: String) {
+        runCatching {
+            val now = prefs?.getStringSet(KEY_HANDLED, emptySet()).orEmpty().toMutableList()
+            now.remove(taskId); now.add(taskId)
+            prefs?.edit()?.putStringSet(KEY_HANDLED, now.takeLast(50).toSet())?.apply()
+        }
+    }
+
+    /** Dismissing a failed task for good: its kept input goes, and its input is returned so the caller can remove what it left behind. */
+    fun discard(taskId: String): TaskInput? {
+        val input = inputs.read(taskId)
+        inputs.delete(taskId)
+        markHandled(taskId)
+        return input
+    }
+
     /** The person dealt with a finished task's result (for example a backup review was imported or dropped). */
     fun clearNotifications(kind: TaskKind, key: String) = notifier.clearStale(kind, key)
 
@@ -133,6 +155,7 @@ class BackgroundTaskManager @Inject constructor(
     )
 
     companion object {
+        private const val KEY_HANDLED = "handled_task_ids"
         private const val KEY_ASKED = "notification_permission_asked"
         fun secretKey(kind: TaskKind, key: String) = "${kind.key}:$key"
     }

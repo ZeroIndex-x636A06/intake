@@ -46,25 +46,29 @@ class IntakeApplication : Application(), Configuration.Provider {
         // Warm the exercise photo index in the background, so the first exercise list or sheet does not parse it on
         // the main thread.
         Thread({ com.zeroindex.intake.ui.components.ExerciseImages.index(this) }, "exercise-index").start()
-        // SPEC §8: nightly recalculation. KEEP, so an existing schedule is not
-        // reset on every launch.
-        TdeeWorker.schedule(WorkManager.getInstance(this))
-        // The weekly menu refresh is NOT scheduled here: it is an opt-in AI schedule, registered only when the
-        // person turns on "Refresh saved menus weekly" in Settings → AI (MenuIngestionWorker.apply). A job
-        // queued by an older version finds the switch off and does nothing.
-        // Goal builder: a daily look at the baseline week; it does nothing unless one is running.
-        BaselineWorker.schedule(WorkManager.getInstance(this))
-        // Coach: a daily look at whether the weekly check-in is due.
-        com.zeroindex.intake.work.CoachWorker.schedule(WorkManager.getInstance(this))
-        // Round 3, item D: daily reminders (workout, meals, water, progress photo). A 15-minute check that does nothing
-        // while every reminder is off.
-        com.zeroindex.intake.work.ReminderWorker.schedule(WorkManager.getInstance(this))
+        // Scheduling touches WorkManager's database and the credential store's encrypted prefs: off the main thread, so the
+        // first frame is not waiting for it (a cold-start ANR on a slow device, Q17-4). All of it is idempotent.
+        Thread({
+            // SPEC §8: nightly recalculation. KEEP, so an existing schedule is not
+            // reset on every launch.
+            TdeeWorker.schedule(WorkManager.getInstance(this))
+            // The weekly menu refresh is NOT scheduled here: it is an opt-in AI schedule, registered only when the
+            // person turns on "Refresh saved menus weekly" in Settings → AI (MenuIngestionWorker.apply). A job
+            // queued by an older version finds the switch off and does nothing.
+            // Goal builder: a daily look at the baseline week; it does nothing unless one is running.
+            BaselineWorker.schedule(WorkManager.getInstance(this))
+            // Coach: a daily look at whether the weekly check-in is due.
+            com.zeroindex.intake.work.CoachWorker.schedule(WorkManager.getInstance(this))
+            // Round 3, item D: daily reminders (workout, meals, water, progress photo). A 15-minute check that does nothing
+            // while every reminder is off.
+            com.zeroindex.intake.work.ReminderWorker.schedule(WorkManager.getInstance(this))
+            // The remote WebDAV / SFTP / SMB backup is gone. An old install may still have its nightly job queued and
+            // its destination secrets stored: cancel the job and clear the secrets (idempotent, cheap).
+            WorkManager.getInstance(this).cancelUniqueWork("nightly-backup")
+            credentials.clearDestinationSecrets()
+        }, "startup-schedule").start()
         // SPEC §12: Health Connect follows local writes, debounced - never a timer.
         healthSync.start()
-        // The remote WebDAV / SFTP / SMB backup is gone. An old install may still have its nightly job queued and
-        // its destination secrets stored: cancel the job and clear the secrets (idempotent, cheap).
-        WorkManager.getInstance(this).cancelUniqueWork("nightly-backup")
-        credentials.clearDestinationSecrets()
         // Amendment §3: device sync, only while paired.
         syncScheduler.start()
         // Amendment §2: mirror the session in progress to a paired watch.

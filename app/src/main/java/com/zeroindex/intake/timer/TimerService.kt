@@ -72,6 +72,7 @@ class TimerService : Service() {
         _state.value = TimerState(label = label, remainingSeconds = seconds, running = true, totalSeconds = total)
         startForeground(NOTIFICATION_ID, buildNotification(label, seconds))
 
+        val epoch = alertEpoch
         countdown = scope.launch {
             var remaining = seconds
             while (isActive && remaining > 0) {
@@ -81,7 +82,10 @@ class TimerService : Service() {
                 // counts down by itself, so nothing is posted per second.
                 _state.value = TimerState(label, remaining, running = remaining > 0, totalSeconds = total)
             }
-            if (isActive) {
+            // A stop (finish, discard, skip) bumps the epoch on the caller's thread before its intent is even delivered, so a
+            // countdown that reached zero a moment earlier cannot alert for a rest that was already ended. The workout guard
+            // drops it too when the session is over.
+            if (isActive && epoch == alertEpoch && WorkoutLiveUpdate.restAlertAllowed()) {
                 if (vibrate) vibrate()
                 if (sound != RestSound.OFF) playTone(sound)
                 notificationManager().notify(NOTIFICATION_ID, buildDoneNotification(label))
@@ -228,6 +232,9 @@ class TimerService : Service() {
         private var lastSound: RestSound = RestSound.OFF
         private var lastVibrate: Boolean = true
 
+        /** Bumped by every stop; a countdown only alerts if it is unchanged since it started. */
+        @Volatile private var alertEpoch = 0
+
         private val _state = MutableStateFlow(TimerState())
 
         /** Observed by the UI so the on-screen countdown matches the notification. */
@@ -291,7 +298,11 @@ class TimerService : Service() {
             )
         }
 
+        /** Any rest in flight is over: its "done" alert must not post. Safe from any thread and without a service start. */
+        fun cancelPendingAlert() { alertEpoch++ }
+
         fun stop(context: Context) {
+            cancelPendingAlert()
             context.startService(
                 Intent(context, TimerService::class.java).setAction(ACTION_STOP),
             )

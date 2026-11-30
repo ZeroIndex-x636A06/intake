@@ -9,6 +9,9 @@ import com.zeroindex.intake.data.backup.WrongPassphraseException
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.domain.backup.ImportMessages
 import com.zeroindex.intake.domain.task.BackupStages
+import com.zeroindex.intake.domain.task.ExportEnd
+import com.zeroindex.intake.domain.task.ExportPartialFile
+import com.zeroindex.intake.domain.task.PartialFileAction
 import com.zeroindex.intake.domain.task.StageUpdate
 import com.zeroindex.intake.domain.task.TaskKind
 import com.zeroindex.intake.domain.task.TaskLink
@@ -24,7 +27,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Export: collect every table, optionally encrypt, write to the file the person chose. A partly written file is removed on failure or cancel. */
+/** Export: collect every table, optionally encrypt, write to the file the person chose. A partly written file is deleted on cancel, and emptied (kept for Retry) on a failure; the person's Dismiss deletes it. */
 class BackupExportRunner @Inject constructor(
     @ApplicationContext private val context: Context,
     private val backup: BackupService,
@@ -59,11 +62,11 @@ class BackupExportRunner @Inject constructor(
             val note = if (encrypted) "Encrypted with your passphrase." else "Not encrypted: keep it somewhere private."
             return TaskOutcome.Done("Export saved (${TaskNotificationText.bytes(size, null)}). $note", TaskLink.BACKUP)
         } catch (e: CancellationException) {
-            withContext(NonCancellable) { removePartial(uri) }
+            withContext(NonCancellable) { clearPartial(uri, ExportEnd.CANCELLED, wantsPassphrase) }
             throw e
         } catch (e: Throwable) {
             // Throwable on purpose: running out of memory is an Error, and it must still remove the file and report a failure.
-            withContext(NonCancellable) { removePartial(uri) }
+            withContext(NonCancellable) { clearPartial(uri, ExportEnd.FAILED, wantsPassphrase) }
             val reason = if (e is OutOfMemoryError) "The phone ran out of memory while exporting. Nothing was kept." else "Could not write the export there. Nothing was kept."
             return TaskOutcome.Failed(reason, retryable = !wantsPassphrase, link = TaskLink.BACKUP)
         } finally {
@@ -71,27 +74,40 @@ class BackupExportRunner @Inject constructor(
         }
     }
 
-    /**
-     * Removes the file the picker created, so a cancelled or failed export leaves no 0-byte or half-written file behind.
-     * The picker's file is a document; a MediaStore entry (a pending download) goes through the resolver instead, and a
-     * file that cannot be deleted is at least emptied so it is not mistaken for a real export.
-     */
-    private fun removePartial(uri: Uri) {
-        val resolver = context.contentResolver
-        val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false) ||
-            runCatching { resolver.delete(uri, null, null) > 0 }.getOrDefault(false)
-        if (!deleted) runCatching { resolver.openOutputStream(uri, "wt")?.close() }
-    }
+    /** The file the picker made is emptied (Retry reuses it) or deleted, by [ExportPartialFile]. */
+    private fun clearPartial(uri: Uri, end: ExportEnd, withPassphrase: Boolean) =
+        applyPartial(context, uri, ExportPartialFile.afterEnd(end, ExportPartialFile.retryOffered(withPassphrase)))
 
-    /** The app was closed while the file was being written: the half-written export is removed. */
+    /** The app was closed while the file was being written (or the task was stopped): the half-written export is cleared. */
     override fun cleanupAfterInterruption(input: TaskInput) {
-        input.params[P_URI]?.let { removePartial(Uri.parse(it)) }
+        val uri = input.params[P_URI]?.let(Uri::parse) ?: return
+        clearPartial(uri, ExportEnd.INTERRUPTED, input.params[P_PASSPHRASE] == "1")
     }
 
     companion object {
         const val P_URI = "uri"
         const val P_PASSPHRASE = "passphrase"
-        private const val CHUNK = 256 * 1024
+
+        /**
+         * Deletes the document, so no 0-byte file is left. A MediaStore entry goes through the resolver; a file that cannot be
+         * deleted is at least emptied.
+         */
+        fun deletePartial(context: Context, uri: Uri) {
+            val resolver = context.contentResolver
+            val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false) ||
+                runCatching { resolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+            if (!deleted) emptyPartial(context, uri)
+        }
+
+        /** Truncates the document and keeps it, so a Retry has somewhere to write. Does nothing if the document is gone. */
+        fun emptyPartial(context: Context, uri: Uri) {
+            runCatching { context.contentResolver.openOutputStream(uri, "wt")?.close() }
+        }
+
+        fun applyPartial(context: Context, uri: Uri, action: PartialFileAction) = when (action) {
+            PartialFileAction.DELETE -> deletePartial(context, uri)
+            PartialFileAction.EMPTY -> emptyPartial(context, uri)
+        }
     }
 }
 
