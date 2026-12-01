@@ -15,7 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.heading
+import com.zeroindex.intake.ui.components.DangerButton
+import com.zeroindex.intake.ui.theme.IconSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +62,7 @@ import com.zeroindex.intake.ui.theme.intake
 fun TagTapSheet(
     prompt: TapPrompt,
     onPickSlot: (MealSlot) -> Unit,
-    onLog: (TapPrompt.Meal) -> Unit,
+    onLog: (confirmed: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -94,9 +103,16 @@ private fun Hero(loading: Boolean) {
 }
 
 @Composable
-private fun ColumnScope.MealContent(p: TapPrompt.Meal, onPickSlot: (MealSlot) -> Unit, onLog: (TapPrompt.Meal) -> Unit, onDismiss: () -> Unit) {
+private fun ColumnScope.MealContent(p: TapPrompt.Meal, onPickSlot: (MealSlot) -> Unit, onLog: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    var confirming by remember(p.templateId, p.conflicts) { mutableStateOf(false) }
     Hero(loading = false)
     Text("Log ${p.name}?", style = MaterialTheme.typography.headlineSmall)
+    // The conflict comes first, before the figures and before any Log button, in the error colours, with words as well
+    // as colour. It names the allergen and the foods.
+    if (p.hasConflict) ConflictBanner(p)
+    p.message?.let {
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    }
     Text(
         "${p.kcal} kcal",
         style = MaterialTheme.typography.titleLarge,
@@ -113,14 +129,6 @@ private fun ColumnScope.MealContent(p: TapPrompt.Meal, onPickSlot: (MealSlot) ->
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    // Never hidden: the warning shows before the person logs, as the old prompt did. Logging still re-checks every food.
-    if (p.warn.isNotEmpty()) {
-        Text(
-            "Check before you log: ${p.warn.joinToString()} may contain something you avoid.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
     Text("Log to", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     // A FlowRow wraps the chips onto a second line rather than cutting the last one off at the edge.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -128,8 +136,57 @@ private fun ColumnScope.MealContent(p: TapPrompt.Meal, onPickSlot: (MealSlot) ->
             ChoiceChip(TemplateLogMessage.slotLabel(slot), p.slot == slot, { onPickSlot(slot) })
         }
     }
-    Button(onClick = { onLog(p) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Log") }
-    TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Cancel") }
+    if (!p.hasConflict) {
+        // Always enabled (a second press while the log runs is ignored by the holder, not by a disabled button).
+        Button(onClick = { onLog(false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            Text(if (p.logging) "Logging..." else "Log")
+        }
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Cancel") }
+    } else {
+        // Same as the standard warning sheet: the safe choice is the primary button, the danger button asks once more.
+        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Don't log it") }
+        DangerButton(onClick = { confirming = true }, enabled = !p.logging, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            Text(if (p.logging) "Logging..." else "Log anyway")
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Log ${p.name} anyway?") },
+            text = { Text(TapPromptRules.confirmText(p.name, p.conflicts)) },
+            confirmButton = {
+                TextButton(onClick = { confirming = false; onLog(true) }) {
+                    Text("Log it anyway", color = MaterialTheme.intake.bad)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Don't log it") } },
+        )
+    }
+}
+
+/** An error-coloured banner: the allergen in the headline, the foods under it. Words as well as colour. */
+@Composable
+private fun ConflictBanner(p: TapPrompt.Meal) {
+    val hard = p.blocked
+    val tone = if (hard) MaterialTheme.intake.bad else MaterialTheme.intake.warn
+    val bg = if (hard) MaterialTheme.intake.badBg else MaterialTheme.intake.warnBg
+    Surface(color = bg, contentColor = tone, shape = IntakeShape.Tile, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Icon(IntakeIcons.ShieldAlert, contentDescription = null, modifier = Modifier.size(IconSize.Default))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    TapPromptRules.bannerTitle(p.conflicts),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(TapPromptRules.bannerBody(p.conflicts), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (hard) "Not logged yet. Choose below." else "Not logged yet. This is a possible match, not a confirmed one.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
 }
 
 @Composable

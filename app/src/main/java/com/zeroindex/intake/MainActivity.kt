@@ -24,6 +24,8 @@ import com.zeroindex.intake.ui.IntakeApp
 import com.zeroindex.intake.ui.tagtap.TagTapSheet
 import com.zeroindex.intake.ui.tagtap.TagTapViewModel
 import com.zeroindex.intake.domain.nfc.TapIntentGuard
+import com.zeroindex.intake.domain.nfc.TapIntentPlan
+import com.zeroindex.intake.domain.nfc.TapIntentPlanner
 import androidx.activity.viewModels
 import com.zeroindex.intake.ui.adaptive.LocalWindowSizeClass
 import com.zeroindex.intake.ui.theme.IntakeTheme
@@ -92,9 +94,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // A recreation (rotation, process death) replays the launch intent; that tap was already answered, so mark it
-        // consumed. A fresh launch (cold start from a tag) is handled in onResume, once the UI is on its way.
-        if (savedInstanceState != null) intent?.putExtra(EXTRA_TAP_CONSUMED, true)
+        // A recreation (process death, or a configuration change) replays the launch intent. It is marked consumed ONLY if
+        // the previous instance actually answered it (saved below). It is NOT marked just because this is a recreation: the
+        // activity can be recreated during the start, before the first onResume, and then nobody has answered the tap yet.
+        // A fresh launch (cold start from a tag) is never marked here; it is handled in onResume, once the UI is on its way.
+        val savedConsumed = savedInstanceState?.getBoolean(EXTRA_TAP_CONSUMED, false) ?: false
+        if (savedConsumed) intent?.putExtra(EXTRA_TAP_CONSUMED, true)
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = AppSettings())
             val windowSize = calculateWindowSizeClass(this)
@@ -124,11 +129,17 @@ class MainActivity : ComponentActivity() {
                     IntakeApp(messages = messages)
                     val prompt by tagTap.prompt.collectAsState()
                     prompt?.let {
-                        TagTapSheet(it, tagTap::pickSlot, tagTap::log, tagTap::dismiss)
+                        TagTapSheet(it, tagTap::pickSlot, { confirmed -> tagTap.log(confirmed) }, tagTap::dismiss)
                     }
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Carry "this launch intent was answered" across a recreation, so only an answered tap is not replayed.
+        outState.putBoolean(EXTRA_TAP_CONSUMED, intent?.getBooleanExtra(EXTRA_TAP_CONSUMED, false) ?: false)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -150,22 +161,24 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleTagIntent(intent: Intent?) {
         if (intent == null) return
-        if (!TapIntentGuard.shouldHandle(recreatedFromSavedState = false, alreadyConsumed = intent.getBooleanExtra(EXTRA_TAP_CONSUMED, false))) return
+        val consumed = intent.getBooleanExtra(EXTRA_TAP_CONSUMED, false)
+        if (!TapIntentGuard.shouldHandle(consumed)) return
+        val records = ndefRecords(intent)
+        val tag = tagOf(intent)
+        // Decide first, then mark: a fresh intent is marked consumed only here, after it has been planned and handed on.
+        val plan = TapIntentPlanner.plan(intent.action, intent.dataString, records, hasTag = tag != null, alreadyConsumed = consumed)
         intent.putExtra(EXTRA_TAP_CONSUMED, true)
         intent.getStringExtra(com.zeroindex.intake.work.CoachNotifier.EXTRA_OPEN)?.let {
             messages.requestOpen(it)
             intent.removeExtra(com.zeroindex.intake.work.CoachNotifier.EXTRA_OPEN)
         }
-        val records = ndefRecords(intent)
-        val tap = TagTapRouter.route(intent.action, intent.dataString, records)
-        val tag = tagOf(intent)
-        // The system gave no readable message (a card its NFC stack does not parse as NDEF, such as some NTAG cards):
-        // read the card here instead of giving up.
-        if (tap is TagTap.NotOurs && tag != null && records.isEmpty() && intent.dataString == null) {
-            tagTap.readTag(tag)
-            return
+        when (plan) {
+            TapIntentPlan.Skip -> Unit
+            // The system gave no readable message (a card its NFC stack does not parse as NDEF, such as some NTAG cards):
+            // read the card here, while it is still in range, instead of giving up.
+            TapIntentPlan.ReadTag -> tag?.let { tagTap.readTag(it) }
+            is TapIntentPlan.Route -> tagTap.onTap(plan.tap)
         }
-        tagTap.onTap(tap)
     }
 
     @Suppress("DEPRECATION")

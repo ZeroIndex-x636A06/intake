@@ -35,7 +35,9 @@ object TagTapRouter {
         if (!isTagAction && action != ACTION_VIEW) return TagTap.Ignore
         if (dataString != null) {
             if (!dataString.startsWith("${TemplateLink.SCHEME}://", ignoreCase = true)) {
-                // A plain link from another app is none of our business; a tag carrying one is a foreign tag.
+                // The data may have come from some other record. If the tag's own message still holds our link, it is
+                // ours. Otherwise a plain link from another app is none of our business; a tag carrying one is foreign.
+                if (isTagAction) ownLinkIn(records)?.let { return it }
                 return if (isTagAction) TagTap.NotOurs(FOREIGN_MESSAGE) else TagTap.Ignore
             }
             if (!dataString.startsWith("${TemplateLink.SCHEME}://${TemplateLink.HOST}", ignoreCase = true)) {
@@ -44,7 +46,18 @@ object TagTapRouter {
             return TemplateLink.parse(dataString)?.let { TagTap.LogTemplate(it) } ?: TagTap.BrokenIntakeLink
         }
         if (!isTagAction) return TagTap.Ignore
-        return routeContent(TagContents.classify(records))
+        val content = TagContents.classify(records)
+        // The link is not always the first record (another app may have written a text record before it).
+        if (content !is TagContent.IntakeLink && content !is TagContent.IntakeUnknown) ownLinkIn(records)?.let { return it }
+        return routeContent(content)
+    }
+
+    /** Our meal link in any record of the message, not only the first; null when none holds one. */
+    private fun ownLinkIn(records: List<RawRecord>): TagTap? {
+        val uri = records.firstNotNullOfOrNull { r ->
+            TagContents.uriOf(r)?.takeIf { it.startsWith("${TemplateLink.SCHEME}://${TemplateLink.HOST}", ignoreCase = true) }
+        } ?: return null
+        return TemplateLink.parse(uri)?.let { TagTap.LogTemplate(it.lowercase()) } ?: TagTap.BrokenIntakeLink
     }
 
     /** Routes what a tag was found to hold (read from the tag itself, or classified from its records). */
