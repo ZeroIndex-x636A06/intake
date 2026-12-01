@@ -33,7 +33,11 @@ class RestAndClockTest {
         assertThat(RestRules.presets.first()).isEqualTo(RestRules.NO_TIMER)
         assertThat(RestRules.presets.last()).isEqualTo(RestRules.MAX_SECONDS)
         assertThat(RestSound.fromName("CHIME")).isEqualTo(RestSound.CHIME)
-        assertThat(RestSound.fromName("nope")).isEqualTo(RestSound.OFF)
+        assertThat(RestSound.fromName("nope")).isEqualTo(RestSound.DEFAULT)
+        // Never saved: the new default (on). Saved as Off by the person: stays Off.
+        assertThat(RestSound.fromName(null)).isEqualTo(RestSound.DEFAULT)
+        assertThat(RestSound.DEFAULT).isNotEqualTo(RestSound.OFF)
+        assertThat(RestSound.fromName("OFF")).isEqualTo(RestSound.OFF)
     }
 
     @Test

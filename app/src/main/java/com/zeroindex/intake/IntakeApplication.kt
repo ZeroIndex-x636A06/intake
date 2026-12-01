@@ -39,9 +39,16 @@ class IntakeApplication : Application(), Configuration.Provider {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { settingsRepository.settings.first() }
         // A workout notification left over from a process that died (or a session ended elsewhere) is taken down at start.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
-            val active = runCatching { training.activeSession()?.id }
+            val session = runCatching { training.activeSession() }
+            val active = session.map { it?.id }
             if (active.isSuccess && com.zeroindex.intake.domain.task.WorkoutLiveTap.isStale(active.getOrNull())) {
                 com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(this@IntakeApplication)
+            }
+            // A workout still in progress when the process was (re)started: its notification and foreground service come back
+            // now, not only once the workout screen is opened.
+            session.getOrNull()?.let { s ->
+                val name = runCatching { s.programDayId?.let { training.dayName(it) } }.getOrNull() ?: "Workout"
+                com.zeroindex.intake.timer.WorkoutLiveUpdate.restoreAtLaunch(this@IntakeApplication, s.id, name, s.startedAt)
             }
         }
         // An export that was running when the app was force-stopped is settled now (partial file cleared, failure shown), at launch

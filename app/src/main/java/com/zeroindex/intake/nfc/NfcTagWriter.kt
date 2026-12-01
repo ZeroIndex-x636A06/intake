@@ -53,8 +53,17 @@ object NfcTagWriter {
             val ndef = Ndef.get(tag)
             if (ndef != null) {
                 ndef.use {
-                    it.connect()
-                    val msg = it.ndefMessage
+                    // The message the system read when it found the tag is kept on the Tag. If the card has already moved
+                    // out of range by the time this runs (the app was still starting), that copy is still good to log from.
+                    val cached = it.cachedNdefMessage
+                    val msg = try {
+                        it.connect()
+                        it.ndefMessage
+                    } catch (e: IOException) {
+                        cached ?: throw e
+                    } catch (e: SecurityException) {
+                        cached ?: throw e
+                    }
                     val records = msg?.records?.map { r -> RawRecord(r.tnf.toInt(), r.type, r.payload) }.orEmpty()
                     TagReadResult.Read(uid, TagContents.classify(records, msg?.byteArrayLength ?: 0))
                 }
