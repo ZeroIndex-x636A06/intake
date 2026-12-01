@@ -27,6 +27,35 @@ class ServingDisplayTest {
     }
 
     @Test
+    fun `common units are pluralised and grams and ml are not`() {
+        assertThat(ServingDisplay.line("1 breast (120 g)", 120.0, 2.0)).isEqualTo("2 breasts (240 g) · 2 servings")
+        assertThat(ServingDisplay.line("1 breast (120 g)", 120.0, 0.25)).isEqualTo("0.25 breasts (30 g) · 0.25 servings")
+        assertThat(ServingDisplay.line("2 pieces", null, 0.5)).isEqualTo("1 piece · 0.5 servings")
+        assertThat(ServingDisplay.line("1 piece", null, 3.0)).isEqualTo("3 pieces · 3 servings")
+        assertThat(ServingDisplay.line("1 cup (240 g)", 240.0, 2.0)).isEqualTo("2 cups (480 g) · 2 servings")
+        assertThat(ServingDisplay.line("1 medium (118 g)", 118.0, 2.0)).isEqualTo("2 medium (236 g) · 2 servings")
+        assertThat(ServingDisplay.line("2 tbsp (32 g)", 32.0, 2.0)).isEqualTo("4 tbsp (64 g) · 2 servings")
+        assertThat(ServingDisplay.line("100 g", 100.0, 2.0)).isEqualTo("200 g · 2 servings")
+    }
+
+    @Test
+    fun `the meal row text leaves the serving count to the stepper`() {
+        val v = EntryPortion.of(grams = 240.0, servingGrams = 120.0, servings = null, label = "1 breast (120 g)")
+        assertThat(v.text).isEqualTo("2 breasts (240 g)")
+        assertThat(v.quantity).isEqualTo("2")
+        assertThat(EntryPortion.of(grams = 30.0, servingGrams = 120.0, servings = null, label = "1 breast (120 g)").text).isEqualTo("0.25 breasts (30 g)")
+    }
+
+    @Test
+    fun `Today's row text matches the Meal screen's serving words`() {
+        assertThat(EntryPortion.rowText(118.0, 118.0, null, "1 medium (118 g)")).isEqualTo("1 medium (118 g)")
+        assertThat(EntryPortion.rowText(150.0, null, null, null)).isEqualTo("150 g")
+        assertThat(EntryPortion.rowText(null, null, null, null)).isNull()
+        assertThat(EntryPortion.labelOf("2 servings · macros estimated", 2.0, "1 cup")).isNull()
+        assertThat(EntryPortion.labelOf(null, null, "1 cup")).isEqualTo("1 cup")
+    }
+
+    @Test
     fun `no count in the label means no piece count is invented`() {
         assertThat(ServingDisplay.line("Large", 162.0)).isEqualTo("1 serving (162 g)")
         assertThat(ServingDisplay.line("Large", null)).isEqualTo("1 serving")
@@ -54,7 +83,7 @@ class ServingDisplayTest {
     @Test
     fun `the weight is written in the persons unit`() {
         val oz = ServingDisplay.Weight { "${Math.round(it / 28.35 * 10) / 10.0} oz" }
-        assertThat(ServingDisplay.line("1 cup (240 g)", 240.0, 1.0, oz)).isEqualTo("1 cup (8.5 oz)")
+        assertThat(ServingDisplay.line("1 cup (240 g)", 240.0, 1.0, weight = oz)).isEqualTo("1 cup (8.5 oz)")
     }
 
     @Test
@@ -99,7 +128,7 @@ class ServingDisplayTest {
         assertThat(v.mode).isEqualTo(EntryPortion.Mode.SERVINGS_OF_GRAMS)
         assertThat(v.servings).isEqualTo(2.0)
         assertThat(v.quantity).isEqualTo("2")
-        assertThat(v.text).isEqualTo("20 Chicken McNuggets (324 g) · 2 servings")
+        assertThat(v.text).isEqualTo("20 Chicken McNuggets (324 g)")
         assertThat(v.wholeSteps).isTrue()
         assertThat(v.canStep).isTrue()
     }
@@ -109,7 +138,7 @@ class ServingDisplayTest {
         val v = EntryPortion.of(grams = 150.0, servingGrams = 100.0, servings = null, label = "100 g")
         assertThat(v.servings).isEqualTo(1.5)
         assertThat(v.wholeSteps).isFalse()
-        assertThat(v.text).isEqualTo("150 g · 1.5 servings")
+        assertThat(v.text).isEqualTo("150 g")
     }
 
     @Test

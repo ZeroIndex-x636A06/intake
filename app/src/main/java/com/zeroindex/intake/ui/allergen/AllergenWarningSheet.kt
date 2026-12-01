@@ -289,7 +289,7 @@ fun AllergenWarningSheet(
 
 /** The 40 x 5 grabber of the mockup, in place of the stock drag handle. */
 @Composable
-private fun SheetGrabber() {
+internal fun SheetGrabber() {
     Box(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp),
         contentAlignment = Alignment.Center,

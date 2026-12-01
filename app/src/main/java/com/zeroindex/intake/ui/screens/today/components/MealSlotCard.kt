@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.today.components
 
+import com.zeroindex.intake.domain.food.EntryPortion
+import com.zeroindex.intake.domain.food.ServingDisplay
 import com.zeroindex.intake.domain.units.KcalFormat
 import com.zeroindex.intake.domain.nutrition.CoreMacro
 import com.zeroindex.intake.domain.nutrition.Unlisted
@@ -63,6 +65,7 @@ fun MealSlotCard(
     onEntrySwipedToCopy: (FoodLogEntity) -> Unit,
     modifier: Modifier = Modifier,
     onSaveAsTemplate: (() -> Unit)? = null,
+    weight: ServingDisplay.Weight = ServingDisplay.GRAMS,
 ) {
     val slotName = slotUi.slot.displayName()
     val addLabel = if (slotUi.slot == MealSlot.DRINKS) "Log a drink" else "Log food"
@@ -105,6 +108,7 @@ fun MealSlotCard(
                 slotUi.entries.forEach { entry ->
                     SwipeableEntryRow(
                         entry = entry,
+                        weight = weight,
                         onLongPress = { onEntryLongPress(entry) },
                         onSwipedToCopy = { onEntrySwipedToCopy(entry) },
                     )
@@ -123,6 +127,7 @@ fun MealSlotCard(
 
 @Composable
 private fun SwipeableEntryRow(
+    weight: ServingDisplay.Weight,
     entry: FoodLogEntity,
     onLongPress: () -> Unit,
     onSwipedToCopy: () -> Unit,
@@ -164,16 +169,18 @@ private fun SwipeableEntryRow(
                 )
             }
         },
-        content = { EntryRow(entry = entry, onLongPress = onLongPress) },
+        content = { EntryRow(entry = entry, weight = weight, onLongPress = onLongPress) },
     )
 }
 
 @Composable
-private fun EntryRow(entry: FoodLogEntity, onLongPress: () -> Unit) {
+private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, onLongPress: () -> Unit) {
     // The name with its portion, then the energy and protein in a small line below (the mockup's Meals rows).
     val name = buildString {
         append(entry.foodNameAtLog)
-        entry.quantityGrams?.let { append(" · ${it.roundToInt()} g") }
+        // The same serving words as the Meal screen ("1 medium (118 g)"), not bare grams.
+        EntryPortion.rowText(entry.quantityGrams, entry.servingGrams, entry.servings, entry.servingLabelAtLog, weight)
+            ?.let { append(" · $it") }
         if (entry.wasEdited) append(" · edited")
     }
     Column(

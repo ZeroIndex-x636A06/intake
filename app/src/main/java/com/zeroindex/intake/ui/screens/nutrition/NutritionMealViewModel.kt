@@ -155,7 +155,7 @@ class NutritionMealViewModel @Inject constructor(
         // of it, and a recipe's "2 servings" label is a count, not a description (the count is kept in `servings`).
         val rawLabel = AllergenOverride.stripNoteOrNull(e.servingLabelAtLog)
         val countLabel = rawLabel?.let { Regex("""^\d+(\.\d+)? servings?\b""").containsMatchIn(it) } == true
-        val label = if (countLabel && e.servings != null) null else rawLabel ?: food?.servingLabel
+        val label = EntryPortion.labelOf(e.servingLabelAtLog, e.servings, food?.servingLabel)
         val view = EntryPortion.of(
             grams = e.quantityGrams,
             servingGrams = e.servingGrams ?: food?.servingSizeGrams?.takeIf { it > 0 },

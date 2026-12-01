@@ -756,9 +756,9 @@ private fun weightDescription(state: ProgressUiState, unitLabel: String): String
         append("Weight trend ${format(state.settings.weightUnit.fromKg(trend))} $unitLabel")
         if (weekly != null) {
             val direction = if (weekly < 0) "down" else "up"
-            append(", $direction ${format(abs(state.settings.weightUnit.fromKg(weekly)))} $unitLabel per week over the last four weeks")
+            append(", $direction ${format(abs(state.settings.weightUnit.fromKg(weekly)))} $unitLabel per week")
         }
-        if (weekly != null) append(", from ${state.rateWeighIns} weigh-ins.") else append(".")
+        if (weekly != null) append(", from the ${state.rateWeighIns} weigh-ins of the last four weeks (28 days; the chart range can reach further back).") else append(".")
     }
 }
 

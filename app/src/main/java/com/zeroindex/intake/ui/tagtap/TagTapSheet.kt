@@ -65,7 +65,12 @@ fun TagTapSheet(
     onLog: (confirmed: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    // The stock drag handle carries a "Drag handle" tooltip that stuck on screen (QA 21); the plain grabber has none.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { com.zeroindex.intake.ui.allergen.SheetGrabber() },
+    ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(IntakeSpacing.ScreenGutter).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),

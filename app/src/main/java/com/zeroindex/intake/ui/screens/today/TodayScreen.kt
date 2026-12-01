@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.today
 
+import com.zeroindex.intake.domain.food.ServingDisplay
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -461,6 +462,7 @@ private fun LazyListScope.mealItems(
             onEntryLongPress = onEntryLongPress,
             onEntrySwipedToCopy = onEntrySwipedToCopy,
             onSaveAsTemplate = if (slotUi.slot == MealSlot.DRINKS) null else ({ onSaveTemplate(slotUi.slot) }),
+            weight = ServingDisplay.Weight { state.settings.portionUnit.format(it) },
         )
     }
 }

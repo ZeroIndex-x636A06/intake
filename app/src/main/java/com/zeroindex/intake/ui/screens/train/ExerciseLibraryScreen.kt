@@ -99,7 +99,8 @@ fun ExercisesSection(
             val search = rememberSyncedText(state.query, viewModel::setQuery)
             OutlinedTextField(
                 state = search.box,
-                placeholder = { Text("Search ${state.total} exercises") },
+                // The same count as the list header below (what the filters leave), not the whole catalog.
+                placeholder = { Text("Search ${state.shown.size} ${if (state.showHidden) "hidden " else ""}${if (state.shown.size == 1) "exercise" else "exercises"}") },
                 leadingIcon = { Icon(IntakeIcons.Search, contentDescription = null, modifier = Modifier.size(IconSize.Default)) },
                 trailingIcon = {
                     if (search.box.text.isNotEmpty()) {

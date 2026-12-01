@@ -33,6 +33,7 @@ object ServingDisplay {
         "piece", "slice", "cup", "packet", "pack", "bar", "can", "bottle", "glass", "cookie", "egg", "patty", "fillet", "serving",
         "sandwich", "scoop", "handful", "stick", "container", "pouch", "link", "strip", "wing", "nugget", "roll", "biscuit",
         "cracker", "chip", "sachet", "tablet", "capsule", "square", "ball", "burger", "taco", "wrap", "tin", "carton", "bag", "box",
+        "breast", "thigh", "drumstick", "leg", "fruit", "slab", "pancake", "waffle", "muffin", "bun", "meatball", "sausage", "shrimp",
         "tbsp", "tsp", "oz", "g", "ml",
     )
     private val UNCHANGING = setOf("tbsp", "tsp", "oz", "g", "ml")
@@ -69,20 +70,26 @@ object ServingDisplay {
      * servings". Without a count: "1 serving (162 g)", "2 servings (324 g)", "1 serving". A bare weight label is the weight
      * itself: "100 g", then "150 g · 1.5 servings".
      */
-    fun line(label: String?, servingGrams: Double?, servings: Double = 1.0, weight: Weight = GRAMS): String {
+    fun line(
+        label: String?,
+        servingGrams: Double?,
+        servings: Double = 1.0,
+        showServings: Boolean = true,
+        weight: Weight = GRAMS,
+    ): String {
         val n = servings.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
         val unitWeight = servingGrams(label, servingGrams)
         val one = abs(n - 1.0) < 0.005
         val servingsText = "${number(n, 2)} ${if (one) "serving" else "servings"}"
         if (BARE_MEASURE.matches(measureOf(label))) {
             val w = unitWeight?.let { weight.text(it * n) } ?: return servingsText
-            return if (one) w else "$w · $servingsText"
+            return if (one || !showServings) w else "$w · $servingsText"
         }
         val weightText = unitWeight?.let { " (${weight.text(it * n)})" }.orEmpty()
         val c = counted(label) ?: return "$servingsText$weightText"
         val total = c.count * n
         val words = "${number(total, 2)} ${noun(c.noun, total)}"
-        return if (one) "$words$weightText" else "$words$weightText · $servingsText"
+        return if (one || !showServings) "$words$weightText" else "$words$weightText · $servingsText"
     }
 
     /** The second line of a food row: "McDonald's · 10 Chicken McNuggets (162 g) · 410 kcal". Parts that are not known are left out. */
@@ -182,12 +189,39 @@ object EntryPortion {
         val servingGrams: Double?,
         /** Whole-serving steps (a serving-based food) or half-serving steps (a gram-based one). */
         val wholeSteps: Boolean,
-        /** The row's serving text: "10 Chicken McNuggets (162 g)", "20 Chicken McNuggets (324 g) · 2 servings". */
+        /** The row's serving text: "10 Chicken McNuggets (162 g)", "20 Chicken McNuggets (324 g)" (the stepper already shows the serving count). */
         val text: String,
         /** The middle of the stepper: "2", "1.5", or the grams for a gram-stepped entry. Null when it cannot step. */
         val quantity: String?,
     ) {
         val canStep: Boolean get() = mode != Mode.NONE
+    }
+
+    private val COUNT_LABEL = Regex("""^\d+(\.\d+)? servings?\b""")
+
+    /**
+     * The serving's own words for an entry: what was written at log time with any "Logged despite" note removed, else the
+     * food's label. A recipe's "2 servings" label is a count, not a description, so it is dropped when [servings] is kept.
+     */
+    fun labelOf(loggedLabel: String?, servings: Double?, foodLabel: String?): String? {
+        val raw = com.zeroindex.intake.domain.allergen.AllergenOverride.stripNoteOrNull(loggedLabel)
+        val countLabel = raw?.let { COUNT_LABEL.containsMatchIn(it) } == true
+        return if (countLabel && servings != null) null else raw ?: foodLabel
+    }
+
+    /**
+     * The serving text a compact row (Today's meal cards) shows for a logged entry, the same words as the Meal screen's row:
+     * "1 medium (118 g)". Null when the entry kept no portion at all.
+     */
+    fun rowText(
+        grams: Double?,
+        servingGrams: Double?,
+        servings: Double?,
+        loggedLabel: String?,
+        weight: ServingDisplay.Weight = ServingDisplay.GRAMS,
+    ): String? {
+        val v = of(grams, servingGrams, servings, labelOf(loggedLabel, servings, null), weight)
+        return if (v.mode == Mode.NONE) null else v.text
     }
 
     fun of(
@@ -202,7 +236,7 @@ object EntryPortion {
         val whole = !ServingDisplay.isMeasureOnly(label)
         if (g != null && sg != null) {
             val s = g / sg
-            return View(Mode.SERVINGS_OF_GRAMS, s, sg, whole, ServingDisplay.line(label, sg, s, weight), ServingDisplay.number(s, 2))
+            return View(Mode.SERVINGS_OF_GRAMS, s, sg, whole, ServingDisplay.line(label, sg, s, showServings = false, weight = weight), ServingDisplay.number(s, 2))
         }
         if (g != null) {
             val w = weight.text(g)
@@ -210,7 +244,7 @@ object EntryPortion {
         }
         val n = servings?.takeIf { it.isFinite() && it > 0.0 }
         if (n != null) {
-            return View(Mode.SERVINGS_COUNT, n, sg, true, ServingDisplay.line(label, servingGrams, n, weight), ServingDisplay.number(n, 2))
+            return View(Mode.SERVINGS_COUNT, n, sg, true, ServingDisplay.line(label, servingGrams, n, showServings = false, weight = weight), ServingDisplay.number(n, 2))
         }
         return View(Mode.NONE, null, null, whole, label?.takeIf { it.isNotBlank() } ?: "1 serving", null)
     }
