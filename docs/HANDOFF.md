@@ -1,55 +1,64 @@
 # Handoff: where to pick up
 
-Last updated 2026-11-23 by the integration agent (design v6 merged). If you are a new agent, read this first, then `CLAUDE.md`.
+Last updated 2026-12-01 by the coordinating session. If you are a new agent, read this first, then `CLAUDE.md`,
+`RESUME.md` (top sections) and the last two passes in `docs/QA-LOG.md`.
 
 ## 1. Where things stand
 
-**Branches**
-- `claude/optimistic-noether-fullk5` holds the latest work, head `06871e3`. Round 3 (phone feedback) is merged on it; see
-  `RESUME.md` (first section) and `docs/R3-BACKLOG.md`. Verified there: 1599 unit tests, 0 lint errors (app and wear).
-- `main` and `claude/app-build-k2ag1d` still need the merge. This session can only push its own branch, so the merge into
-  `claude/app-build-k2ag1d` (then `main`) is still to do. Re-verify after merging.
-- `agent/nutrition-wip` and `agent/train-wip` are fully merged and can be deleted.
+**Branch.** All current work is on `claude/optimistic-noether-fullk5`. `main` and `claude/app-build-k2ag1d` are far behind
+and still need the merge (this line of sessions could only push its own branch). The user's priority order: **finish the
+Personal edition**, then the future-features list, then rework the Public edition. Issue reporting is deferred by the user.
 
-**The app today**
-- Design v6 ("Ink and Lime", `docs/briefs/DESIGN-V6.md`) is merged on `claude/optimistic-noether-fullk5` with all groups: theme and fonts (Inter, Space Grotesk), Today, Food, Train, Insights, You and Settings, allergens, the plan screens and the watch. Verified by compile, unit tests, lint and the sync server tests only. **Not seen on the emulator or a device.** The mockup deviations the groups reported are listed in `RESUME.md` (first section). Next step: an emulator pass over every screen (light and dark, font scale 1.5, landscape), then an owner phone test of the preview APKs.
-- Navigation (design v6, branch `agent/design-v6-nav`): a static five-slot dock, Today · Food · + · Train · Insights, with You behind the avatar. The + opens the Quick log sheet (`ui/quicklog`); Food has Diary / Plan / Recipes / Library segments (`ui/foodtab`). Routes keep their old names (`Nutrition`, `Progress`). The drag-select pill (`FloatingPillBar`, `PillGeometry`, `PillBackdrop`) is deleted.
-- Nutrition and Train are rebuilt to the Option A frames; Videos is in Train. What the briefs asked for and was left out is
-  listed in `RESUME.md`.
-- The main flows have been walked on an emulator (list in `RESUME.md`). Nothing has been seen on a real phone yet.
-- Builds: `:app:assemblePreview` makes "Intake Preview" (`com.zeroindex.intake.preview`), which installs beside the released
-  app and beside a debug build.
+**Last build the user has on their phone:** preview versionCode `26113019` (schema 8), signed with the preview key below.
 
-**Design source of truth**
-- `design/mockup-v5/option-a.html`, plus the frames in `design/mockup-v5/shots/a-*.png`.
-- The user chose Option A ("probably the best so far"). They plan per-page adjustments after the build.
-- Spec: `docs/IA-v5.md`, where §9 wins over earlier sections.
-- `docs/FEEDBACK-R2.md` holds the decisions, including that Videos uses a key.
-- `docs/SETTINGS-INVENTORY.md` lists every setting.
+**Preview signing key (important).** Preview APKs are signed with the container's debug keystore, SHA-256 digest
+`beead0dc2df4cb52e53d37c3fac807a3b52955d327b63edc7d0c7b0de9cb2b5a`. A fresh container makes a new debug key, and an APK
+signed with it will NOT install over the user's preview (they would lose the preview's data). The user was sent the key
+file (`preview-signing-debug.keystore`, standard debug passwords `android`/`androiddebugkey`). In a new container, ask the
+user to upload it and copy it to `~/.android/debug.keystore` BEFORE building, then check the digest with
+`/root/android-sdk/build-tools/37.0.0/apksigner verify --print-certs <apk>`. Never commit it.
+
+**Preview delivery routine.** `flock /root/gradle.lock sh -c './gradlew --no-parallel --max-workers=1 :app:assemblePreview :wear:assemblePreview'`;
+versionCode is `yyMMddHH` (from a ValueSource, so it refreshes even with the configuration cache). Copy to
+`release/intake-preview.apk` and `release/intake-wear-preview.apk` (git-ignored), verify the signer digest, smoke-test on
+the emulator (install over the previous build with data, launch, no FATAL), then send both with SHA-256 hashes and a
+short phone test list.
+
+**What is new since 26113019 (on the branch tip, schema 9, `MIGRATION_8_9`), not yet seen on a phone:**
+- Whole-workout Live Update (TimerService, specialUse foreground service for the whole session; notification ids 3001
+  live and 3002 rest done; Log set, −15/+30/Skip actions; debug logcat tag `IntakeLive`). Uses
+  `NotificationCompat.ProgressStyle` + `setRequestPromotedOngoing`. **The user reports it does not show in the Samsung Now
+  Bar**; this may be gated by Samsung to certain apps (unconfirmed). A Settings link opens
+  `ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`.
+- Rest-end beep on by default (still adjustable).
+- NFC: cold-start tap opens the log sheet on the first tap (`domain/nfc/TapPrompt.kt`, `ui/tagtap`), allergen conflict
+  shown in the sheet with "Log anyway" (records "Logged despite: …").
+- Food UX: +/− quantity stepper on rows, real serving text ("10 Chicken McNuggets"), Log food from a meal shows a meal bar
+  (unified flow), allergen badges hidden when the user has no allergies, macros in P/C/F order, macro-vs-eaten note only
+  when the gap is over max(5%, 15 kcal).
+- Exercise picker fling bounce fix (`Modifier.sheetListScrollGuard`, likely cause, not proven) and Add-your-own Saving state.
+- Cook mode step timers (`CookTimerService`, declared in the manifest as specialUse).
+
+**QA status.** Passes 16–19 are in `docs/QA-LOG.md` with screenshots in `design/qa/passNN/`. Pass 20 was lost to a
+container restart. **Pass 21 is in progress**: section 1 (upgrade v8→v9 with realistic data) passed on the emulator;
+sections 2–4 (new features above, pass 19 retests, contextual sweep for numbers that don't add up) may or may not be
+written up — check the "Pass 21" section. The user wants the QA loop (find → fix → retest on the emulator) to continue
+until a pass is clean, including contextual issues, before the next preview is sent.
 
 ## 2. What to do next, in order
 
-1. **Owner tests the preview on the phone.** The preview APK and `release/SHA256SUMS-debug` are in `release/` (git-ignored).
-   The preview app has its own data, so it does not touch the installed app. A preview built in another container is signed
-   with a different debug key: uninstall the old preview before installing a new one.
-2. **Owner picks a food layout option.** The mockup is `design/mockup-r3/food-layout.png` (options 1, 2 and 3). Build only after
-   the choice (`docs/R3-BACKLOG.md`, item F).
-3. **Merge to the integration branch and `main`.** Merge `claude/optimistic-noether-fullk5` into `claude/app-build-k2ag1d`, run the
-   full verify, push, then fast-forward `main`.
-4. **Backlog**, from `docs/FEEDBACK-R2.md` and `docs/TASKS.md`:
-   - **Open Food Facts nutrition-label photo upload.** Real photos only, through the OFF image upload API (`imagefield=nutrition`), with the user's confirmation. We do not generate label images.
-   - **Restaurant menus "like Google shows".** Google has no public API and scraping it is against its terms. Do a web search through OpenRouter on tap to find the restaurant's own menu page or PDF, then run it through the existing menu pipeline. Say so plainly when nothing is found.
-   - **Training depth**, per `docs/research/LIFTOSAUR-NOTES.md`:
-     - a specific equipment taxonomy (about 45 items, with a "what I own" list);
-     - a diagram or icon for every piece of equipment (original art, or MIT/ISC icon sets);
-     - weighted muscles, if part 3 used the fallback;
-     - graphs and PR lists;
-     - supersets;
-     - a program "playground".
-   - A notification for the progress-photo reminder (today it only shows as a line on You).
-   - "Find anything" search (deferred by the user).
-   - Shared-element transitions, a watch rest ring, Health Connect HRV for the coach, and better ingredient groups for mixed recipes.
-5. **Release.** The user will generate a new signing keystore. The first release signed with it will not install over the existing app. The user must export, uninstall, install the new build, then import. Say this when you hand over that build.
+1. Finish QA pass 21 (whatever sections are missing), fix its findings with fix agents (few at a time), retest.
+2. Build the next preview with the user's key (above), smoke-test, send it with hashes and a phone test list: Live
+   notifications toggle and Now Bar, notification through sets and rests, Log set, NFC cold tap, allergen banner,
+   stepper / serving text / meal bar, picker fling, cook timers, beep with the screen off, schema 9 upgrade.
+3. Open questions for the user (ask, don't guess): meal-template photos (needs a schema change) or a photo borrowed from
+   one of the meal's foods; a true "repeat" entry in Add exercise; Monday-first date pickers; water presets; "Match
+   wallpaper" (the user noticed none of their other apps follow it).
+4. Later: openGym tiers 2–4, the future-features list, issue reporting, then the Public edition. The older backlog
+   (Open Food Facts label upload, restaurant menus, training depth, …) is in `docs/TASKS.md` and `docs/FEEDBACK-R2.md`.
+5. Merge to `claude/app-build-k2ag1d` and `main` (with permission), full verify first.
+6. **Release.** The user will generate a new signing keystore. The first release signed with it will not install over
+   the existing app: export, uninstall, install, import. Say this when you hand over that build.
 
 ## 3. How the user likes to work
 
@@ -76,8 +85,24 @@ A fresh container has none of this; the last session rebuilt it in about 20 minu
   `repo.maven.apache.org` with curl, and a Gradle init script (`~/.gradle/init.d/`) that points every
   `repo.maven.apache.org` repository at it (plugin management, dependency resolution and buildscript). Then Gradle works
   online with no `--offline` and no hand-seeded jars. Both files are in `tools/cloud/`, with the emulator driver.
-- **Gradle.** `--no-parallel --max-workers=2` (3 when nothing else runs). When several agents share the machine, run every
-  build through one lock: `flock /root/gradle.lock ./gradlew ...`.
+- **Gradle.** `--no-parallel --max-workers=1`, and every build through one lock:
+  `flock /root/gradle.lock sh -c './gradlew ...'`. Copy `tools/cloud/user-gradle.properties` to `~/.gradle/gradle.properties`
+  (caps Gradle at 2.5 GB and the Kotlin daemon at 1.5 GB).
+- **Memory (the container has died several times).** 15 GB RAM, 4 cores, **no swap**. Gradle + Kotlin daemon + lint +
+  the emulator + several agents ran it out of memory, which killed the session and lost a whole QA pass. Rules:
+  - Start the watchdog in every new container: `setsid nohup tools/cloud/memguard.sh >/dev/null 2>&1 </dev/null &`
+    (copy it to `/root/` first if you like). It makes builds and the emulator the OOM killer's first victims, kills the
+    Kotlin/Gradle daemons when available memory drops under ~900 MB, and logs samples to `/root/memguard.samples`
+    and events to `/root/memguard.log`.
+  - Never run Gradle while the emulator is up. Build every APK first, `./gradlew --stop`, then boot the emulator with
+    `-memory 2048`.
+  - Run at most two or three agents at once; each agent should keep one shell wait at a time.
+  - QA agents commit and push their log after every test area, so a restart loses at most one area.
+- **Idle shutdown.** When nothing runs (e.g. every agent is waiting on the usage limit), the platform reclaims the
+  container. Background processes (mirror, emulator, watchdog) are then gone and must be restarted; `/root` files survive
+  a restart of the same session but not a new session.
+- **Disk.** The session allowance is about 39 GB; worktree `build/` and `.gradle/` dirs fill it. Delete them in finished
+  agent worktrees (`.claude/worktrees/*/build`, `*/app/build`, `*/wear/build`, `*/.gradle`).
 - **Emulator.** There is no KVM, so it runs on software emulation: `sdkmanager "emulator"
   "system-images;android-30;default;x86_64"`, an AVD from that image, and
   `emulator -avd <name> -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel off`.

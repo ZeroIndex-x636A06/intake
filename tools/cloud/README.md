@@ -10,3 +10,6 @@ Only for building and testing in a cloud container. Nothing here ships in the ap
 - `start-emu.sh [avd]`, `emu-ready.sh`: start the emulator detached (default AVD `phone30`) and wait until it is stable. Copy to `/root/`
   if you want the short paths. `phone35` exists but needs about 7.4 GB free to start; see `tools/qa/README.md`.
 - QA playbook, seed and checklist: `tools/qa/`.
+- `memguard.sh`: memory watchdog. Start it in every container (`setsid nohup tools/cloud/memguard.sh >/dev/null 2>&1 </dev/null &`).
+  It makes Gradle and the emulator the OOM killer's first victims and kills the build daemons when memory runs low.
+- `user-gradle.properties`: copy to `~/.gradle/gradle.properties` to cap Gradle and Kotlin daemon memory.
