@@ -47,6 +47,9 @@ enum class RestSound(val label: String) {
     ;
 
     companion object {
-        fun fromName(name: String?): RestSound = entries.firstOrNull { it.name == name } ?: OFF
+        /** On by default. A person who chose Off has "OFF" stored, which is kept; only a never-saved value gets this. */
+        val DEFAULT = BEEP
+
+        fun fromName(name: String?): RestSound = entries.firstOrNull { it.name == name } ?: DEFAULT
     }
 }

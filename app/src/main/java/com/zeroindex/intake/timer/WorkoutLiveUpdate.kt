@@ -9,8 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.zeroindex.intake.BuildConfig
 import com.zeroindex.intake.R
 import androidx.core.graphics.drawable.IconCompat
 import com.zeroindex.intake.domain.task.EntryProgress
@@ -20,6 +23,7 @@ import com.zeroindex.intake.domain.task.PlannedSet
 import com.zeroindex.intake.domain.task.WorkoutLiveActions
 import com.zeroindex.intake.domain.task.WorkoutLiveBar
 import com.zeroindex.intake.domain.task.TaskLink
+import com.zeroindex.intake.domain.task.WorkoutLivePresence
 import com.zeroindex.intake.domain.task.WorkoutLiveText
 import com.zeroindex.intake.domain.theme.NotificationAccent
 import com.zeroindex.intake.domain.training.RestRules
@@ -34,11 +38,13 @@ import com.zeroindex.intake.domain.units.WeightUnit
  *
  * It is posted when the workout's state changes (a set logged, an exercise picked, paused), and once a second by the
  * [TimerService] while a rest counts down (the clock is written into the title; no system chronometer). Nothing posts per second
- * between rests.
+ * between rests. The [TimerService] is held in the foreground for the whole session (see [TimerService.hold]), so the
+ * notification is a foreground-service notification from start to finish or discard, not only during a rest.
  */
 object WorkoutLiveUpdate {
     const val NOTIFICATION_ID = 3001
     const val CHANNEL_ID = "timers"
+    const val LOG_TAG = "IntakeLive"
 
     /** What the notification shows between rests. */
     data class Snapshot(
@@ -78,6 +84,9 @@ object WorkoutLiveUpdate {
     fun update(context: Context, snapshot: Snapshot) {
         if (guard.isEnded(snapshot.sessionId)) return
         last = snapshot
+        // The service keeps the notification up for the whole session (rest or no rest). Refused (app in the background): the
+        // plain post below still shows it, and the next state change asks again.
+        TimerService.hold(context)
         logGate.shown(plannedSetOf(snapshot, resting = false))
         val rest = TimerService.state.value
         if (rest.running || rest.paused) {
@@ -94,16 +103,76 @@ object WorkoutLiveUpdate {
         last = null
         // A rest still counting down for this workout must not alert after it ended.
         TimerService.cancelPendingAlert()
+        TimerService.release(context)
         manager(context).cancel(NOTIFICATION_ID)
     }
 
     /** False when the rest-done alert belongs to a workout that has ended (or none is open). */
     fun restAlertAllowed(): Boolean = guard.allowsRestAlert(last?.sessionId)
 
-    /** A rest ended or was stopped: the workout notification comes back. */
-    fun restore(context: Context) {
+    /** True while a workout (not ended) is known to this process: its notification belongs on screen. */
+    fun shown(): Boolean = last?.let { WorkoutLivePresence.shouldShow(it.sessionId, finished = false, endedByGuard = guard.isEnded(it.sessionId)) } == true
+
+    /** The workout's notification as it stands between rests: what the service shows when it enters the foreground and after a rest. */
+    fun buildCurrent(context: Context): Notification {
         val snapshot = last?.takeUnless { guard.isEnded(it.sessionId) }
-        if (snapshot != null) post(context, build(context, snapshot, rest = null)) else manager(context).cancel(NOTIFICATION_ID)
+        return build(context, snapshot, rest = null)
+    }
+
+    /**
+     * The app process started while [sessionId] is still in progress (it was killed, or the phone restarted): the notification
+     * and its service come back at once with the workout's name; the workout screen refines it as soon as it is open. Does nothing
+     * when this process already knows a workout or the session ended here.
+     */
+    fun restoreAtLaunch(context: Context, sessionId: String, workoutName: String, startedAtMs: Long) {
+        if (!WorkoutLivePresence.shouldRestoreAtLaunch(sessionId, guard.isEnded(sessionId), alreadyShowing = last != null)) return
+        val placeholder = Snapshot(
+            sessionId = sessionId, workoutName = workoutName, exercise = null, entries = emptyList(), currentIndex = 0,
+            startedAtMs = startedAtMs, pausedMs = 0L, pausedSince = null,
+        )
+        update(context, placeholder)
+    }
+
+    /** True when the system lets this app post promoted ("Live") notifications (Android 16 and later, and the person has them on). */
+    fun canPostPromoted(context: Context): Boolean = canPromote(context)
+
+    /** True on a device that has the "Live notifications" setting at all (Android 16+). */
+    fun promotionSettingsExist(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+
+    /** The system's "Live notifications" page for this app (Android 16+). Falls back to the app's notification settings. */
+    fun promotionSettingsIntent(context: Context): Intent {
+        val action = if (promotionSettingsExist()) Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS
+        return Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    private var lastLogged = ""
+    private var lastLoggedAt = 0L
+
+    /**
+     * Debug and preview builds only: one line saying whether Android thinks this notification can be promoted, whether this app may
+     * post promoted notifications, and whether the posted notification actually carries FLAG_PROMOTED_ONGOING. No personal data.
+     * Check with `adb logcat -s IntakeLive`. Repeats only when something changed, or every 30 s.
+     */
+    fun logPromotion(context: Context, notification: Notification) {
+        if (!BuildConfig.DEBUG) return
+        runCatching {
+            val api36 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+            val manager = manager(context)
+            val promotable = if (api36) notification.hasPromotableCharacteristics() else null
+            val allowed = if (api36) manager.canPostPromotedNotifications() else null
+            val posted = manager.activeNotifications.firstOrNull { it.id == NOTIFICATION_ID }?.notification
+            val flagged = if (api36 && posted != null) (posted.flags and Notification.FLAG_PROMOTED_ONGOING) != 0 else null
+            val line = "api=${Build.VERSION.SDK_INT} hasPromotableCharacteristics=$promotable canPostPromotedNotifications=$allowed " +
+                "postedFlagPromotedOngoing=$flagged requested=${notification.extras.getBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, false)} " +
+                "ongoing=${notification.flags and Notification.FLAG_ONGOING_EVENT != 0} foregroundService=${TimerService.isHolding()} " +
+                "channelImportance=${manager.getNotificationChannel(CHANNEL_ID)?.importance}"
+            val now = System.currentTimeMillis()
+            if (line != lastLogged || now - lastLoggedAt > 30_000) {
+                lastLogged = line
+                lastLoggedAt = now
+                Log.d(LOG_TAG, line)
+            }
+        }
     }
 
     /** The set "Log set" would log for [snapshot] right now, or null when the button is not offered. */
@@ -241,6 +310,7 @@ object WorkoutLiveUpdate {
             return
         }
         runCatching { manager(context).notify(NOTIFICATION_ID, notification) }
+        logPromotion(context, notification)
     }
 
     private fun ensureChannel(context: Context) {
