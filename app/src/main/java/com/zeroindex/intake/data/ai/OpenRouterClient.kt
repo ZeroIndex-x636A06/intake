@@ -2,6 +2,7 @@ package com.zeroindex.intake.data.ai
 
 import com.zeroindex.intake.domain.ai.AiFailureKind
 import com.zeroindex.intake.domain.ai.AiTimeout
+import com.zeroindex.intake.domain.ai.ChatReply
 import com.zeroindex.intake.domain.ai.RetryPolicy
 import com.zeroindex.intake.domain.ai.cost.AiMoney
 import java.io.IOException
@@ -60,6 +61,7 @@ class OpenRouterClient(
         private val JSON_MEDIA = "application/json".toMediaType()
         // OpenRouter's optional app attribution. Names the app, nothing more.
         private const val APP_TITLE = "Intake"
+        private const val RAW_HEAD_CHARS = 500
     }
 
     /** One derived client per patience level: same connection pool and interceptors, different timeouts. */
@@ -120,20 +122,24 @@ class OpenRouterClient(
             request.effectiveTimeout(),
         )
         val root = runCatching { json.parseToJsonElement(body).jsonObject }
-            .getOrElse { throw AiError.BadResponse("The reply was not JSON") }
+            .getOrElse { throw AiError.BadResponse("The reply was not JSON", reason = BadReason.FORMAT) }
         root["error"]?.let { throw errorFromBody(200, it) }
 
-        val message = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
-            ?: throw AiError.BadResponse("The reply had no message")
-        val content = message["content"].textContent()
+        val reply = ChatReply.parse(root)
+            ?: throw AiError.BadResponse("The reply had no message", reason = BadReason.EMPTY)
+        // An error object on the choice (finish_reason "error") is the provider failing, not the model answering.
+        reply.error?.let { throw errorFromBody(200, it) }
         val usage = root["usage"]?.jsonObject
         AiResponse(
-            content = content,
+            content = reply.text,
             model = root["model"]?.jsonPrimitive?.contentOrNull ?: request.model,
             costUsd = usage?.get("cost")?.jsonPrimitive?.doubleOrNull,
             promptTokens = usage?.get("prompt_tokens")?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
             completionTokens = usage?.get("completion_tokens")?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
             latencyMs = (System.nanoTime() - started) / 1_000_000,
+            finishReason = reply.finishReason,
+            refused = reply.refusal != null,
+            rawHead = body.take(RAW_HEAD_CHARS),
         )
     }
 
@@ -226,14 +232,6 @@ class OpenRouterClient(
                 put("max_content_tokens", maxContentTokens)
             }
         }
-    }
-
-    /** Content may come back as a string or as an array of text parts. */
-    private fun JsonElement?.textContent(): String = when (this) {
-        null -> ""
-        is JsonPrimitive -> contentOrNull.orEmpty()
-        is JsonArray -> joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
-        else -> ""
     }
 
     /**
@@ -383,7 +381,31 @@ data class AiResponse(
     val promptTokens: Int?,
     val completionTokens: Int?,
     val latencyMs: Long,
+    /** Why the model stopped ("stop", "length", ...), when the provider said. "length" means the token limit cut it off. */
+    val finishReason: String? = null,
+    /** The model declined in words instead of answering. */
+    val refused: Boolean = false,
+    /**
+     * The first characters of the raw response body, for the debug-only IntakeAI log. Never shown to the user and
+     * never written outside a debug build; it holds model text, not the key.
+     */
+    val rawHead: String = "",
 )
+
+/** Why a reply could not be used, in words fit for the user. The model's own text is never shown. */
+enum class BadReason(val message: String) {
+    TRUNCATED(
+        "The model's answer was cut off before it finished, even after a second try. " +
+            "Try again, or pick another model in Settings → AI.",
+    ),
+    EMPTY(
+        "The model returned no text, even after a second try. Try again, or pick another model in Settings → AI.",
+    ),
+    FORMAT(
+        "The model's answer could not be understood (it wasn't in the expected format), even after a second try. " +
+            "Try again, or pick another model in Settings → AI.",
+    ),
+}
 
 /** Failures, each with a message fit to show the user as-is. */
 sealed class AiError(override val message: String) : Exception(message) {
@@ -429,8 +451,8 @@ sealed class AiError(override val message: String) : Exception(message) {
      * The model's reply could not be read even after one repair attempt. [detail] and [raw] are for tests and
      * debugging only: the message is fixed text, because model text is never shown to the user.
      */
-    data class BadResponse(val detail: String, val raw: String? = null) :
-        AiError("The model's answer could not be understood, even after a second try. Try again, or pick another model in Settings → AI.")
+    data class BadResponse(val detail: String, val raw: String? = null, val reason: BadReason = BadReason.FORMAT) :
+        AiError(reason.message)
 
     /** What to record on the usage row when this is why a call failed. */
     val failureKind: AiFailureKind

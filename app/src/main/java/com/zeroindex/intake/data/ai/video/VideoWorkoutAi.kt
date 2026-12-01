@@ -5,20 +5,23 @@ import com.zeroindex.intake.data.ai.AiPart
 import com.zeroindex.intake.data.ai.S
 import com.zeroindex.intake.domain.ai.AiFeature
 import com.zeroindex.intake.domain.ai.AiTrigger
+import com.zeroindex.intake.domain.ai.WorkoutReplyNormalizer
 import com.zeroindex.intake.domain.videos.Chapter
 import com.zeroindex.intake.domain.videos.Transcript
 import com.zeroindex.intake.domain.videos.VideoMeta
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 @Serializable
 data class AiWorkoutExercise(
-    val name: String,
-    val sets: Int,
+    val name: String = "",
+    val sets: Int = 1,
     /** Reps per set, or 0 when the exercise is timed. */
-    val reps: Int,
+    val reps: Int = 0,
     /** Work seconds when timed, else null. */
     val seconds: Int? = null,
     val restSec: Int? = null,
@@ -27,7 +30,15 @@ data class AiWorkoutExercise(
 )
 
 @Serializable
-data class AiVideoWorkout(val exercises: List<AiWorkoutExercise>)
+data class AiVideoWorkout(val exercises: List<AiWorkoutExercise> = emptyList())
+
+/**
+ * Reads the model's workout leniently: a bare array, counts written as text ("3x10", "8-12", "AMRAP"), alternate
+ * field names and nulls all end up in the shape above (see [WorkoutReplyNormalizer]).
+ */
+object LenientVideoWorkoutSerializer : JsonTransformingSerializer<AiVideoWorkout>(AiVideoWorkout.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement = WorkoutReplyNormalizer.normalize(element)
+}
 
 /**
  * "Improve with AI" on Make this a workout. It runs only when the person taps that button, through the AI gateway (so the
@@ -46,7 +57,9 @@ class VideoWorkoutAi @Inject constructor(private val gateway: AiGateway) {
         val outcome = gateway.structured(
             feature = AiFeature.VIDEO_TO_WORKOUT,
             trigger = AiTrigger.USER_ACTION,
-            serializer = AiVideoWorkout.serializer(),
+            serializer = LenientVideoWorkoutSerializer,
+            // Room for a reasoning model to think and still finish a long list.
+            maxTokens = 6_000,
             schema = schema,
             system = SYSTEM,
             parts = listOf(

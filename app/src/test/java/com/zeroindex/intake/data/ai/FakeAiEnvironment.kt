@@ -20,6 +20,8 @@ class FakeAiEnvironment(
     var fallbacks: List<String> = emptyList(),
 ) : AiEnvironment {
     val records = mutableListOf<AiUsageRecord>()
+    val debugLines = mutableListOf<String>()
+    override fun debugLog(message: String) { debugLines += message }
     var failRecording = false
 
     override fun openRouterKey(): String? = key

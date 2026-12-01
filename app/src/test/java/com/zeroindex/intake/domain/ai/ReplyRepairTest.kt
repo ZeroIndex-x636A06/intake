@@ -95,4 +95,35 @@ class ReplyRepairTest {
     fun `a null where a default exists is coerced to the default`() {
         assertThat(ok("""{"items":[{"name":"a","tags":null}]}""").items.single().tags).isEmpty()
     }
+
+    @Test
+    fun `a bare top-level array is wrapped into the object that holds one list`() {
+        assertThat(ok("""[{"name":"a"},{"name":"b"}]""").items.map { it.name }).containsExactly("a", "b").inOrder()
+        assertThat(ok("Here you go:\n```json\n[{\"name\":\"a\"}]\n```").items).hasSize(1)
+    }
+
+    @Test
+    fun `comments are removed but slashes inside strings are kept`() {
+        val reply = "{\n // the menu\n \"items\": [ {\"name\": \"http://x.test/a\"} /* one */ ]\n}"
+        assertThat(ok(reply).items.single().name).isEqualTo("http://x.test/a")
+    }
+
+    @Test
+    fun `a small braced note before the answer does not hide it`() {
+        val reply = "I will use the {name} field. Final answer: {\"items\":[{\"name\":\"a\"}]}"
+        assertThat(ok(reply).items.single().name).isEqualTo("a")
+        val withArray = "See [1] below.\n{\"items\":[{\"name\":\"a\"},{\"name\":\"b\"}]}"
+        assertThat(ok(withArray).items).hasSize(2)
+    }
+
+    @Test
+    fun `a truncated array is cut off, not a partial success`() {
+        val result = decode("""[{"name":"a"},{"name":"b""") as ReplyDecode.Invalid
+        assertThat(result.error).contains("cut off")
+    }
+
+    @Test
+    fun `numbers sent as quoted strings are accepted`() {
+        assertThat(ok("""{"items":[{"name":"a","kcal":"10.5"}]}""").items.single().kcal).isEqualTo(10.5)
+    }
 }

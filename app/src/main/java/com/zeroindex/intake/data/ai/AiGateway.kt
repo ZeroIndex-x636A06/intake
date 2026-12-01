@@ -126,7 +126,8 @@ class AiGateway @Inject constructor(
             schema = schema,
             schemaName = task.name.lowercase(),
             tools = tools,
-            maxTokens = maxTokens ?: (task.typicalOutputTokens * 2),
+            // Reasoning models spend part of this on thinking before the answer, so it is generous: it is only a ceiling.
+            maxTokens = maxTokens ?: maxOf(task.typicalOutputTokens * 2, MIN_OUTPUT_TOKENS),
             privacy = env.policy().privacy,
             timeout = feature.timeout,
             // Unknown model (an override missing from the cached list) is tried strictly, as before.
@@ -141,19 +142,35 @@ class AiGateway @Inject constructor(
         settle(feature, trigger, usedRequest, first, success = false, failure = AiFailureKind.INVALID_OUTPUT)
 
         val error = (firstDecode as ReplyDecode.Invalid).error
-        val retryRequest = usedRequest.copy(
-            parts = parts + AiPart.Text(repairPrompt(first.content, error)),
-            // The answer already exists and only needs reshaping: do not pay for a second web search.
-            tools = emptyList(),
-        )
+        val firstReason = classify(first)
+        env.debugLog("first reply unusable ($firstReason, finish=${first.finishReason}, model=${first.model}): $error\n${first.rawHead}")
+        val retryRequest = if (firstReason == BadReason.FORMAT) {
+            usedRequest.copy(
+                parts = parts + AiPart.Text(repairPrompt(first.content, error)),
+                // The answer already exists and only needs reshaping: do not pay for a second web search.
+                tools = emptyList(),
+            )
+        } else {
+            // Cut off or empty: quoting the reply back would not help. Ask again with room to finish.
+            usedRequest.copy(maxTokens = usedRequest.maxTokens?.let { (it * 2).coerceAtMost(MAX_RETRY_OUTPUT_TOKENS) })
+        }
         val retry = send(feature, trigger, retryRequest)
         val retryDecode = ReplyRepair.decode(json, serializer, retry.content)
         if (retryDecode is ReplyDecode.Invalid) {
             settle(feature, trigger, retryRequest, retry, success = false, failure = AiFailureKind.INVALID_OUTPUT)
-            throw AiError.BadResponse(retryDecode.error, raw = retry.content)
+            val reason = classify(retry)
+            env.debugLog("second reply unusable ($reason, finish=${retry.finishReason}, model=${retry.model}): ${retryDecode.error}\n${retry.rawHead}")
+            throw AiError.BadResponse(retryDecode.error, raw = retry.content, reason = reason)
         }
         settle(feature, trigger, retryRequest, retry, success = true)
         return AiOutcome((retryDecode as ReplyDecode.Ok).value, retry.copy(costUsd = sum(first.costUsd, retry.costUsd)))
+    }
+
+    /** Why a reply that did not decode was unusable: cut off, empty, or in the wrong shape. */
+    private fun classify(r: AiResponse): BadReason = when {
+        r.content.isBlank() -> BadReason.EMPTY
+        r.finishReason.equals("length", ignoreCase = true) -> BadReason.TRUNCATED
+        else -> BadReason.FORMAT
     }
 
     /**
@@ -279,6 +296,10 @@ class AiGateway @Inject constructor(
 
     companion object {
         private const val MAX_ECHO_CHARS = 12_000
+
+        /** The least output allowance a structured call gets, so a reasoning model has room to think and then answer. */
+        const val MIN_OUTPUT_TOKENS = 2_000
+        private const val MAX_RETRY_OUTPUT_TOKENS = 16_000
 
         /** The chosen model plus at most two others, when a model has no provider for the privacy setting. */
         const val MAX_MODEL_ATTEMPTS = 3

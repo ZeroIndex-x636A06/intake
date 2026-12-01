@@ -55,6 +55,12 @@ interface AiEnvironment {
     suspend fun priceOf(modelId: String): ModelInfo?
     suspend fun spentSince(startMillis: Long): Double
     suspend fun record(record: AiUsageRecord, now: Long)
+
+    /**
+     * A debug-build-only line for the IntakeAI log tag: the start of a reply the app could not use. Release and
+     * preview builds must write nothing (it holds model text), so the default does nothing.
+     */
+    fun debugLog(message: String) {}
 }
 
 @Singleton
@@ -79,6 +85,10 @@ class DefaultAiEnvironment @Inject constructor(
     override fun enabledNow(): Boolean = enabledSnapshot
 
     override val strict: Boolean = com.zeroindex.intake.BuildConfig.DEBUG
+
+    override fun debugLog(message: String) {
+        if (com.zeroindex.intake.BuildConfig.DEBUG) android.util.Log.d("IntakeAI", message.take(700))
+    }
 
     override suspend fun policy(): AiPolicy {
         val s = settings.settings.first()
