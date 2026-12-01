@@ -86,6 +86,7 @@ fun ExercisesSection(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<ExerciseEntity?>(null) }
     var form by remember { mutableStateOf<FormTarget?>(null) }
+    var saving by remember { mutableStateOf(false) }
     // The library opens on what you can do with your own equipment; one tap on the chip shows everything.
     LaunchedEffect(Unit) { viewModel.setMyEquipment(true) }
 
@@ -188,11 +189,15 @@ fun ExercisesSection(
         ExerciseFormSheet(
             existing = (target as? FormTarget.Edit)?.exercise,
             viewModel = viewModel,
-            onDismiss = { form = null },
+            onDismiss = { if (!saving) form = null },
+            saving = saving,
             onSave = { f ->
-                val e = (target as? FormTarget.Edit)?.exercise
-                if (e == null) viewModel.add(f) else viewModel.update(e, f)
-                form = null
+                if (!saving) {
+                    saving = true
+                    val e = (target as? FormTarget.Edit)?.exercise
+                    val done = { saving = false; form = null }
+                    if (e == null) viewModel.add(f, onFinished = done) else viewModel.update(e, f, onFinished = done)
+                }
             },
         )
     }
