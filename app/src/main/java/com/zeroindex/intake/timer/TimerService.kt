@@ -11,12 +11,16 @@ import android.os.Build
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.IBinder
+import android.util.Log
+import com.zeroindex.intake.BuildConfig
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.zeroindex.intake.MainActivity
 import com.zeroindex.intake.R
+import com.zeroindex.intake.domain.task.TimerCommand
+import com.zeroindex.intake.domain.task.TimerForegroundPolicy
 import com.zeroindex.intake.domain.task.WorkoutLivePresence
 import com.zeroindex.intake.domain.training.RestRules
 import com.zeroindex.intake.domain.training.RestSound
@@ -49,37 +53,90 @@ class TimerService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        serviceAlive = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> {
-                val seconds = intent.getIntExtra(EXTRA_SECONDS, 0)
+        val command = when (intent?.action) {
+            null -> TimerCommand.RESTART
+            ACTION_START -> TimerCommand.START
+            ACTION_EXTEND -> TimerCommand.EXTEND
+            ACTION_PAUSE -> TimerCommand.PAUSE
+            ACTION_STOP -> TimerCommand.STOP
+            ACTION_HOLD -> TimerCommand.HOLD
+            ACTION_RELEASE -> TimerCommand.RELEASE
+            else -> TimerCommand.UNKNOWN
+        }
+        // Q21-4: a startForegroundService call must be answered by startForeground on EVERY path, within seconds. So the service
+        // enters the foreground before it looks at what the command asks (early returns, duplicates, stops, unknown actions),
+        // and leaves again below when nothing is left to hold.
+        if (TimerForegroundPolicy.mustEnterForeground(command)) ensureForeground()
+        when (command) {
+            TimerCommand.START -> {
+                val seconds = intent!!.getIntExtra(EXTRA_SECONDS, 0)
                 val label = intent.getStringExtra(EXTRA_LABEL) ?: "Rest"
                 val vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true)
                 val total = intent.getIntExtra(EXTRA_TOTAL, seconds).coerceAtLeast(seconds)
                 val sound = RestSound.fromName(intent.getStringExtra(EXTRA_SOUND))
-                if (seconds > 0) start(seconds, label, vibrate, total, sound) else stopSelf()
+                if (seconds > 0) start(seconds, label, vibrate, total, sound)
             }
-            ACTION_EXTEND -> extendRunning(intent.getIntExtra(EXTRA_SECONDS, 30))
-            ACTION_PAUSE -> pauseTimer()
-            ACTION_STOP -> stopTimer()
-            ACTION_HOLD -> hold()
-            ACTION_RELEASE -> release()
-            // A null intent is the system restarting the service after the process was killed while a workout was held. It must
-            // enter the foreground at once; the Application's restore fills in the workout's real text.
-            null -> hold()
-            else -> stopSelf()
+            TimerCommand.EXTEND -> extendRunning(intent!!.getIntExtra(EXTRA_SECONDS, 30))
+            TimerCommand.PAUSE -> pauseTimer()
+            TimerCommand.STOP -> stopTimer()
+            TimerCommand.HOLD -> holding = true
+            TimerCommand.RELEASE -> release()
+            // A null intent is the system restarting the service after the process was killed while a workout was held. It is
+            // already in the foreground (above); the Application's restore fills in the workout's real text, and a restart that
+            // finds no workout lets go again after a while.
+            TimerCommand.RESTART -> {
+                holding = true
+                watchStaleRestart()
+            }
+            TimerCommand.UNKNOWN -> Unit
         }
+        val restActive = _state.value.running || _state.value.paused
+        if (command != TimerCommand.RELEASE && TimerForegroundPolicy.shouldStop(holding, restActive)) shutDown()
         return if (holding) START_STICKY else START_NOT_STICKY
     }
 
-    /** The workout is in progress: this service stays in the foreground with the workout's notification, rest or no rest. */
-    private fun hold() {
-        holding = true
-        // A rest already counting down owns the notification; its end hands the slot back.
-        if (_state.value.running || _state.value.paused) return
-        enterForeground(WorkoutLiveUpdate.buildCurrent(this))
+    /** Foreground with whatever is true now (rest, else workout), at once and without ever throwing: the platform's deadline is short. */
+    private fun ensureForeground() {
+        val rest = _state.value
+        val notification = runCatching {
+            if (rest.running || rest.paused) WorkoutLiveUpdate.buildRest(this, rest.label, rest.remainingSeconds, rest.paused)
+            else WorkoutLiveUpdate.buildCurrent(this)
+        }.getOrElse { fallbackNotification() }
+        enterForeground(notification)
+    }
+
+    private fun fallbackNotification() =
+        NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_intake)
+            .setContentTitle("Workout in progress")
+            .setOngoing(true)
+            .setContentIntent(openApp())
+            .build()
+
+    private fun shutDown() {
+        foregroundEntered = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        notificationManager().cancel(NOTIFICATION_ID)
+        stopSelf()
+    }
+
+    private fun watchStaleRestart() {
+        val began = System.currentTimeMillis()
+        scope.launch {
+            while (isActive && holding) {
+                delay(5_000)
+                if (WorkoutLiveUpdate.shown()) return@launch
+                if (TimerForegroundPolicy.isStaleRestart(false, System.currentTimeMillis() - began)) {
+                    holding = false
+                    if (!(_state.value.running || _state.value.paused)) shutDown()
+                    return@launch
+                }
+            }
+        }
     }
 
     /** The workout ended: nothing is held any more. Whatever rest was running is over too. */
@@ -91,17 +148,25 @@ class TimerService : Service() {
             alertEpoch++
             _state.value = TimerState()
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        notificationManager().cancel(NOTIFICATION_ID)
-        stopSelf()
+        shutDown()
     }
 
     private fun enterForeground(notification: android.app.Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            foregroundEntered = true
+        } catch (e: RuntimeException) {
+            // Android 12+ refuses a foreground start from the background (and a missing permission or type refuses it too). The
+            // workout's notification is then a plain one; the app must not die for it.
+            foregroundEntered = false
+            runCatching { notificationManager().notify(NOTIFICATION_ID, notification) }
+            if (BuildConfig.DEBUG) Log.w(WorkoutLiveUpdate.LOG_TAG, "startForeground refused: $e")
         }
+        if (BuildConfig.DEBUG) Log.d(WorkoutLiveUpdate.LOG_TAG, "TimerService foreground=$foregroundEntered holding=$holding")
         WorkoutLiveUpdate.logPromotion(this, notification)
     }
 
@@ -112,6 +177,7 @@ class TimerService : Service() {
             WorkoutLivePresence.AfterRest.SHOW_WORKOUT -> enterForeground(WorkoutLiveUpdate.buildCurrent(this))
             WorkoutLivePresence.AfterRest.STOP -> {
                 holding = false
+                foregroundEntered = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 notificationManager().cancel(NOTIFICATION_ID)
             }
@@ -192,6 +258,8 @@ class TimerService : Service() {
     override fun onDestroy() {
         countdown?.cancel()
         scope.cancel()
+        serviceAlive = false
+        foregroundEntered = false
         super.onDestroy()
     }
 
@@ -313,6 +381,10 @@ class TimerService : Service() {
         /** True while the service is asked to stay in the foreground for a workout in progress. */
         @Volatile private var holding = false
 
+        /** True from onCreate to onDestroy; and while the service has answered a foreground start with startForeground. */
+        @Volatile private var serviceAlive = false
+        @Volatile private var foregroundEntered = false
+
         private val _state = MutableStateFlow(TimerState())
 
         /** True while a hold was requested and not released (so a release is only sent when something is held). */
@@ -324,19 +396,25 @@ class TimerService : Service() {
          * notification, and the next state change tries again.
          */
         fun hold(context: Context): Boolean {
-            if (holding) return true
-            return runCatching {
-                androidx.core.content.ContextCompat.startForegroundService(
-                    context, Intent(context, TimerService::class.java).setAction(ACTION_HOLD),
-                )
-                holding = true
-            }.isSuccess
+            holding = true
+            // Already in the foreground: the notification is updated through the notification manager, and no second
+            // startForegroundService request is made (each one would have to be answered by startForeground).
+            if (!TimerForegroundPolicy.shouldRequestForeground(serviceAlive && foregroundEntered)) return true
+            val hold = Intent(context, TimerService::class.java).setAction(ACTION_HOLD)
+            // Q21-4: startForegroundService starts a clock (about 10 s) that a busy main thread can miss (the workout screen's first
+            // composition on a slow device), and missing it kills the app. A plain startService has no such deadline and is allowed
+            // while the app is in front, which is when a workout starts; the service enters the foreground itself on arrival.
+            // Only a refusal (the app is in the background) falls back to startForegroundService, which the service answers first thing.
+            return runCatching { context.startService(hold) ?: error("service not found") }
+                .recoverCatching { androidx.core.content.ContextCompat.startForegroundService(context, hold) }
+                .onFailure { holding = false }
+                .isSuccess
         }
 
         /** The workout ended (finished or discarded): the service stops and its notification goes. Sends nothing when none is held. */
         fun release(context: Context) {
             cancelPendingAlert()
-            if (!holding) return
+            if (!holding && !serviceAlive) return
             holding = false
             runCatching { context.startService(Intent(context, TimerService::class.java).setAction(ACTION_RELEASE)) }
             _state.value = TimerState()
