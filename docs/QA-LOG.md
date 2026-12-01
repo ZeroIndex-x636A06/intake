@@ -2311,3 +2311,21 @@ Emulator `phone30` (Android 11, no KVM, no NFC, no network). Both preview APKs w
 
 ### 1. Upgrade v8 to v9: Pass
 The old build was installed over the existing preview data (it already held a realistic v8 database: allergen profile "dairy, strict", 225 food_log rows including multi-serving items, 2 meal templates with 7 items, 9 workout sessions with 91 sets, 16 weight entries, 5 recipes, a programme). `pm install -r` of the tip build over it: launch in 15 s (`am start -W`), `PRAGMA user_version` went 8 to 9, row counts of 14 tables (incl. soft-deleted counts) identical before and after, no `AndroidRuntime` FATAL, Today shows "Eaten 1,598 · Target 2,260", "662 calories left of 2,260" (1,598 + 662 = 2,260). upgrade-today.png
+
+### 2a. Food logging, allergen badges, NFC sheet (tip build, dairy-strict profile)
+| Item | Result | Notes |
+| --- | --- | --- |
+| Quantity stepper on meal rows | **Pass** | Food > Breakfast (Meal screen) rows show "- 1 +". More on chicken: "2 breast (240 g) · 2 servings · 396 kcal", meal total 501 to 699 (+198), kcal and P/C/F updated. Less three times from 1: 0.5, 0.25, then stays 0.25 (never zero; 30 g, 50 kcal). meal-stepper.png |
+| Real serving text | **Pass** | "1 medium (118 g)", "1 breast (120 g)", "2 tbsp (32 g)", USDA "1 Banana, Peeled (110 g)", "1 cup, mashed (225 g)". Menu item and recipe still say "1 serving" / "per serving" (no better source). Today's meal cards still show grams ("Banana · 118 g"), not the serving text. |
+| Log food from a meal shows the meal bar | **Pass** | Meal > Add food: bar "Breakfast · 3 items · 551 kcal" with Done; after + it reads "4 items · 645 kcal" and "Added Apple / Undo". From the Food tab's "Log food for breakfast" and from Today's Log food there is no bar. logfood-mealbar.png |
+| Undo on the meal bar | **Not confirmed** | Five attempts (Undo tapped 1 to 3 s after +): the item stayed logged each time. The snackbar is gone within about 3 s here and emulator taps are slow, so this may be timing, but no undo was ever seen to work. |
+| Allergen badges with allergies set | **Pass** | "Only the name was checked" / "Ingredient names checked" / "Fits your allergens" shown, footer "Allergen check runs before saving." |
+| Badges hidden with no allergies | **Pass** | Allergen profile soft-deleted (restored afterwards): no badges, no footer, only a small tick on a food logged before. |
+| P/C/F order | **Pass** | Today ring bars, Food tab tiles, meal bars "P 62% C 22% F 16%", Meal totals, NFC sheet. |
+| Macro-vs-eaten note | **Pass** | Eaten 1,994 vs macros 1,962 (gap 32) and 3,286 vs 3,355 (gap 69): no note, as the threshold is 5%. A gap above the threshold was not built. |
+| NFC sheet with allergen conflict | **Pass** | Test template "QA21 milk bowl" (200 g whole milk) sent with an NDEF_DISCOVERED intent for intake://log-template/<uuid>: "Log QA21 milk bowl? / Contains dairy, which you avoid / Milk, whole (dairy) / Not logged yet. Choose below." with "Don't log it" and "Log anyway"; then "Log QA21 milk bowl anyway? ... Log it anyway". Result: food_log row "Milk, whole (Logged despite: dairy)", 122 kcal. nfc-conflict.png |
+
+New findings so far:
+- **Q21-1 · S4 · Meal screen · "2 breast (240 g) · 2 servings"**: the unit is not pluralised ("2 breast", "0.25 breast") and "· 2 servings" repeats the stepper. File guess: `domain/food/ServingDisplay.kt`.
+- **Q21-2 · S4 · NFC sheet · "Drag handle" tooltip** stays on screen over the sheet (seen in nfc-conflict.png).
+- **Q21-3 · S3 (emulator) · Cold launch ANR**: first intent launch after the emulator booted: "ANR ... Reason: executing service SystemJobService" after a 32 s frame, app killed (172% CPU, dex2oat alongside). Second launch worked; the sheet appeared about 90 s after `am start -W` returned.
