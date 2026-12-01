@@ -114,7 +114,7 @@ Rest timer, bar and plates, equipment and volume targets.
 | 45 | Weekly sets target per muscle region **(new)** | `weeklySets` (new) | Training | number field, Advanced | none (planned) | Training |
 | 131 | Ask "Still training?" after **(new)** | `idleFinish` (new; idle_finish_hours, default 3, 1 to 12) | Training | number field, hours | none | Training |
 | 133 | Rate effort on each set **(new)** | `effortScale` (SettingsRepository effort_scale, portable) | Training | chips: Off, RIR, RPE (default Off) | none | Training |
-| 134 | Sound when rest ends **(new)** | `restEndSound` (SettingsRepository rest_end_sound, portable) | Training | chips: Off, Beep, Double beep, Chime (default Off) | none | Training |
+| 134 | Sound when rest ends **(new)** | `restEndSound` (SettingsRepository rest_end_sound, portable) | Training | chips: Off, Beep, Double beep, Chime (default Beep; a stored Off is kept) | none | Training |
 | 135 | Flash the screen when rest ends **(new)** | `restEndFlash` (SettingsRepository rest_end_flash, portable) | Training | switch (default off) | none | Training |
 | 136 | Keep the screen on during a workout **(new)** | `keepAwake` (SettingsRepository keep_screen_awake, portable) | Training | switch (default on) | none | Training |
 

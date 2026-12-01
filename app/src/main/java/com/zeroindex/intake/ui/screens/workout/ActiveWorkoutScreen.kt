@@ -219,6 +219,7 @@ fun ActiveWorkoutScreen(
             onMinimise = onMinimise,
             onFinish = { confirmFinish = true },
         )
+        LiveUpdateHint()
         if (state.loading) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
@@ -559,6 +560,43 @@ private fun WorkoutHeader(
             if (paused) Icon(IntakeIcons.Play, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(IconSize.Default)) else PauseGlyph()
         }
         AccentButton(onClick = onFinish, small = true) { Text("Finish", style = MaterialTheme.typography.labelLarge) }
+    }
+}
+
+/**
+ * Android 16 and later: when the system does not let this app post promoted ("Live") notifications, say so on the workout
+ * screen and link to the system's "Live notifications" page for the app. Nothing shows where the setting does not exist or is on.
+ * Re-checked every time the app comes back to the front, so it goes away after the person turns it on.
+ */
+@Composable
+private fun LiveUpdateHint() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var blocked by remember { mutableStateOf(false) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                blocked = com.zeroindex.intake.timer.WorkoutLiveUpdate.promotionSettingsExist() &&
+                    !com.zeroindex.intake.timer.WorkoutLiveUpdate.canPostPromoted(context)
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    if (!blocked) return
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Live notifications are off for Intake, so the workout will not show on the lock screen or status bar chip.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = {
+            runCatching { context.startActivity(com.zeroindex.intake.timer.WorkoutLiveUpdate.promotionSettingsIntent(context)) }
+        }) { Text("Turn on") }
     }
 }
 

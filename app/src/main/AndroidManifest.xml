@@ -113,7 +113,13 @@
         <service
             android:name=".timer.TimerService"
             android:exported="false"
-            android:foregroundServiceType="shortService" />
+            android:foregroundServiceType="specialUse">
+            <!-- Holds the workout's notification for the whole session (a shortService ends after about three minutes; "health"
+                 needs a body-sensor or activity-recognition permission the app does not ask for). -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="active_workout_session_notification_and_rest_timer" />
+        </service>
 
         <!-- WorkManager's own foreground service, declared with the dataSync type the background tasks use. -->
         <service

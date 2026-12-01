@@ -53,7 +53,7 @@ data class AppSettings(
     val defaultRestSec: Int = 120,
     val restTimerVibrate: Boolean = true,
     /** A short tone when rest ends; off by default. */
-    val restEndSound: com.zeroindex.intake.domain.training.RestSound = com.zeroindex.intake.domain.training.RestSound.OFF,
+    val restEndSound: com.zeroindex.intake.domain.training.RestSound = com.zeroindex.intake.domain.training.RestSound.DEFAULT,
     /** A brief screen flash when rest ends while the workout is open; off by default. */
     val restEndFlash: Boolean = false,
     /** The screen stays on during an active workout. On by default. */
