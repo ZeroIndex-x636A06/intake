@@ -2412,3 +2412,21 @@ Five attempts to open "Add your own exercise" from the picker (via search with n
 | Today meal cards use serving text | **Pass** | "Banana · 1 medium (118 g)", "Chicken breast, cooked · 1 breast (120 g)". |
 | Meal-bar Undo | **Pass (inferred from totals)** | Tapping + then Undo inside the same adb call (about 2 s apart): bar total 980 kcal / 4 items before and after, twice. The bar's "Added Banana / Undo" row was seen in a screenshot (mealbar-undo.png). With the emulator's 10 to 15 s latency between separate commands the 6 s snackbar is always gone, which is why pass 21 could not confirm it. Not seen by eye that the row disappears. |
 Cleanup: the three test bananas I added to Lunch were deleted with "Delete this entry" (Lunch back to 770 kcal).
+
+### 4. Regression sweep
+| Check | Result |
+| --- | --- |
+| Today | Pass. "Eaten 1,598 · Target 2,260 · 662 kcal left" (1,598 + 662 = 2,260); bars 110 P / 223 C / 28 F = 1,584 kcal against 1,598. |
+| Food diary | Pass. Breakfast 105 + Lunch 770 + Dinner 723 = 1,598; Lunch total moved 770 to 968 with a second chicken breast and back. |
+| Train | Pass apart from the picker (Q22-2). Exercises "69 exercises". |
+| Insights | Pass. Trend 193.7 lb, -0.4 lb/week, caption now explains "10 weigh-ins of the last four weeks (28 days; the chart range can reach further back)". |
+| Settings | Pass. Training rows in order; Appearance rows readable. Minor, still open: Theme caption "System follows your phone." stays under the Theme row while Light or Dark is selected. |
+| Dark mode | Pass on Settings > Appearance, Insights, Train > Exercises, Food diary: readable, no clipped text, accent and chips consistent. Theme returned to Light. |
+| Crashes | 0 FATAL in the whole pass (`adb logcat`). Seven input ANRs on the emulator, all "FocusEvent(hasFocus=false)" (see 2b). |
+| Not swept | Font 1.5, landscape, Plan and Recipes tabs, Health, Sync. |
+
+### Summary for Pass 22
+**Q21-4 is fixed on the emulator**: 6 workouts (3 program day, 3 empty) survived 2 to 6 minutes each, relaunch with an open workout works, Discard and Finish remove 3001, Log set / -15 / +30 / Skip rest and rest-done 3002 all work, 0 FATAL. New findings: **Q22-2 (S2) a fast fling or a swipe at the end of the picker list picks an exercise and closes the sheet** (injected swipes; not seen on a phone), **Q22-1 (S4) rest-done 3002 is never cleared** by Discard, Finish or a new workout, and the S4 nit about "0.5 breasts". Passed: pluralisation without "· 2 servings", no Drag handle tooltip, Sound next to Vibrate, search count 69 = 69, Today serving text, meal-bar Undo (inferred). **Not tested:** Add your own exercise Saving state (5 emulator focus ANRs, main thread idle in the trace), a rest ending while the app is in the background with the screen off, notification actions on a phone, tone audibility.
+
+### Device state
+Theme Light, colour Lime. No open workout. Test workouts and the three extra bananas are soft-deleted (deletedAt set). Emulator left running with 2 GB RAM.
