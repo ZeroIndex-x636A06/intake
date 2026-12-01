@@ -2430,3 +2430,20 @@ Cleanup: the three test bananas I added to Lunch were deleted with "Delete this 
 
 ### Device state
 Theme Light, colour Lime. No open workout. Test workouts and the three extra bananas are soft-deleted (deletedAt set). Emulator left running with 2 GB RAM.
+
+## Pass 23 — Retest of the pass 22 fixes (tip a9026ee, preview build from this tip)
+Emulator `phone30` (Android 11, no KVM, `-memory 2048`). Preview installed with `pm install -r` over the existing data, compiled with `cmd package compile -m speed -f`. **Everything here was seen on the emulator, not on a phone.** Taps and swipes were injected with adb; a real finger may differ.
+
+| Check | Result |
+| --- | --- |
+| 1. Fling-as-tap, workout Add exercise picker | **Pass.** 60, 150, 300 and 700 ms swipes (3 each, then more, including 25 slow scrolls to the end of the list and 4 flings at the bottom where "Add your own exercise" shows): sheet stayed open, nothing added. Plain tap on Wrist curl added it (one exercise). Info button opened the Hip thrust detail and Back returned to the picker. |
+| 1. Fling-as-tap, Train > Exercises | **Pass.** Same 12 swipes: list scrolled (to "Dumbbell ..." rows), no detail sheet. Plain tap on Dumbbell pullover opened its detail sheet. |
+| 2. Rest-done 3002 | **Pass.** Rest finished: 3002 + 3001 posted. Logging the next set (new rest) removed 3002 (3001 only). Rest finished again, Finish workout: both gone, summary opened. Second workout: rest finished (3002 posted), Discard: both gone. |
+| 3. Fractions | **Pass.** Meal screen (Lunch, chicken breast): "½ breast (60 g)", "¼ breast (30 g)", "¾ breast (90 g)" (via grams 90), "1½ breasts (180 g)", then "1 breast", "2 breasts". Today meal card showed "1½ breasts (180 g) · edited". Lunch total 770 + (297 - 198) = 869 matches. Diary rows show names only (no amount text). Today fractions for ½, ¼, ¾ not re-checked. |
+| 4. Theme caption | **Pass.** System: "System follows your phone."; Light: "Always light."; Dark: "Always dark." Left on Light. |
+| 5. Smoke | **Pass.** Cold launch (force-stop, relaunch) to Today: "Eaten 1,598 · Target 2,260 · 662 left". Food diary, Train fine. Workouts were 48 and about 6 minutes, not 2. 0 FATAL, 0 ANR in logcat for the whole pass. |
+
+- Q23-1 · S4 · nit: my own slip, the amount-sheet edit left the chicken and a banana (briefly 1.02 medium) marked "edited" after being set back to 120 g and 118 g. Values are original; only the "edited" tag remains. Not an app bug.
+- Not tested: 0.25 or 0.75 on Today cards, rest finishing with screen off, a real finger fling.
+
+Device state: Theme Light, no open workout, test workouts soft-deleted.
