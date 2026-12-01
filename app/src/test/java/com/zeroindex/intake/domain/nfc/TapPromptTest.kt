@@ -93,9 +93,8 @@ class TapPromptTest {
         assertThat((h.prompt.value as TapPrompt.Broken).message).isEqualTo(TapPromptRules.BROKEN_MESSAGE)
     }
 
-    @Test fun intentGuardHandlesFreshAndSkipsReplays() {
-        assertThat(TapIntentGuard.shouldHandle(recreatedFromSavedState = false, alreadyConsumed = false)).isTrue()
-        assertThat(TapIntentGuard.shouldHandle(recreatedFromSavedState = true, alreadyConsumed = false)).isFalse()
-        assertThat(TapIntentGuard.shouldHandle(recreatedFromSavedState = false, alreadyConsumed = true)).isFalse()
+    @Test fun intentGuardHandlesFreshAndSkipsConsumed() {
+        assertThat(TapIntentGuard.shouldHandle(alreadyConsumed = false)).isTrue()
+        assertThat(TapIntentGuard.shouldHandle(alreadyConsumed = true)).isFalse()
     }
 }

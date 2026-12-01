@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -16,6 +17,7 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.zeroindex.intake.MainActivity
 import com.zeroindex.intake.R
+import com.zeroindex.intake.domain.task.WorkoutLivePresence
 import com.zeroindex.intake.domain.training.RestRules
 import com.zeroindex.intake.domain.training.RestSound
 import kotlinx.coroutines.CoroutineScope
@@ -62,15 +64,64 @@ class TimerService : Service() {
             ACTION_EXTEND -> extendRunning(intent.getIntExtra(EXTRA_SECONDS, 30))
             ACTION_PAUSE -> pauseTimer()
             ACTION_STOP -> stopTimer()
+            ACTION_HOLD -> hold()
+            ACTION_RELEASE -> release()
+            // A null intent is the system restarting the service after the process was killed while a workout was held. It must
+            // enter the foreground at once; the Application's restore fills in the workout's real text.
+            null -> hold()
             else -> stopSelf()
         }
-        return START_NOT_STICKY
+        return if (holding) START_STICKY else START_NOT_STICKY
+    }
+
+    /** The workout is in progress: this service stays in the foreground with the workout's notification, rest or no rest. */
+    private fun hold() {
+        holding = true
+        // A rest already counting down owns the notification; its end hands the slot back.
+        if (_state.value.running || _state.value.paused) return
+        enterForeground(WorkoutLiveUpdate.buildCurrent(this))
+    }
+
+    /** The workout ended: nothing is held any more. Whatever rest was running is over too. */
+    private fun release() {
+        holding = false
+        countdown?.cancel()
+        synchronized(postLock) {
+            tickGeneration++
+            alertEpoch++
+            _state.value = TimerState()
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        notificationManager().cancel(NOTIFICATION_ID)
+        stopSelf()
+    }
+
+    private fun enterForeground(notification: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        WorkoutLiveUpdate.logPromotion(this, notification)
+    }
+
+    /** A rest ended or was skipped: back to the workout's notification (still in the foreground), or stop when none is shown. */
+    private fun afterRest() {
+        val workoutShown = holding && WorkoutLiveUpdate.shown()
+        when (WorkoutLivePresence.afterRest(workoutShown)) {
+            WorkoutLivePresence.AfterRest.SHOW_WORKOUT -> enterForeground(WorkoutLiveUpdate.buildCurrent(this))
+            WorkoutLivePresence.AfterRest.STOP -> {
+                holding = false
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                notificationManager().cancel(NOTIFICATION_ID)
+            }
+        }
     }
 
     private fun start(seconds: Int, label: String, vibrate: Boolean, total: Int = seconds, sound: RestSound = RestSound.OFF) {
         countdown?.cancel()
         _state.value = TimerState(label = label, remainingSeconds = seconds, running = true, totalSeconds = total)
-        startForeground(NOTIFICATION_ID, buildNotification(label, seconds))
+        enterForeground(buildNotification(label, seconds))
 
         val epoch = alertEpoch
         val generation = synchronized(postLock) { ++tickGeneration }
@@ -89,13 +140,15 @@ class TimerService : Service() {
             // drops it too when the session is over.
             if (isActive && epoch == alertEpoch && WorkoutLiveUpdate.restAlertAllowed()) {
                 if (vibrate) vibrate()
-                if (sound != RestSound.OFF) playTone(sound)
-                notificationManager().notify(NOTIFICATION_ID, buildDoneNotification(label))
+                // The "done" alert has its own id: it must not replace the workout's ongoing notification.
+                notificationManager().notify(DONE_NOTIFICATION_ID, buildDoneNotification(label))
                 _state.value = TimerState(label, 0, running = false, totalSeconds = total)
-                // Leave the "done" notification up but drop the foreground
-                // state, so the service is not holding resources needlessly.
-                stopForeground(STOP_FOREGROUND_DETACH)
-                stopSelf()
+                // The workout's notification takes the slot back (still in the foreground) while the workout is open.
+                afterRest()
+                // The tone plays from this service (the app may be in the background) and only if the setting is not Off. It is
+                // awaited here, in the service's own scope, so a stop right after the rest cannot cut it short.
+                if (sound != RestSound.OFF) playTone(sound)
+                if (!holding) stopSelf()
             }
         }
     }
@@ -130,12 +183,10 @@ class TimerService : Service() {
             tickGeneration++
             alertEpoch++
             _state.value = TimerState()
-            notificationManager().cancel(NOTIFICATION_ID)
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        // The workout's own notification takes the slot back while a workout is open.
-        WorkoutLiveUpdate.restore(this)
-        stopSelf()
+        // The workout's own notification takes the slot back (and the service stays in the foreground) while a workout is open.
+        afterRest()
+        if (!holding) stopSelf()
     }
 
     override fun onDestroy() {
@@ -204,9 +255,9 @@ class TimerService : Service() {
     }
 
     /** One of the short built-in tones, on the notification volume. Nothing is downloaded or bundled. */
-    private fun playTone(sound: RestSound) {
-        scope.launch {
-            val generator = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() ?: return@launch
+    private suspend fun playTone(sound: RestSound) {
+        run {
+            val generator = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() ?: return
             try {
                 when (sound) {
                     RestSound.BEEP -> {
@@ -234,6 +285,10 @@ class TimerService : Service() {
     companion object {
         private const val CHANNEL_ID = "timers"
         private const val NOTIFICATION_ID = 3001
+        /** "Rest done": its own slot, so it never replaces the workout's ongoing notification. */
+        private const val DONE_NOTIFICATION_ID = 3002
+        const val ACTION_HOLD = "com.zeroindex.intake.timer.HOLD"
+        const val ACTION_RELEASE = "com.zeroindex.intake.timer.RELEASE"
         const val ACTION_START = "com.zeroindex.intake.timer.START"
         const val ACTION_STOP = "com.zeroindex.intake.timer.STOP"
         const val ACTION_PAUSE = "com.zeroindex.intake.timer.PAUSE"
@@ -255,7 +310,37 @@ class TimerService : Service() {
         private val postLock = Any()
         private var tickGeneration = 0
 
+        /** True while the service is asked to stay in the foreground for a workout in progress. */
+        @Volatile private var holding = false
+
         private val _state = MutableStateFlow(TimerState())
+
+        /** True while a hold was requested and not released (so a release is only sent when something is held). */
+        fun isHolding(): Boolean = holding
+
+        /**
+         * A workout is in progress: keep the foreground service up (with the workout's notification) for the whole session.
+         * Returns false when Android refused to start it (the app was in the background): the caller then posts a plain
+         * notification, and the next state change tries again.
+         */
+        fun hold(context: Context): Boolean {
+            if (holding) return true
+            return runCatching {
+                androidx.core.content.ContextCompat.startForegroundService(
+                    context, Intent(context, TimerService::class.java).setAction(ACTION_HOLD),
+                )
+                holding = true
+            }.isSuccess
+        }
+
+        /** The workout ended (finished or discarded): the service stops and its notification goes. Sends nothing when none is held. */
+        fun release(context: Context) {
+            cancelPendingAlert()
+            if (!holding) return
+            holding = false
+            runCatching { context.startService(Intent(context, TimerService::class.java).setAction(ACTION_RELEASE)) }
+            _state.value = TimerState()
+        }
 
         /** Observed by the UI so the on-screen countdown matches the notification. */
         val state: StateFlow<TimerState> = _state.asStateFlow()

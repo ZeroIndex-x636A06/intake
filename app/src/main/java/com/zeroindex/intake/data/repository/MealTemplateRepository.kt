@@ -133,7 +133,15 @@ class MealTemplateRepository @Inject constructor(
         val template = templateDao.all().firstOrNull { it.id == templateId } ?: return null
         val items = summary(template).items
         if (items.isEmpty()) return null
-        val warn = items.filter { (food, _) -> allergens.scan(food).hasAnything }.map { it.first.name }
+        val scans = items.map { (food, _) -> food.name to allergens.scan(food) }
+        val warn = scans.filter { it.second.hasAnything }.map { it.first }
+        val conflicts = scans.filter { it.second.hasAnything }.map { (name, scan) ->
+            com.zeroindex.intake.domain.nfc.PromptConflict(
+                food = name,
+                allergens = (scan.contains + scan.mayContain).map { it.allergen.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
+                blocks = scan.blocks,
+            )
+        }
         val foods = items.map { (f, g) ->
             val unlisted = Unlisted.decodeMacros(f.unlistedNutrients)
             com.zeroindex.intake.domain.nfc.PromptFood(
@@ -148,7 +156,7 @@ class MealTemplateRepository @Inject constructor(
                 fatListed = CoreMacro.FAT !in unlisted,
             )
         }
-        return com.zeroindex.intake.domain.nfc.PromptSource(template.name, foods, warn)
+        return com.zeroindex.intake.domain.nfc.PromptSource(template.name, foods, warn, conflicts)
     }
 
     fun observeSummaries(): Flow<List<TemplateSummary>> = templateDao.observeAll().map { templates ->
