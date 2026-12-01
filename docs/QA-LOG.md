@@ -2358,3 +2358,20 @@ Because of this the rest of the item could not be tested through a normal workou
 | Interrupted export recovers (Q19-5/Q17) | **Pass (small file only)** | Export of the 220-row database, `am force-stop` 4 s in, relaunch: within 90 s one "Export failed / It was interrupted when the app was closed. Nothing was saved. Tap Retry to run it again." notification with Retry; the 0-byte output file stays until dismissed (as in pass 19). The 40,000-row variant was not rebuilt. |
 | Settings opened before data loads (Q19-1) | **Pass (not the worst case)** | Settings showed the real values at once ("Light · Lime", "2:00 rest · 45.0 lb bar", "Targets by hand · 1.9 g protein per kg") but I opened it after the app had loaded Today, not in the first seconds of a cold start. |
 | Cold-launch ANRs | **Fail on this emulator** | Eight app ANRs in about three hours of use on the 225-row database, none with a large database: "Input dispatching timed out ... FocusEvent(hasFocus=false)" on window or keyboard focus changes (sheet open, keyboard), a SystemJobService ANR on the first launch after boot, and the startForegroundService crash of Q21-4. Cold start to a drawn Today screen takes 50 to 90 s here and `am start` after `force-stop` is sometimes ignored on the first try. |
+
+### 4. Contextual sweep and numbers that add up
+| Check | Result |
+| --- | --- |
+| Today vs Food tab vs meals | Pass. "Eaten 1,994 · Target 2,260 · 266 left" (1,994 + 266 = 2,260); Food tab meals Breakfast 501 + Lunch 770 + Dinner 723 = 1,994. Over target: "1,026 kcal over" = 3,286 − 2,260. |
+| kcal vs macros | Pass. Today bars 110 P / 223 C / 28 F = 1,584 against 1,598 eaten; Food tab tiles 739 + 891 + 332 = 1,962 against 1,994 (the tiles use grams × 4/4/9; the 4/9/4 note correctly stays hidden below the threshold). Recipe cards: fajita bowls 48/64/12 = 556 vs 572 shown; mac and cheese 24/49/30 = 562 vs 566. Ingredient sums reproduce both recipe kcal (about 571 and 566). |
+| Profile numbers | Pass. "170 · 245 · 70 g" = 2,290 against a 2,260 target (hand-set); "1.9 and 0.8 g per kg" for 192.6 lb = 87.4 kg (1.95, 0.80). 1RM 100 lb × 7 = 123.3 lb (Epley). |
+| Dark mode | Pass on Today (dark, Lime): ring turns amber when over, bars and text readable. today-dark.png. Other screens were seen in light only in this pass. |
+| Labels, truncation, empty states | Minor: Theme row caption "System follows your phone." stays while Light is selected; Food > Plan empty state fine; Settings Training rows fine at 1.0 font. Not swept: font 1.5, landscape. |
+| Today's meal cards still show grams ("Banana · 118 g") while the Meal screen shows "1 medium (118 g)". | Noted under 2a. |
+| Water card | "0 of 103.1 fl oz" with the "Log a different drink" button but no quick-add chips visible on the card (they are in the Log something sheet). Not a defect, only noted. |
+
+### Summary for Pass 21
+Findings: **Q21-4 (S1, workout crash)**, Q21-1, Q21-2, Q21-5, Q21-6 (S4), Q21-3 (S3, emulator ANR); plus **Undo on the meal bar not confirmed**. Passed: upgrade v8 to v9, stepper, serving text, meal bar, allergen badge visibility, P/C/F order, macro note threshold, NFC conflict sheet and "Logged despite", cook-mode timers, rest sound setting, weight trend, import Done, Plan copy, interrupted export (small). **Not tested** (blocked by Q21-4 or by input ANRs): ongoing notification actions (Log set, minus 15, plus 30, Skip), rest-done id 3002, exercise picker fling, Add-your-own Saving state. The `qa21-old` worktree was never created (a v8 preview APK from an earlier attempt was used), so nothing to remove.
+
+### Device state
+Theme Light, colour Lime, rest sound Beep, allergen profile restored, test rows removed with sqlite3 (food_log back to 225, template and milk log removed, recipe step text restored, 5 test workout sessions soft-deleted, hydration_log 118 against 117 at the start: one row that I did not knowingly create). The 12-01 export files in /sdcard/Download were removed. The emulator was run with 2 GB then 3 GB of RAM.
