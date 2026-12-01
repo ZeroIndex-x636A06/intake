@@ -71,8 +71,19 @@ object MacroRingSplit {
      */
     fun tileKcal(proteinGrams: Double, carbGrams: Double, fatGrams: Double): Kcal = kcal(proteinGrams, carbGrams, fatGrams)
 
-    /** The note under the tiles and the pie: why their kcal can differ from the eaten figure, which uses the foods' own calories. */
-    const val TILE_NOTE = "Macro calories are estimated at 4/9/4 kcal per gram, so they can differ from label calories (alcohol and fibre are among the reasons)."
+    /**
+     * The note under the tiles and the pie: why their kcal (grams times 4, 4 and 9) can differ from the eaten figure, which uses
+     * the foods' own calories. Null when the two nearly agree: within 5% of what was eaten or 15 kcal, whichever is larger.
+     */
+    fun tileNote(eatenKcal: Int, tiles: Kcal): String? {
+        val macroTotal = tiles.protein + tiles.carbs + tiles.fat
+        val allowed = maxOf(NOTE_MIN_KCAL.toDouble(), eatenKcal.coerceAtLeast(0) * NOTE_FRACTION)
+        if (kotlin.math.abs(macroTotal - eatenKcal) <= allowed) return null
+        return "Macros add up to $macroTotal kcal; labels count calories slightly differently."
+    }
+
+    private const val NOTE_MIN_KCAL = 15
+    private const val NOTE_FRACTION = 0.05
 
     /**
      * The segments of an eaten arc that covers [arcFraction] (0..1) of the ring, in order protein, carbs, fat, with

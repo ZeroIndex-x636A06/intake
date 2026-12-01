@@ -25,7 +25,7 @@ sealed interface MenuLogOutcome {
     data class Logged(val log: FoodLogEntity) : MenuLogOutcome
 
     /** The scan found something the person avoids: nothing was written, the warning sheet decides. */
-    data class NeedsConfirmation(val name: String, val macros: Macros, val scan: AllergenScanResult) : MenuLogOutcome
+    data class NeedsConfirmation(val name: String, val macros: Macros, val scan: AllergenScanResult, val servingGrams: Double? = null) : MenuLogOutcome
 }
 
 /**
@@ -63,8 +63,10 @@ class MenuLogRepository @Inject constructor(
         val scan = withContext(Dispatchers.Default) { allergens.menuScanner()(m.name, m.description, m.ingredientsText) }
         val name = labelOf(m)
         val macros = macrosOf(m)
-        if (scan.hasAnything) return MenuLogOutcome.NeedsConfirmation(name, macros, scan)
-        return MenuLogOutcome.Logged(foodLog.quickAdd(name, macros, slot, at))
+        // The stated weight of one serving ("162 g serving" in the item's description) is kept with the entry, with a count of 1.
+        val servingGrams = com.zeroindex.intake.domain.food.MenuServing.grams(m.description)
+        if (scan.hasAnything) return MenuLogOutcome.NeedsConfirmation(name, macros, scan, servingGrams)
+        return MenuLogOutcome.Logged(foodLog.quickAdd(name, macros, slot, at, servings = 1.0, servingGrams = servingGrams))
     }
 
     companion object {

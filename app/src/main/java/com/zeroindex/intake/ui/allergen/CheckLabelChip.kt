@@ -46,6 +46,7 @@ fun checkLabelReasonFor(name: String?): String? {
  */
 @Composable
 fun CheckLabelChip(reason: String?, modifier: Modifier = Modifier, showReason: Boolean = true) {
+    if (!showAllergenBadge(com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CHECK_LABEL)) return
     Column(modifier) {
         Surface(
             color = MaterialTheme.intake.warnBg,

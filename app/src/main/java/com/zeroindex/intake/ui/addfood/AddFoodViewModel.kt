@@ -177,6 +177,9 @@ data class PendingLog(
     val grams: Double?,
     val macros: Macros?,
     val scan: AllergenScanResult,
+    /** A menu item's stated serving weight: it is logged as one serving of that weight. Null for a plain quick add. */
+    val menuServingGrams: Double? = null,
+    val isMenuItem: Boolean = false,
 )
 
 sealed interface SearchState {
@@ -668,9 +671,9 @@ class AddFoodViewModel @Inject constructor(
     fun logMenuItem(row: MenuRow, slot: MealSlot, at: Long) = viewModelScope.launch {
         when (val outcome = menuLogRepository.log(row.hit.item.id, slot, at)) {
             null -> messages.post(AppMessage("That menu item is no longer saved"))
-            is MenuLogOutcome.NeedsConfirmation -> pendingLog.value = PendingLog(null, outcome.name, null, outcome.macros, outcome.scan)
+            is MenuLogOutcome.NeedsConfirmation -> pendingLog.value = PendingLog(null, outcome.name, null, outcome.macros, outcome.scan, outcome.servingGrams, isMenuItem = true)
             is MenuLogOutcome.Logged -> messages.post(
-                AppMessage("Logged ${row.hit.item.name} to ${slot.label}", "Undo") { foodLogRepository.softDelete(outcome.log.id) },
+                AppMessage("Logged ${row.hit.item.name} to ${slot.label}", "Undo", logConfirmation = true) { foodLogRepository.softDelete(outcome.log.id) },
             )
         }
     }
@@ -685,7 +688,14 @@ class AddFoodViewModel @Inject constructor(
                 pending.food != null && pending.grams != null ->
                     logOne(pending.food, pending.grams, slot, at, note)
                 pending.macros != null ->
-                    foodLogRepository.markOverridden(foodLogRepository.quickAdd(pending.name, pending.macros, slot, at), note)
+                    foodLogRepository.markOverridden(
+                        foodLogRepository.quickAdd(
+                            pending.name, pending.macros, slot, at,
+                            servings = if (pending.isMenuItem) 1.0 else null,
+                            servingGrams = pending.menuServingGrams,
+                        ),
+                        note,
+                    )
             }
             onLogged()
         }
@@ -698,11 +708,11 @@ class AddFoodViewModel @Inject constructor(
         if (food.drinkCategory != null) {
             val logged = drinkRepository.log(food, amount, at, slot)
             if (overrideNote != null) logged.foodLog?.let { foodLogRepository.markOverridden(it, overrideNote) }
-            messages.post(AppMessage("Added ${settingsRepository.settings.first().volumeUnit.format(amount)} ${food.name}", "Undo") { drinkRepository.delete(logged.hydration.id) })
+            messages.post(AppMessage("Added ${settingsRepository.settings.first().volumeUnit.format(amount)} ${food.name}", "Undo", logConfirmation = true) { drinkRepository.delete(logged.hydration.id) })
         } else {
             val entry = foodLogRepository.logFood(food, amount, slot, at)
             if (overrideNote != null) foodLogRepository.markOverridden(entry, overrideNote)
-            messages.post(AppMessage("Logged ${food.name} to ${slot.label}", "Undo") { foodLogRepository.softDelete(entry.id) })
+            messages.post(AppMessage("Logged ${food.name} to ${slot.label}", "Undo", logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
         }
     }
 

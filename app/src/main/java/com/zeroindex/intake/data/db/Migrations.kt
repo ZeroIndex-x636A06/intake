@@ -405,8 +405,24 @@ internal val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+/**
+ * 8 -> 9: the serving behind a logged entry. Two nullable columns on `food_log`: how many servings an entry with no gram amount
+ * is (a menu item, a recipe), and what one serving weighed. Existing entries keep null, so their rows are not rewritten and
+ * their screens read as before. Purely additive.
+ */
+internal val MIGRATION_8_9_STATEMENTS: List<String> = listOf(
+    "ALTER TABLE `food_log` ADD COLUMN `servings` REAL",
+    "ALTER TABLE `food_log` ADD COLUMN `servingGrams` REAL",
+)
+
+internal val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_8_9_STATEMENTS.forEach(db::execSQL)
+    }
+}
+
 /** Every migration, in order. [IntakeDatabase] registers all of them. */
-internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 
 /** Statement lists by starting version, for `MigrationSchemaTest`. Version 3 is computed: see [migrateRepair_3_4]. */
 internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
@@ -416,4 +432,5 @@ internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
     5 to MIGRATION_5_6_STATEMENTS,
     6 to MIGRATION_6_7_STATEMENTS,
     7 to MIGRATION_7_8_STATEMENTS,
+    8 to MIGRATION_8_9_STATEMENTS,
 )

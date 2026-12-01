@@ -100,9 +100,25 @@ class MacroRingSplitTest {
     }
 
     @org.junit.Test
-    fun tileNoteNamesTheFactorsAndTheReasons() {
-        assertThat(MacroRingSplit.TILE_NOTE).contains("4/9/4")
-        assertThat(MacroRingSplit.TILE_NOTE).contains("alcohol")
-        assertThat(MacroRingSplit.TILE_NOTE).contains("fibre")
+    fun tileNoteIsHiddenWhenTheNumbersNearlyAgree() {
+        // 92 + 216 + 100 = 408 against 410 eaten.
+        assertThat(MacroRingSplit.tileNote(410, MacroRingSplit.Kcal(92, 216, 100))).isNull()
+        assertThat(MacroRingSplit.tileNote(0, MacroRingSplit.Kcal(0, 0, 0))).isNull()
+    }
+
+    @org.junit.Test
+    fun tileNoteUsesTheLargerOfFivePercentAndFifteenKcal() {
+        // Small day: 15 kcal rules (5% of 200 is only 10). 15 off is allowed, 16 is not.
+        assertThat(MacroRingSplit.tileNote(200, MacroRingSplit.Kcal(50, 100, 65))).isNull()
+        assertThat(MacroRingSplit.tileNote(200, MacroRingSplit.Kcal(50, 100, 66))).isNotNull()
+        // Big day: 5% of 2,000 is 100. 100 off is allowed, 101 is not.
+        assertThat(MacroRingSplit.tileNote(2000, MacroRingSplit.Kcal(600, 700, 600))).isNull()
+        assertThat(MacroRingSplit.tileNote(2000, MacroRingSplit.Kcal(600, 700, 599))).isNotNull()
+    }
+
+    @org.junit.Test
+    fun tileNoteSaysWhatTheMacrosAddUpTo() {
+        assertThat(MacroRingSplit.tileNote(500, MacroRingSplit.Kcal(100, 100, 90)))
+            .isEqualTo("Macros add up to 290 kcal; labels count calories slightly differently.")
     }
 }

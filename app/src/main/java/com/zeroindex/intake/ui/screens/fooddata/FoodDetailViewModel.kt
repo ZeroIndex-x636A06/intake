@@ -124,6 +124,7 @@ class FoodDetailViewModel @Inject constructor(
                     AppMessage(
                         text = "Added ${settingsRepository.settings.first().volumeUnit.format(amount)} ${food.name}",
                         actionLabel = "Undo",
+                        logConfirmation = true,
                         onAction = { drinks.delete(logged.hydration.id) },
                     ),
                 )
@@ -134,6 +135,7 @@ class FoodDetailViewModel @Inject constructor(
                     AppMessage(
                         text = "Logged ${food.name} to ${slot.label}",
                         actionLabel = "Undo",
+                        logConfirmation = true,
                         onAction = { foodLog.softDelete(entry.id) },
                     ),
                 )

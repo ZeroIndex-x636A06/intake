@@ -56,7 +56,8 @@ sealed interface Route {
      * so it is registered once at the root. [slot] is a `MealSlot` name (null picks by the clock), [atMillis] the time
      * to log at (0 means now) and [mode] an `AddFoodTab` name.
      */
-    @Serializable data class LogFood(val slot: String? = null, val atMillis: Long = 0L, val mode: String = "SEARCH") : Route
+    /** [fromMeal]: opened from the Meal screen, so Log food shows the meal bar (items, kcal, Done) and stays open between adds. */
+    @Serializable data class LogFood(val slot: String? = null, val atMillis: Long = 0L, val mode: String = "SEARCH", val fromMeal: Boolean = false) : Route
     /**
      * Food detail: picture, portion stepper, nutrition label, allergens, Log, Swap for another, edit and contribute.
      * Shared (Log food, Drinks, Mine open it). [slot] and [atMillis] are what the log goes to (0 means now).

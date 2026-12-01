@@ -607,7 +607,43 @@ class MigrationSchemaTest {
         // 7 -> 8 adds the program entry a set was logged against.
         statementsFrom(7, c).forEach { c.exec(it) }
         assertMatches(c, 8)
-        assertThat(IntakeDatabase.VERSION).isEqualTo(8)
+        // 8 -> 9 adds the serving count and weight behind a logged entry.
+        statementsFrom(8, c).forEach { c.exec(it) }
+        assertMatches(c, 9)
+        assertThat(IntakeDatabase.VERSION).isEqualTo(9)
+        c.close()
+    }
+
+    /** 8 -> 9: two nullable columns on `food_log`; every existing entry is kept and records no servings. */
+    @Test
+    fun migrationEightToNineAddsServingColumnsToTheFoodLogAndKeepsEveryEntry() {
+        fun logColumns(v: Int) = entities(v).getValue("food_log")["fields"]!!.jsonArray.map { it.jsonObject["columnName"]!!.jsonPrimitive.content }
+        assertThat(logColumns(8)).containsNoneOf("servings", "servingGrams")
+        assertThat(logColumns(9)).containsAtLeast("servings", "servingGrams")
+        assertThat(entities(9).keys).isEqualTo(entities(8).keys)
+
+        val c = createAt(8)
+        c.exec(
+            "INSERT INTO food_log (id, foodId, loggedAt, mealSlot, quantityGrams, foodNameAtLog, servingLabelAtLog, kcal, protein, carbs, fat, " +
+                "fiber, sugar, sodium, saturatedFat, unlistedNutrients, wasEdited, createdAt, updatedAt) VALUES " +
+                "('l1', NULL, 1000, 'LUNCH', NULL, 'Chicken McNuggets · McDonald''s', NULL, 410, 23, 24, 25, 0, 0, 0, 0, '', 0, 1, 1)",
+        )
+        statementsFrom(8, c).forEach { c.exec(it) }
+        assertMatches(c, 9)
+        val old = c.rows("SELECT * FROM food_log WHERE id = 'l1'").single()
+        assertThat(old["kcal"]).isEqualTo(410.0)
+        assertThat(old["foodNameAtLog"]).isEqualTo("Chicken McNuggets · McDonald's")
+        assertThat(old["servings"]).isNull()
+        assertThat(old["servingGrams"]).isNull()
+        // A new entry can record its servings and what one weighed.
+        c.exec(
+            "INSERT INTO food_log (id, foodId, loggedAt, mealSlot, quantityGrams, foodNameAtLog, servingLabelAtLog, kcal, protein, carbs, fat, " +
+                "fiber, sugar, sodium, saturatedFat, unlistedNutrients, servings, servingGrams, wasEdited, createdAt, updatedAt) VALUES " +
+                "('l2', NULL, 2000, 'LUNCH', NULL, 'Chicken McNuggets', NULL, 820, 46, 48, 50, 0, 0, 0, 0, '', 2.0, 162.0, 0, 2, 2)",
+        )
+        val fresh = c.rows("SELECT servings, servingGrams FROM food_log WHERE id = 'l2'").single()
+        assertThat(fresh["servings"]).isEqualTo(2.0)
+        assertThat(fresh["servingGrams"]).isEqualTo(162.0)
         c.close()
     }
 

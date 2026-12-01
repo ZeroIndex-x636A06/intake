@@ -392,7 +392,7 @@ private fun CalorieRingView(model: DashboardModel, showSplit: Boolean, protein: 
 @Composable
 private fun MacroCards(model: DashboardModel, showSplit: Boolean, shares: MacroShares.Shares?) {
     val c = MaterialTheme.intake
-    // The model is protein, carbs, fat (the ring split reads it that way); the cards show protein, fat, carbs as the mockup does.
+    // Protein, carbs, fat everywhere (the model, the ring split, the Meal screen and these cards).
     val g = model.macros.map { it.value ?: 0.0 }
     // The grams times 4, 4 and 9 (Q14-4, O30-2), from the unrounded grams (Q18-5). The eaten total uses the foods' own kcal and
     // can differ by fibre, alcohol and rounding, so the tiles are not scaled to it; the note under them says so.
@@ -400,7 +400,7 @@ private fun MacroCards(model: DashboardModel, showSplit: Boolean, shares: MacroS
     val kcalById = mapOf("protein" to kcal.protein, "carbs" to kcal.carbs, "fat" to kcal.fat)
     val colorById = mapOf("protein" to c.protein, "carbs" to c.carb, "fat" to c.fat)
     val pctById = shares?.let { mapOf("protein" to it.proteinPct, "carbs" to it.carbPct, "fat" to it.fatPct) }
-    val ordered = listOf("protein", "fat", "carbs").mapNotNull { id -> model.macros.firstOrNull { it.id == id } }
+    val ordered = listOf("protein", "carbs", "fat").mapNotNull { id -> model.macros.firstOrNull { it.id == id } }
     Column {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ordered.forEach { row ->
@@ -421,12 +421,15 @@ private fun MacroCards(model: DashboardModel, showSplit: Boolean, shares: MacroS
             }
         }
     }
-    Text(
-        MacroRingSplit.TILE_NOTE,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp),
-    )
+    // Only when the macro calories and the eaten figure really differ (within 5% or 15 kcal they agree, and nothing is said).
+    MacroRingSplit.tileNote(model.calories.eaten, kcal)?.let { note ->
+        Text(
+            note,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
     }
 }
 

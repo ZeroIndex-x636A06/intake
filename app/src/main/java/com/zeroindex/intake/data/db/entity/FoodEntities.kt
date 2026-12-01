@@ -120,6 +120,13 @@ data class FoodLogEntity(
     val wasEdited: Boolean = false,
     /** Copied from the food at log time (see [FoodEntity.unlistedNutrients]); typed-in rows list what was left blank. */
     @ColumnInfo(defaultValue = "") val unlistedNutrients: String = "",
+    /**
+     * How many servings this entry is, for an entry with no gram amount (a restaurant menu item, a recipe). Null when it was
+     * never recorded, which includes every entry made before schema 9. A gram entry's count is its grams over [servingGrams].
+     */
+    val servings: Double? = null,
+    /** What one serving weighed when this was logged (the food's serving size, or the menu's stated weight), or null if unknown. */
+    val servingGrams: Double? = null,
     override val createdAt: Long,
     override val updatedAt: Long,
     override val deletedAt: Long? = null,

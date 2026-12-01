@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 data class AppMessage(
     val text: String,
     val actionLabel: String? = null,
+    /** "Logged X to Lunch" with Undo. Left out while Log food shows its own "Added" bar with Undo for the same thing. */
+    val logConfirmation: Boolean = false,
     val onAction: (suspend () -> Unit)? = null,
 )
 
@@ -40,8 +42,12 @@ class AppMessages(private val actionScope: CoroutineScope) {
     val events: Flow<AppMessage> = queue.receiveAsFlow()
 
     fun post(message: AppMessage) {
+        if (message.logConfirmation && mealBarShown.value) return
         queue.trySend(message)
     }
+
+    /** True while Log food shows its meal bar, which confirms every add itself (with Undo), so the snackbar stays quiet. */
+    val mealBarShown = MutableStateFlow(false)
 
     /**
      * Runs a message's action (an Undo) in the application's own scope, never in the scope of the screen that posted the

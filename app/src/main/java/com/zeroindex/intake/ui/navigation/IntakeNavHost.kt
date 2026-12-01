@@ -116,6 +116,7 @@ fun IntakeNavHost(
     val start: Any = if (startOnboarding) Route.Onboarding else TabGraph.Today
     androidx.compose.runtime.CompositionLocalProvider(
         com.zeroindex.intake.ui.allergen.LocalFindSwap provides { slot: String? -> navController.navigate(Route.SwapSheet(slot)) },
+        com.zeroindex.intake.ui.allergen.LocalAllergenProfileEmpty provides com.zeroindex.intake.ui.allergen.rememberAllergenProfileEmpty(),
     ) {
     NavHost(
         navController = navController,
@@ -350,7 +351,8 @@ fun IntakeNavHost(
                     NutritionMealScreen(
                         contentPadding = pad,
                         onDone = back,
-                        onAddFood = { slot, at -> navController.navigate(Route.LogFood(slot = slot, atMillis = at)) },
+                        // Log food for this meal and day; its bar returns here with Done, and so does back.
+                        onAddFood = { slot, at -> navController.navigate(Route.LogFood(slot = slot, atMillis = at, fromMeal = true)) },
                         onOpenFood = { id, slot, at -> navController.navigate(Route.FoodDetail(id, slot, at)) },
                     )
                 }
@@ -557,7 +559,17 @@ fun IntakeNavHost(
                     contentPadding = pad,
                     onBack = back,
                     // Logged from Log food: leave both, back to where it was opened. From Drinks or Mine: just this page.
-                    onLogged = { if (!navController.popBackStack<Route.LogFood>(inclusive = true)) navController.popBackStack() },
+                    onLogged = {
+                        // From a meal's Log food: stay in Log food (its bar shows the add and Done goes back to the meal).
+                        val fromMeal = navController.previousBackStackEntry
+                            ?.takeIf { it.destination.hasRoute<Route.LogFood>() }
+                            ?.toRoute<Route.LogFood>()?.fromMeal == true
+                        if (fromMeal) {
+                            navController.popBackStack()
+                        } else if (!navController.popBackStack<Route.LogFood>(inclusive = true)) {
+                            navController.popBackStack()
+                        }
+                    },
                     onOpenFoodData = { openSettings("fooddb", null) },
                 )
             }

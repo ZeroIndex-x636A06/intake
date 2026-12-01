@@ -127,6 +127,7 @@ class FoodLogRepository @Inject constructor(
             macros = macros,
             at = at,
             unlisted = food.unlistedNutrients,
+            servingGrams = food.servingSizeGrams.takeIf { it > 0 },
         )
         foodLogDao.upsert(log)
         foodDao.incrementTimesLogged(food.id, clock.nowMillis())
@@ -139,6 +140,9 @@ class FoodLogRepository @Inject constructor(
         macros: Macros,
         slot: MealSlot,
         at: Long = clock.nowMillis(),
+        /** A published serving (a menu item): its count and weight are kept, so the Meal screen can step it. */
+        servings: Double? = null,
+        servingGrams: Double? = null,
     ): FoodLogEntity {
         val log = newLog(
             foodId = null,
@@ -148,6 +152,8 @@ class FoodLogRepository @Inject constructor(
             slot = slot,
             macros = macros,
             at = at,
+            servings = servings,
+            servingGrams = servingGrams,
         )
         foodLogDao.upsert(log)
         return log
@@ -168,6 +174,8 @@ class FoodLogRepository @Inject constructor(
          * them as unlisted, so the screens say "not listed" rather than "0 g".
          */
         unknownMacros: Set<CoreMacro> = emptySet(),
+        /** How many servings this is, when it is a count of servings (a recipe). Null for an estimate or a typed-in amount. */
+        servings: Double? = null,
     ): FoodLogEntity {
         val log = newLog(
             foodId = null,
@@ -180,6 +188,7 @@ class FoodLogRepository @Inject constructor(
             photoUri = photoUri,
             aiConfidence = aiConfidence,
             unlisted = if (unknownMacros.isEmpty()) null else Unlisted.encode(Unlisted.forTypedMacros(macros), unknownMacros),
+            servings = servings,
         )
         foodLogDao.upsert(log)
         return log
@@ -203,6 +212,32 @@ class FoodLogRepository @Inject constructor(
         foodLogDao.upsert(
             log.copy(
                 quantityGrams = newGrams,
+                kcal = log.kcal * factor,
+                protein = log.protein * factor,
+                carbs = log.carbs * factor,
+                fat = log.fat * factor,
+                fiber = log.fiber * factor,
+                sugar = log.sugar * factor,
+                sodium = log.sodium * factor,
+                saturatedFat = log.saturatedFat * factor,
+                wasEdited = true,
+                updatedAt = clock.nowMillis(),
+            ),
+        )
+    }
+
+    /**
+     * The Meal screen's − and + for an entry that has no gram amount: it becomes [newServings] servings, with its energy and
+     * macros scaled by the change. Same write path as [updateQuantity] (one upsert, `updatedAt` bumped, so it syncs); an entry
+     * that never recorded its servings is left alone.
+     */
+    suspend fun updateServings(log: FoodLogEntity, newServings: Double) {
+        val old = log.servings ?: return
+        if (old <= 0.0 || newServings <= 0.0) return
+        val factor = newServings / old
+        foodLogDao.upsert(
+            log.copy(
+                servings = newServings,
                 kcal = log.kcal * factor,
                 protein = log.protein * factor,
                 carbs = log.carbs * factor,
@@ -266,6 +301,8 @@ class FoodLogRepository @Inject constructor(
         photoUri: String? = null,
         aiConfidence: AiConfidence? = null,
         unlisted: String? = null,
+        servings: Double? = null,
+        servingGrams: Double? = null,
     ) = FoodLogEntity(
         id = newId(),
         foodId = foodId,
@@ -286,6 +323,8 @@ class FoodLogRepository @Inject constructor(
         aiConfidence = aiConfidence,
         // A food's own list, or for typed-in rows (quick add, recipes, estimates) whatever was left at zero.
         unlistedNutrients = unlisted ?: Unlisted.encode(Unlisted.forTypedMacros(macros)),
+        servings = servings,
+        servingGrams = servingGrams,
         createdAt = at,
         updatedAt = at,
     )

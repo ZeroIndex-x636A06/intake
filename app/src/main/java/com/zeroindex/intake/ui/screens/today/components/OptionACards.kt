@@ -249,13 +249,18 @@ fun NextUpCard(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     // The allergen chip keeps the app's tiers and words: only a read label or panel is ever green.
+                    // With nothing avoided, the clear, "no ingredient list" and "Check the label" badges are not drawn.
                     when (meal.content.allergenStatus) {
                         AllergenStatus.CONTAINS -> IntakeChip("Contains your allergen", tone = ChipTone.Bad)
                         AllergenStatus.MAY_CONTAIN -> IntakeChip("May contain", tone = ChipTone.Warn)
-                        AllergenStatus.CHECK_LABEL -> IntakeChip("Check the label", tone = ChipTone.Warn)
+                        AllergenStatus.CHECK_LABEL ->
+                            if (com.zeroindex.intake.ui.allergen.showAllergenBadge(com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CHECK_LABEL)) IntakeChip("Check the label", tone = ChipTone.Warn)
                         AllergenStatus.UNKNOWN -> IntakeChip("Not checked", tone = ChipTone.Warn)
-                        else -> if (meal.content.clearBasis.isCaution) IntakeChip(meal.content.clearBasis.chipText, tone = ChipTone.Neutral)
-                        else IntakeChip("Fits your allergens", tone = ChipTone.Ok, icon = IntakeIcons.Check)
+                        else -> if (meal.content.clearBasis.isCaution) {
+                            if (com.zeroindex.intake.ui.allergen.showAllergenBadge(com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CLEAR_NEEDS_LABEL)) IntakeChip(meal.content.clearBasis.chipText, tone = ChipTone.Neutral)
+                        } else if (com.zeroindex.intake.ui.allergen.showAllergenBadge(com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CLEAR)) {
+                            IntakeChip("Fits your allergens", tone = ChipTone.Ok, icon = IntakeIcons.Check)
+                        }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (complete) {

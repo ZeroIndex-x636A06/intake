@@ -60,6 +60,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.domain.nutrition.MealTotals
 import com.zeroindex.intake.ui.components.IntakeCard
+import com.zeroindex.intake.ui.components.FoodItemRow
+import com.zeroindex.intake.ui.components.QuantityStepper
+import com.zeroindex.intake.domain.food.ServingDisplay
 import com.zeroindex.intake.ui.components.MacroSplitBar
 import com.zeroindex.intake.ui.screens.today.LogEntryActionsSheet
 import com.zeroindex.intake.ui.components.Eyebrow
@@ -182,6 +185,7 @@ fun NutritionMealScreen(
     editing?.let { item ->
         LogEntryActionsSheet(
             entry = item.entry,
+            servingText = item.portion,
             onDismiss = { editing = null },
             onDelete = { viewModel.remove(item); editing = null },
             onQuantityChange = { grams -> viewModel.updateGrams(item, grams); editing = null },
@@ -367,23 +371,38 @@ private fun MealItemRow(
                     )
                     .padding(vertical = 8.dp, horizontal = 4.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${KcalFormat.format(item.kcal)} kcal · ${item.portion}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (onDetails != null) {
-                        IconCircleButton(IntakeIcons.Info, "Food details for ${item.name}", onDetails, style = IconCircleStyle.Clear)
-                    }
-                    if (item.canStep) {
-                        IconCircleButton(IntakeIcons.Minus, "Less ${item.name}", { onStep(false) }, style = IconCircleStyle.Soft)
-                        Spacer(Modifier.width(4.dp))
-                        IconCircleButton(IntakeIcons.Plus, "More ${item.name}", { onStep(true) }, style = IconCircleStyle.Soft)
-                    }
-                }
-                item.allergen?.let { verdict ->
-                    Box(Modifier.padding(top = 4.dp)) { com.zeroindex.intake.ui.addfood.RowAllergenChip(com.zeroindex.intake.ui.addfood.RowAllergen(verdict, item.allergenDetail, traceLabel = item.allergenTrace)) }
-                }
+                // The same row as a Log food result (photo, name, brand, serving text, kcal); the stepper and the details button
+                // sit under the text so the words keep the whole width.
+                FoodItemRow(
+                    name = item.name,
+                    meta = ServingDisplay.meta(item.brand, item.portion, item.kcal),
+                    imageUrl = item.imageUrl,
+                    drinkCategory = item.drinkCategory,
+                    below = {
+                        item.allergen?.let { verdict ->
+                            Box(Modifier.padding(top = 4.dp)) { com.zeroindex.intake.ui.addfood.RowAllergenChip(com.zeroindex.intake.ui.addfood.RowAllergen(verdict, item.allergenDetail, traceLabel = item.allergenTrace)) }
+                        }
+                        if (item.canStep || onDetails != null) {
+                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (item.canStep && item.quantity != null) {
+                                    QuantityStepper(
+                                        quantity = item.quantity,
+                                        lessDescription = "Less ${item.name}",
+                                        moreDescription = "More ${item.name}",
+                                        quantityDescription = "${item.name}, ${item.portion}. Change the amount",
+                                        onLess = { onStep(false) },
+                                        onMore = { onStep(true) },
+                                        onQuantity = onEdit,
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                                if (onDetails != null) {
+                                    IconCircleButton(IntakeIcons.Info, "Food details for ${item.name}", onDetails, style = IconCircleStyle.Clear)
+                                }
+                            }
+                        }
+                    },
+                )
                 ListDivider(Modifier.padding(top = 8.dp))
             }
         }

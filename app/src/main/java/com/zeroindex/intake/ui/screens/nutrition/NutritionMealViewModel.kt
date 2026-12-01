@@ -23,6 +23,9 @@ import com.zeroindex.intake.domain.nutrition.MealTotals
 import com.zeroindex.intake.domain.nutrition.Macros
 import com.zeroindex.intake.domain.nutrition.NutritionDay
 import com.zeroindex.intake.domain.nutrition.PortionStep
+import com.zeroindex.intake.domain.food.EntryPortion
+import com.zeroindex.intake.domain.food.ServingDisplay
+import com.zeroindex.intake.domain.food.ServingStep
 import com.zeroindex.intake.domain.nutrition.QuickAddField
 import com.zeroindex.intake.domain.nutrition.QuickAddLimits
 import com.zeroindex.intake.domain.nutrition.Unlisted
@@ -54,11 +57,20 @@ import kotlin.math.roundToInt
 data class MealItemUi(
     val entry: FoodLogEntity,
     val name: String,
-    /** "150 g" or the serving label ("1 serving"). */
+    /** What the food's brand says, when the entry is backed by a food. */
+    val brand: String? = null,
+    /** The food's picture address (Open Food Facts), when it has one. */
+    val imageUrl: String? = null,
+    /** What the amount is: "10 Chicken McNuggets (162 g)", "20 pieces · 2 servings", "1 serving (162 g)", "150 g". */
     val portion: String,
     val kcal: Int,
-    /** True when the entry has a gram amount, so − and + can change it. A quick add has none. */
+    /** True when − and + can change the entry. A quick add, or an entry from before servings were kept, cannot. */
     val canStep: Boolean,
+    /** The middle of the stepper ("2", "1.5", or the grams of an entry with no serving weight). */
+    val quantity: String? = null,
+    /** How − and + act on this entry (see [EntryPortion]). */
+    val portionView: EntryPortion.View = EntryPortion.View(EntryPortion.Mode.NONE, null, null, true, portion, null),
+    val drinkCategory: String? = null,
     /** Set only when the local allergen check found something (Contains, May contain, Check the label). */
     val allergen: SwapAllergen? = null,
     val allergenDetail: String? = null,
@@ -134,18 +146,36 @@ class NutritionMealViewModel @Inject constructor(
         u: PortionUnit,
         scanner: ((FoodEntity) -> AllergenScanResult)?,
     ): MealItemUi {
-        val grams = e.quantityGrams
+        val food = runCatching { e.foodId?.let { foods.findById(it) } }.getOrNull()
         val scan = runCatching {
-            val food = e.foodId?.let { foods.findById(it) }
             if (food != null && scanner != null) scanner(food) else allergens.scan(name = e.foodNameAtLog)
         }.getOrNull()
         val verdict = scan?.verdict()
+        // The serving's own words: what was written at log time, else the food's. A note ("Logged despite milk") is not part
+        // of it, and a recipe's "2 servings" label is a count, not a description (the count is kept in `servings`).
+        val rawLabel = AllergenOverride.stripNoteOrNull(e.servingLabelAtLog)
+        val countLabel = rawLabel?.let { Regex("""^\d+(\.\d+)? servings?\b""").containsMatchIn(it) } == true
+        val label = if (countLabel && e.servings != null) null else rawLabel ?: food?.servingLabel
+        val view = EntryPortion.of(
+            grams = e.quantityGrams,
+            servingGrams = e.servingGrams ?: food?.servingSizeGrams?.takeIf { it > 0 },
+            servings = e.servings,
+            label = label,
+            weight = ServingDisplay.Weight { u.format(it) },
+        )
+        // "macros estimated" and the like ride after a recipe's count: keep them beside it.
+        val tail = if (countLabel && e.servings != null) rawLabel?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() } else null
         return MealItemUi(
             entry = e,
             name = e.foodNameAtLog,
-            portion = if (grams != null) u.format(grams) else (e.servingLabelAtLog ?: "1 serving"),
+            brand = food?.brand,
+            imageUrl = food?.imageUrl,
+            portion = if (tail != null) "${view.text} · $tail" else view.text,
             kcal = e.kcal.roundToInt(),
-            canStep = grams != null && grams > 0,
+            canStep = view.canStep,
+            quantity = view.quantity,
+            portionView = view,
+            drinkCategory = food?.drinkCategory,
             allergen = verdict?.takeIf { it != SwapAllergen.CLEAR },
             allergenDetail = scan?.chipDetail(),
             allergenTrace = scan?.traceChipLabel(),
@@ -162,15 +192,33 @@ class NutritionMealViewModel @Inject constructor(
         return NutritionDay.loggingMillis(date, s.slot, clock.nowMillis(), clock.zone(), s.time)
     }
 
-    /** − and +: one portion step. At the smallest amount a − asks to remove instead. */
+    /**
+     * − and +: one step in servings (1 serving for a serving-based food, half a serving for a gram-based one; below one serving
+     * 0.5 then 0.25, never zero). An entry with no serving weight steps by grams as before. Every write is the food log
+     * repository's own edit, so sync and soft-delete rules hold. At the smallest amount a − asks to remove instead.
+     */
     fun step(item: MealItemUi, up: Boolean) {
-        val grams = item.entry.quantityGrams ?: return
-        val next = if (up) PortionStep.up(grams) else PortionStep.down(grams)
+        val view = item.portionView
+        val smallest = { messages.post(AppMessage("That is the smallest portion. Swipe the item to remove it.")) }
         viewModelScope.launch {
-            if (next == null) {
-                messages.post(AppMessage("That is the smallest portion. Swipe the item to remove it."))
-            } else {
-                foodLog.updateQuantity(item.entry, next)
+            when (view.mode) {
+                EntryPortion.Mode.SERVINGS_OF_GRAMS -> {
+                    val now = view.servings ?: return@launch
+                    val sg = view.servingGrams ?: return@launch
+                    val next = if (up) ServingStep.up(now, view.wholeSteps) else ServingStep.down(now, view.wholeSteps)
+                    if (next == null) smallest() else foodLog.updateQuantity(item.entry, next * sg)
+                }
+                EntryPortion.Mode.SERVINGS_COUNT -> {
+                    val now = view.servings ?: return@launch
+                    val next = if (up) ServingStep.up(now, view.wholeSteps) else ServingStep.down(now, view.wholeSteps)
+                    if (next == null) smallest() else foodLog.updateServings(item.entry, next)
+                }
+                EntryPortion.Mode.GRAMS -> {
+                    val grams = item.entry.quantityGrams ?: return@launch
+                    val next = if (up) PortionStep.up(grams) else PortionStep.down(grams)
+                    if (next == null) smallest() else foodLog.updateQuantity(item.entry, next)
+                }
+                EntryPortion.Mode.NONE -> Unit
             }
         }
     }

@@ -39,6 +39,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.ui.allergen.badge
+import com.zeroindex.intake.domain.food.ServingDisplay
+import com.zeroindex.intake.domain.food.MenuServing
+import com.zeroindex.intake.ui.components.FoodItemRow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -257,12 +261,16 @@ fun LogFoodScreen(
                     )
                 }
             }
-            Text(
-                "Allergen check runs before saving.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 6.dp),
-            )
+            if (com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.showCheckNote(com.zeroindex.intake.ui.allergen.LocalAllergenProfileEmpty.current)) {
+                Text(
+                    "Allergen check runs before saving.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 6.dp),
+                )
+            }
+            // Opened from a meal: its items and kcal so far, Done (back to the Meal screen) and "Added ... Undo" after each add.
+            MealBarHost(slot = mealSlot, onDone = onBack)
         }
     }
 
@@ -307,6 +315,13 @@ fun LogFoodScreen(
  */
 @Composable
 internal fun RowAllergenChip(allergen: RowAllergen) {
+    // With nothing avoided, the clear, "no ingredient list", soft and "checking" badges are not drawn; a warning always is.
+    val badge = when {
+        allergen.checking -> com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CHECKING
+        allergen.cautionClear -> com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CLEAR_NEEDS_LABEL
+        else -> allergen.verdict.badge()
+    }
+    if (!com.zeroindex.intake.ui.allergen.showAllergenBadge(badge)) return
     if (allergen.checking) {
         // Neutral: neither a warning nor a clear. The verdict is on its way.
         CheckingChip()
@@ -369,6 +384,7 @@ private fun FoodRow(
     onOpen: (FoodEntity) -> Unit,
     onQuickAdd: ((FoodEntity) -> Unit)?,
     onToggleFavorite: ((FoodEntity) -> Unit)? = null,
+    unit: PortionUnit = PortionUnit.GRAMS,
     index: Int = 0,
     count: Int = 1,
 ) {
@@ -376,50 +392,35 @@ private fun FoodRow(
     val isDrink = food.drinkCategory != null
     Column(Modifier.groupRow(index, count)) {
         GroupDivider(index)
-        Row(
+        // The same row the Meal screen's list uses: photo, name, "brand · serving · kcal".
+        FoodItemRow(
+            name = food.name,
+            meta = ServingDisplay.meta(
+                brand = food.brand,
+                serving = ServingDisplay.line(food.servingLabel, food.servingSizeGrams, 1.0) { unit.format(it) },
+                kcal = (food.kcalPer100g * perServing).roundToInt(),
+            ),
+            imageUrl = food.imageUrl,
+            drinkCategory = food.drinkCategory,
             modifier = Modifier
-                .fillMaxWidth()
                 .heightIn(min = IntakeSpacing.ListRowMinHeight)
                 .clickable(onClickLabel = "Open ${food.name}") { onOpen(food) }
                 .padding(start = IntakeSpacing.ListRowPadH, end = 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (food.imageUrl != null) {
-                FoodThumb(food)
-                Spacer(Modifier.size(12.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = food.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        modifier = Modifier.weight(1f, fill = false),
+            nameTrailing = {
+                // One signal: the tick is a "safe" mark, so it never sits beside a chip that says the name was the
+                // only thing checked, an ingredient list is missing, or anything is flagged or still checking.
+                val chipAllowsTick = allergen == null || allergen.allowsSafeTick
+                if (isSafe && chipAllowsTick) {
+                    Spacer(Modifier.size(5.dp))
+                    Icon(
+                        imageVector = IntakeIcons.Check,
+                        contentDescription = "Logged before with no allergen flag",
+                        tint = MaterialTheme.intake.ok,
+                        modifier = Modifier.size(IconSize.ExtraSmall),
                     )
-                    // One signal: the tick is a "safe" mark, so it never sits beside a chip that says the name was the
-                    // only thing checked, an ingredient list is missing, or anything is flagged or still checking.
-                    val chipAllowsTick = allergen == null || allergen.allowsSafeTick
-                    if (isSafe && chipAllowsTick) {
-                        Spacer(Modifier.size(5.dp))
-                        Icon(
-                            imageVector = IntakeIcons.Check,
-                            contentDescription = "Logged before with no allergen flag",
-                            tint = MaterialTheme.intake.ok,
-                            modifier = Modifier.size(IconSize.ExtraSmall),
-                        )
-                    }
                 }
-                Text(
-                    text = buildString {
-                        food.brand?.let { append("$it · ") }
-                        append(food.servingLabel)
-                        append(" · ${(food.kcalPer100g * perServing).roundToInt()} kcal")
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                )
+            },
+            below = {
                 if (allergen != null) {
                     Spacer(Modifier.size(4.dp))
                     RowAllergenChip(allergen)
@@ -430,20 +431,22 @@ private fun FoodRow(
                         CheckLabelChip(reason)
                     }
                 }
-            }
-            if (onToggleFavorite != null) {
-                IconButton(onClick = { onToggleFavorite(food) }, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = if (food.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                        contentDescription = if (food.isFavorite) "Remove ${food.name} from favourites" else "Add ${food.name} to favourites",
-                        modifier = Modifier.size(19.dp),
-                    )
+            },
+            trailing = {
+                if (onToggleFavorite != null) {
+                    IconButton(onClick = { onToggleFavorite(food) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = if (food.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = if (food.isFavorite) "Remove ${food.name} from favourites" else "Add ${food.name} to favourites",
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
-            }
-            if (onQuickAdd != null) {
-                RowPlus(if (isDrink) "Add one ${food.servingLabel} of ${food.name}" else "Log one serving of ${food.name}") { onQuickAdd(food) }
-            }
-        }
+                if (onQuickAdd != null) {
+                    RowPlus(if (isDrink) "Add one ${food.servingLabel} of ${food.name}" else "Log one serving of ${food.name}") { onQuickAdd(food) }
+                }
+            },
+        )
     }
 }
 
@@ -544,7 +547,7 @@ private fun SearchTab(
                 if (state.recents.isNotEmpty()) {
                     item(key = "h-recent") { SourceHeader("Recent") }
                     itemsIndexed(items = state.recents, key = { _, it -> "recent-${it.id}" }) { i, food ->
-                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, index = i, count = state.recents.size)
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = state.recents.size)
                     }
                 }
                 if (recipes.recents.isNotEmpty()) {
@@ -593,7 +596,7 @@ private fun SearchTab(
             if (showMine && state.localResults.isNotEmpty()) {
                 item(key = "h-local") { SourceHeader("My foods and recents") }
                 itemsIndexed(items = state.localResults, key = { _, it -> "l-${it.id}" }) { i, food ->
-                    FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, index = i, count = state.localResults.size)
+                    FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = state.localResults.size)
                 }
             }
 
@@ -607,7 +610,7 @@ private fun SearchTab(
             if (showMine && state.menuRows.isNotEmpty()) {
                 item(key = "h-menu") { SourceHeader("Restaurant menus (imported, works offline)") }
                 itemsIndexed(items = state.menuRows, key = { _, it -> "m-${it.hit.item.id}" }) { i, row ->
-                    MenuItemRow(row, onLogMenu, i, state.menuRows.size)
+                    MenuItemRow(row, onLogMenu, state.portionUnit, i, state.menuRows.size)
                 }
             }
 
@@ -634,7 +637,7 @@ private fun SearchTab(
                 is OffUiState.Results -> if (offResults.isNotEmpty()) {
                     item(key = "h-off") { SourceHeader("Packaged foods (Open Food Facts)") }
                     itemsIndexed(items = offResults, key = { _, it -> "o-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onChooseOff, null, index = i, count = offResults.size)
+                        FoodRow(food, false, state.chipFor(food.id), onChooseOff, null, unit = state.portionUnit, index = i, count = offResults.size)
                     }
                 }
                 OffUiState.Failed -> item(key = "off-failed") {
@@ -670,7 +673,7 @@ private fun SearchTab(
                 if (usdaApiResults.isNotEmpty()) {
                     item(key = "h-usda") { SourceHeader("USDA online (your key), saved to this phone") }
                     itemsIndexed(items = usdaApiResults, key = { _, it -> "u-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, index = i, count = usdaApiResults.size)
+                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = usdaApiResults.size)
                     }
                 }
             }
@@ -832,13 +835,13 @@ private fun MyFoodsTab(
         if (favorites.isNotEmpty()) {
             item(key = "fav-header") { SourceHeader("Favourites") }
             itemsIndexed(items = favorites, key = { _, it -> "fav-${it.id}" }) { i, food ->
-                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, index = i, count = favorites.size)
+                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = favorites.size)
             }
         }
         if (mine.isNotEmpty()) {
             item(key = "mine-header") { SourceHeader("Saved on this phone") }
             itemsIndexed(items = mine, key = { _, it -> "mine-${it.id}" }) { i, food ->
-                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, index = i, count = mine.size)
+                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = mine.size)
             }
         }
         if (myRecipes.isNotEmpty()) {
@@ -859,37 +862,29 @@ private fun SourceHeader(text: String) {
  * information says so instead of "No allergens".
  */
 @Composable
-private fun MenuItemRow(row: MenuRow, onLog: (MenuRow) -> Unit, index: Int = 0, count: Int = 1) {
+private fun MenuItemRow(row: MenuRow, onLog: (MenuRow) -> Unit, unit: PortionUnit = PortionUnit.GRAMS, index: Int = 0, count: Int = 1) {
     val item = row.hit.item
     Column(Modifier.groupRow(index, count)) {
         GroupDivider(index)
-        Row(
+        // The restaurant's stated serving weight when the menu gave one; never a made-up piece count.
+        FoodItemRow(
+            name = item.name,
+            meta = ServingDisplay.meta(
+                brand = item.restaurantName,
+                serving = ServingDisplay.line(null, MenuServing.grams(item.description), 1.0) { unit.format(it) },
+                kcal = item.kcal?.roundToInt(),
+            ) + (item.proteinG?.let { " · ${it.roundToInt()} g protein" } ?: ""),
             modifier = Modifier
-                .fillMaxWidth()
                 .heightIn(min = IntakeSpacing.ListRowMinHeight)
                 .padding(start = IntakeSpacing.ListRowPadH, end = 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(item.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
-                Text(
-                    text = buildString {
-                        append(item.restaurantName)
-                        append(" · 1 serving")
-                        item.kcal?.let { append(" · ${it.roundToInt()} kcal") }
-                        item.proteinG?.let { append(" · ${it.roundToInt()} g protein") }
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                )
+            below = {
                 row.allergen?.let {
                     Spacer(Modifier.size(4.dp))
                     RowAllergenChip(it)
                 }
-            }
-            RowPlus("Log one serving of ${item.name} from ${item.restaurantName}") { onLog(row) }
-        }
+            },
+            trailing = { RowPlus("Log one serving of ${item.name} from ${item.restaurantName}") { onLog(row) } },
+        )
     }
 }
 
@@ -899,25 +894,19 @@ private fun RefFoodRow(ref: RefFood, allergen: RowAllergen?, unit: PortionUnit, 
     val portion = ref.defaultPortion
     Column(Modifier.groupRow(index, count)) {
         GroupDivider(index)
-        Row(
+        // USDA foods have no photo, so no tile. The serving is USDA's own household portion, with its weight.
+        FoodItemRow(
+            name = ref.name,
+            meta = ServingDisplay.meta(
+                brand = ref.category,
+                serving = com.zeroindex.intake.domain.nutrition.PortionText.withAmount(portion.label, unit.format(portion.grams)),
+                kcal = ref.kcalFor(portion.grams).roundToInt(),
+            ) + " · ${ref.proteinFor(portion.grams).roundToInt()} g protein",
             modifier = Modifier
-                .fillMaxWidth()
                 .heightIn(min = IntakeSpacing.ListRowMinHeight)
                 .clickable(onClickLabel = "Choose a portion of ${ref.name}") { onChoose(ref) }
                 .padding(horizontal = IntakeSpacing.ListRowPadH, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // USDA foods have no photo, so no tile: the row stays light.
-            Column(Modifier.weight(1f)) {
-                Text(ref.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                Spacer(Modifier.size(2.dp))
-                Text(
-                    text = com.zeroindex.intake.domain.nutrition.PortionText.withAmount(portion.label, unit.format(portion.grams)) +
-                        if (ref.category.isNotBlank()) " · ${ref.category}" else "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                )
+            below = {
                 if (allergen != null) {
                     Spacer(Modifier.size(4.dp))
                     RowAllergenChip(allergen)
@@ -927,17 +916,8 @@ private fun RefFoodRow(ref: RefFood, allergen: RowAllergen?, unit: PortionUnit, 
                         CheckLabelChip(reason)
                     }
                 }
-            }
-            Spacer(Modifier.size(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text("${ref.kcalFor(portion.grams).roundToInt()}", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = "kcal · ${ref.proteinFor(portion.grams).roundToInt()}g P",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+            },
+        )
     }
 }
 

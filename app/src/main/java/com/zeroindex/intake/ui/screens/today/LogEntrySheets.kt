@@ -54,6 +54,8 @@ fun LogEntryActionsSheet(
     onQuantityChange: (Double) -> Unit,
     onMoveToSlot: (MealSlot) -> Unit,
     onCopyToSlot: (MealSlot) -> Unit,
+    /** What the amount is in words ("20 Chicken McNuggets (324 g) · 2 servings"), shown under the name when known. */
+    servingText: String? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var picking by remember { mutableStateOf<PickMode?>(null) }
@@ -70,6 +72,13 @@ fun LogEntryActionsSheet(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
             )
+            if (!servingText.isNullOrBlank()) {
+                Text(
+                    text = servingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 2.dp),
+                )
+            }
             Text(
                 text = run {
                     val unknown = Unlisted.decodeMacros(entry.unlistedNutrients)

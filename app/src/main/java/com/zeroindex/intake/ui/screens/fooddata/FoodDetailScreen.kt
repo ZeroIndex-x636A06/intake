@@ -46,7 +46,7 @@ import com.zeroindex.intake.data.remote.openfoodfacts.OffContributionForm
 import com.zeroindex.intake.domain.barcode.Barcodes
 import com.zeroindex.intake.domain.drinks.DrinkCategory
 import com.zeroindex.intake.domain.drinks.DrinkSizes
-import com.zeroindex.intake.domain.food.ServingText
+import com.zeroindex.intake.domain.food.ServingDisplay
 import com.zeroindex.intake.domain.model.FoodSource
 import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.domain.nfc.TemplateLink
@@ -247,8 +247,8 @@ fun FoodDetailScreen(
                                 if (isDrink) {
                                     if (servings >= 0.995 && servings <= 1.005) (if (food.servingLabel.firstOrNull()?.isDigit() == true) food.servingLabel else "1 ${food.servingLabel.ifBlank { "serving" }}") else "${fmt(Math.round(servings * 100.0) / 100.0)} × ${food.servingLabel.ifBlank { "serving" }}"
                                 } else {
-                                    // The servings in words; the grams sit under them.
-                                    ServingText.of(food.servingLabel, food.servingSizeGrams, servings).count
+                                    // The serving in the source's own words, counted and weighed: "20 pieces (324 g) · 2 servings".
+                                    ServingDisplay.line(food.servingLabel, food.servingSizeGrams, servings) { portionUnit.format(it) }
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                             )

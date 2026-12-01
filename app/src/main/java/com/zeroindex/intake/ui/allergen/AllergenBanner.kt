@@ -48,6 +48,14 @@ object AllergenColors {
     val onSolid: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onError
 }
 
+/** The badge kind of a verdict, for [com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility]. */
+fun SwapAllergen.badge(): com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge = when (this) {
+    SwapAllergen.CLEAR -> com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CLEAR
+    SwapAllergen.CHECK_LABEL -> com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CHECK_LABEL
+    SwapAllergen.MAY_CONTAIN -> com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.MAY_CONTAIN
+    SwapAllergen.CONTAINS -> com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CONTAINS
+}
+
 /** The verdict a scan gives, in the swap sheet's terms (worst wins). */
 fun AllergenScanResult.verdict(): SwapAllergen = com.zeroindex.intake.domain.swap.SwapMath.verdict(
     contains = contains.isNotEmpty(),
@@ -110,7 +118,7 @@ fun AllergenBanner(scan: AllergenScanResult, modifier: Modifier = Modifier) {
             body = scan.mayContain.first().note,
             modifier = modifier,
         )
-        scan.checkLabel.isNotEmpty() -> StatusBanner(
+        scan.checkLabel.isNotEmpty() && showAllergenBadge(com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.Badge.CHECK_LABEL) -> StatusBanner(
             bg = AllergenColors.amberBg,
             fg = AllergenColors.amber,
             title = "Check the label",
@@ -149,6 +157,8 @@ fun AllergenChip(
     /** Replaces the chip's words, for a reason already written out ("May contain milk: ask"). */
     label: String? = null,
 ) {
+    // Nothing avoided: no "Fits your allergens" or "Check the label" badge. A warning is always drawn.
+    if (!showAllergenBadge(verdict.badge())) return
     val tone: ChipTone
     val icon: ImageVector?
     val defaultText: String

@@ -761,7 +761,7 @@ class MealPlanRepository @Inject constructor(
         val macros = override ?: content.macros.perServing
         val prepared = foodLog.logPrepared(
             name = content.recipe.name, macros = macros, slot = slot, servingLabel = "1 serving",
-            at = at,
+            at = at, servings = if (override == null) 1.0 else null,
         )
         // A plan meal that matches an allergen and was logged anyway keeps "Logged despite: ..." (a person chose it on
         // the phone's warning sheet, or the watch asked for it). The warning itself is never cleared.

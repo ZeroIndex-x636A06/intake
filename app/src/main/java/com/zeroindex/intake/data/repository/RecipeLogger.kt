@@ -100,6 +100,7 @@ class RecipeLogger @Inject constructor(
             servingLabel = if (n.anyEstimated) "$count · macros estimated" else count,
             at = at,
             unknownMacros = n.unknownMacros,
+            servings = servings,
         )
         return if (overrideNote != null) foodLog.markOverridden(prepared, overrideNote) else prepared
     }
