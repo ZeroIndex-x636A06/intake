@@ -121,6 +121,16 @@
                 android:value="active_workout_session_notification_and_rest_timer" />
         </service>
 
+        <!-- Cook-mode step timers: counting down can outlast a shortService's three minutes, so specialUse. -->
+        <service
+            android:name=".timer.CookTimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="cook_mode_step_timers" />
+        </service>
+
         <!-- WorkManager's own foreground service, declared with the dataSync type the background tasks use. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
