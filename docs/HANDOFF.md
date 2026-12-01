@@ -9,7 +9,7 @@ Last updated 2026-12-01 by the coordinating session. If you are a new agent, rea
 and still need the merge (this line of sessions could only push its own branch). The user's priority order: **finish the
 Personal edition**, then the future-features list, then rework the Public edition. Issue reporting is deferred by the user.
 
-**Last build the user has on their phone:** preview versionCode `26113019` (schema 8), signed with the preview key below.
+**Last build sent to the user:** preview versionCode `26120115` (schema 9, from f4b84a7; QA passes 21–23, pass 23 clean on the emulator). Awaiting their phone test.
 
 **Preview signing key (important).** Preview APKs are signed with the container's debug keystore, SHA-256 digest
 `beead0dc2df4cb52e53d37c3fac807a3b52955d327b63edc7d0c7b0de9cb2b5a`. A fresh container makes a new debug key, and an APK
@@ -39,7 +39,7 @@ short phone test list.
 - Exercise picker fling bounce fix (`Modifier.sheetListScrollGuard`, likely cause, not proven) and Add-your-own Saving state.
 - Cook mode step timers (`CookTimerService`, declared in the manifest as specialUse).
 
-**QA status.** Passes 16–19 are in `docs/QA-LOG.md` with screenshots in `design/qa/passNN/`. Pass 20 was lost to a
+**QA status.** Passes 16–23 are in `docs/QA-LOG.md`, screenshots in `design/qa/passNN/`. Pass 23 was clean on the emulator. Next: act on the user's phone report.
 container restart. **Pass 21 is in progress**: section 1 (upgrade v8→v9 with realistic data) passed on the emulator;
 sections 2–4 (new features above, pass 19 retests, contextual sweep for numbers that don't add up) may or may not be
 written up — check the "Pass 21" section. The user wants the QA loop (find → fix → retest on the emulator) to continue
