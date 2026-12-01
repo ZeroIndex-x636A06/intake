@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.ui.components.sheetListScrollGuard
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -793,7 +794,7 @@ private fun SwapSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
-                else -> LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                else -> LazyColumn(Modifier.heightIn(max = 460.dp).sheetListScrollGuard()) {
                     items(list.size) { i ->
                         val r = list[i]
                         Row(

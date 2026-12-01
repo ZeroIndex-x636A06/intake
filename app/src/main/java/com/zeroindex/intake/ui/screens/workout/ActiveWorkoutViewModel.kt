@@ -38,6 +38,8 @@ import com.zeroindex.intake.domain.training.WarmupSet
 import com.zeroindex.intake.ui.navigation.Route
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -250,7 +252,9 @@ class ActiveWorkoutViewModel @Inject constructor(
                     pausedSince = s.pause?.pausedSince,
                 )
             }.distinctUntilChanged().collect { snap ->
-                if (snap != null) com.zeroindex.intake.timer.WorkoutLiveUpdate.update(appContext, snap)
+                // Building the notification decodes the exercise's picture, so it must not run on the main thread: adding an
+                // exercise with a photo made the workout screen stall for a moment.
+                if (snap != null) withContext(Dispatchers.Default) { com.zeroindex.intake.timer.WorkoutLiveUpdate.update(appContext, snap) }
             }
         }
     }

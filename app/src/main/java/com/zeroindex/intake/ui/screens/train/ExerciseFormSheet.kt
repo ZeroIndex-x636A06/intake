@@ -20,6 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -77,6 +82,8 @@ fun ExerciseFormSheet(
     onDismiss: () -> Unit,
     onSave: (ExerciseForm) -> Unit,
     initialName: String = "",
+    /** True while the parent is saving: Save shows a small spinner and ignores taps, so a double tap cannot add two exercises. */
+    saving: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -202,11 +209,19 @@ fun ExerciseFormSheet(
                         ),
                     )
                 },
-                enabled = name.isNotBlank() && primary != null,
+                enabled = name.isNotBlank() && primary != null && !saving,
                 shape = IntakeShape.Button,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            ) { Text("Save") }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Saving")
+                } else {
+                    Text("Save")
+                }
+            }
+            TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
         }
     }
 }

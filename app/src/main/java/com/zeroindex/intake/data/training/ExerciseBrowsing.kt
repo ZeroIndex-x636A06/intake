@@ -15,13 +15,16 @@ object ExerciseFilter {
         equipment: String?,
     ): List<ExerciseEntity> {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        // Lower-cased once per exercise (not once per comparison), because this runs over the whole catalog on every change.
         return exercises.filter { e ->
             (muscle == null || e.primaryMuscle.equals(muscle, true) || e.secondaryMuscles.split(',').any { it.trim().equals(muscle, true) }) &&
                 (equipment == null || e.equipment.equals(equipment, true)) &&
-                words.all { w ->
-                    e.name.lowercase().contains(w) || e.primaryMuscle.lowercase().contains(w) || e.equipment.lowercase().contains(w)
-                }
-        }.sortedBy { it.name.lowercase() }
+                (words.isEmpty() || e.name.lowercase().let { n ->
+                    val m = e.primaryMuscle.lowercase()
+                    val q = e.equipment.lowercase()
+                    words.all { w -> n.contains(w) || m.contains(w) || q.contains(w) }
+                })
+        }.map { it.name.lowercase() to it }.sortedBy { it.first }.map { it.second }
     }
 
     /** True for an exercise the person added; built-in ones come from the catalog. */
