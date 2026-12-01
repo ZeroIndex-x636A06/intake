@@ -2375,3 +2375,25 @@ Findings: **Q21-4 (S1, workout crash)**, Q21-1, Q21-2, Q21-5, Q21-6 (S4), Q21-3 
 
 ### Device state
 Theme Light, colour Lime, rest sound Beep, allergen profile restored, test rows removed with sqlite3 (food_log back to 225, template and milk log removed, recipe step text restored, 5 test workout sessions soft-deleted, hydration_log 118 against 117 at the start: one row that I did not knowingly create). The 12-01 export files in /sdcard/Download were removed. The emulator was run with 2 GB then 3 GB of RAM.
+
+## Pass 22 — Retest of the pass 21 fixes (tip efb2bb6, preview versionCode 26120111)
+Emulator `phone30` (Android 11, no KVM, 2 GB RAM, no network). Preview built with `assemblePreview` before the emulator booted, installed with `pm install -r` over the existing preview data, compiled with `cmd package compile -m speed -f`. The container had only 2 GB free at the start, which stopped the emulator ("not enough disk space"); I freed about 3 GB by deleting my own app/build, an old APK and the Gradle build cache, nothing else. **Everything here was seen on the emulator, not on a phone.**
+
+### 1. Q21-4 workout crash: Fixed on the emulator
+| Check | Result |
+| --- | --- |
+| Start workout, program day (Upper A), 3 times, each left 2 to 3 minutes | **Pass.** Process stayed alive, 3001 posted at once, no FATAL, `IntakeLive: TimerService foreground=true holding=true`. |
+| Start workout, empty, 3 times, each left 2 to 6 minutes | **Pass.** Same. |
+| Relaunch with an open workout | **Pass.** Normal relaunch reopens it. After `am force-stop` and relaunch the app opens on Today with "Workout / Resume", 3001 is posted again, no crash over the next 3 minutes. |
+| Discard (with and without logged sets) | **Pass for 3001**: gone straight away, TimerService gone, no crash. |
+| Finish (1 set logged, rest running) | **Pass for 3001**: removed, summary opens ("4 minutes · 500 lb volume · 1 working set"). |
+| Notification actions during a rest | **Pass.** Notification (3001): "Barbell Bench Press / Set 1 of 4 · 100 lb × 5" with **Log set**; tapping it logs the set, the notification becomes "Rest · 2:07 / Next: Barbell Bench Press · 100 lb × 5" with **-15 s, +30 s, Skip rest**. -15 and +30 moved the countdown (0:34 to about 0:53 after +30 allowing for slow adb); the in-app rest bar showed the same time. Skip rest ended the rest and the notification went back to "Set 3 of 4". notif-rest-actions.png |
+| Rest-done 3002 | **Pass.** "Rest · Barbell Bench Press done / Time to go again." posted at 0:00. |
+| `logcat` | 0 FATAL in the whole pass. |
+
+- **Q22-1 · S4 · Rest-done notification 3002 is never removed.** After the first rest ended (11:47) 3002 stayed through Skip, a Discard, a Finish and three new workouts, for 40 minutes, until `force-stop`. It should go when the workout ends or the next set is logged. Repro: log a set, let the rest run out, Discard or Finish the workout, look at the shade.
+- Q21-3 note: input ANRs ("Waited 5005ms for FocusEvent(hasFocus=false)") happened again twice, both when the keyboard went up or down in a sheet. See area 2. The ANR kill left an open workout, and relaunch coped with it.
+
+### 2. Exercise picker
+- **Q22-2 · S2 (major; reproduced with injected swipes only) · Picker · A fast fling ends by picking an exercise.** Open a workout, Add an exercise, then `adb shell input swipe 540 1700 540 500 60` (also 150 ms; 300 ms swipes scroll normally until the list ends, then a swipe is again read as a tap). The sheet closes and the exercise under the finger at release is added (Barbell row, Barbell curl, later a third and fourth). Eight 300 ms swipes in a row added one. This matches the Exercises list on Train in pass 21 (fling ended on the detail sheet). A real finger may differ; not seen on a phone. picker-fling-adds-exercise.png (left: picker, middle: after one swipe, Barbell row added; right: Barbell curl added after the second).
+- No bounce or oscillation at the bottom of the list was seen (settled screenshots identical).
