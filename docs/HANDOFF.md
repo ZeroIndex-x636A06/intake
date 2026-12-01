@@ -40,10 +40,7 @@ short phone test list.
 - Cook mode step timers (`CookTimerService`, declared in the manifest as specialUse).
 
 **QA status.** Passes 16–23 are in `docs/QA-LOG.md`, screenshots in `design/qa/passNN/`. Pass 23 was clean on the emulator. Next: act on the user's phone report.
-container restart. **Pass 21 is in progress**: section 1 (upgrade v8→v9 with realistic data) passed on the emulator;
-sections 2–4 (new features above, pass 19 retests, contextual sweep for numbers that don't add up) may or may not be
-written up — check the "Pass 21" section. The user wants the QA loop (find → fix → retest on the emulator) to continue
-until a pass is clean, including contextual issues, before the next preview is sent.
+The user wants the QA loop (find → fix → retest on the emulator) to continue until a pass is clean, including contextual issues, before the next preview is sent.
 
 ## 2. What to do next, in order
 
