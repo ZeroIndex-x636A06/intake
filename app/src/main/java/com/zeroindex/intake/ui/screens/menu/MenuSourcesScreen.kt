@@ -47,6 +47,7 @@ import com.zeroindex.intake.ui.components.LabeledField
 import com.zeroindex.intake.ui.components.LoadingState
 import com.zeroindex.intake.ui.components.ResultCard
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.ui.components.sheetListScrollGuard
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -466,7 +467,7 @@ private fun ReviewSheet(review: Review, onToggle: (Int) -> Unit, onSave: () -> U
                     modifier = Modifier.padding(15.dp),
                 )
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).sheetListScrollGuard()) {
                 items(review.items.size) { i ->
                     val staged = review.items[i]
                     val item = staged.entity
@@ -546,7 +547,7 @@ private fun ItemsSheet(
                 TextButton(onClick = onRemove) { Text("Remove source") }
             }
             if (items.isEmpty()) EmptyState(body = "No items saved from this source yet.")
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp).sheetListScrollGuard()) {
                 items(items, key = { it.id }) { item ->
                     ItemText(item, verdicts[item.id], Modifier.fillMaxWidth().padding(vertical = 8.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

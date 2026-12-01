@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.ui.components.sheetListScrollGuard
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ fun ExercisePickerSheet(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Q15-3: the search field's keyboard and the few hundred thumbnail rows used to compete with the sheet's open animation
     // (an ANR was seen on the emulator inside the IME inset animation). Nothing here takes focus by itself, and the list is
@@ -76,7 +78,7 @@ fun ExercisePickerSheet(
             ExerciseFilterBar(state, viewModel, showHiddenSwitch = false)
             if (!settled) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
+            } else LazyColumn(Modifier.weight(1f).fillMaxWidth().sheetListScrollGuard(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                 if (state.shown.isEmpty()) {
                     item {
                         Text(
@@ -104,10 +106,18 @@ fun ExercisePickerSheet(
             existing = null,
             viewModel = viewModel,
             initialName = state.query,
-            onDismiss = { adding = false },
+            onDismiss = { if (!saving) adding = false },
+            saving = saving,
             onSave = { form ->
-                viewModel.add(form) { created -> onPick(created.id) }
-                adding = false
+                // The form stays open, with the Save button busy, until the exercise exists; then the picker hands it on.
+                // A second tap while it saves does nothing.
+                if (!saving) {
+                    saving = true
+                    viewModel.add(form, onFinished = { saving = false }) { created ->
+                        adding = false
+                        onPick(created.id)
+                    }
+                }
             },
         )
     }

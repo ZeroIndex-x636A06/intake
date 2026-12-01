@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.ui.components.sheetListScrollGuard
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -316,7 +317,7 @@ internal fun ModelPickerSheet(row: TaskRow, onPick: (String?) -> Unit, onDismiss
                     Button(onClick = { onPick(null) }, shape = IntakeShape.Chip) { Text("Use suggested") }
                 }
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).sheetListScrollGuard()) {
                 items(shown, key = { it.model.id }) { candidate ->
                     CandidateRow(
                         candidate = candidate,

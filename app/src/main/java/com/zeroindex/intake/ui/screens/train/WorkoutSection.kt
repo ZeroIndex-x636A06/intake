@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.ui.components.sheetListScrollGuard
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -607,7 +608,7 @@ private fun ProgramPickerSheet(
                     Text("You have no program with days yet.", style = MaterialTheme.typography.bodyMedium)
                     GhostButton(onClick = onOpenPrograms) { Text("Open Programs") }
                 }
-                else -> LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                else -> LazyColumn(Modifier.heightIn(max = 480.dp).sheetListScrollGuard()) {
                     list.forEach { choice ->
                         item(key = "h-${choice.programName}") {
                             Eyebrow(choice.programName + if (choice.active) " · active" else "", modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
@@ -652,7 +653,7 @@ private fun WorkoutPickerSheet(
                 )
                 GhostButton(onClick = onOpenPrograms) { Text("Open Programs") }
             } else {
-                LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                LazyColumn(Modifier.heightIn(max = 480.dp).sheetListScrollGuard()) {
                     items(workouts.size, key = { workouts[it].third }) { i ->
                         val (name, count, dayId) = workouts[i]
                         Row(
