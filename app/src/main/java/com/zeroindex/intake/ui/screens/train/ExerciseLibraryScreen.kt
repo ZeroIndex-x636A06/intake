@@ -2,8 +2,9 @@
 
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.ui.components.dragSafeClickable
 import com.zeroindex.intake.ui.components.rememberSyncedText
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -274,7 +275,7 @@ fun ExerciseRow(exercise: ExerciseEntity, onClick: () -> Unit, trailing: String?
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .dragSafeClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = IntakeSpacing.ListRowPadH, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -294,7 +295,7 @@ fun ExerciseRow(exercise: ExerciseEntity, onClick: () -> Unit, trailing: String?
         if (ExerciseFilter.isCustom(exercise)) IntakeChip("Custom", tone = ChipTone.Lime)
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (onInfo != null) {
-            IconButton(onClick = onInfo, modifier = Modifier.size(48.dp)) {
+            Box(Modifier.size(48.dp).dragSafeClickable(role = Role.Button, onClick = onInfo), contentAlignment = Alignment.Center) {
                 Icon(IntakeIcons.Info, contentDescription = "About ${exercise.name}: photos, muscles and how to", modifier = Modifier.size(IconSize.Default))
             }
         }

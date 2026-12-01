@@ -14,7 +14,7 @@ class ServingDisplayTest {
     @Test
     fun `servings multiply the count and the weight and say how many servings`() {
         assertThat(ServingDisplay.line("10 Chicken McNuggets (162 g)", 162.0, 2.0)).isEqualTo("20 Chicken McNuggets (324 g) · 2 servings")
-        assertThat(ServingDisplay.line("1 cup (240 g)", 240.0, 1.5)).isEqualTo("1.5 cups (360 g) · 1.5 servings")
+        assertThat(ServingDisplay.line("1 cup (240 g)", 240.0, 1.5)).isEqualTo("1\u00BD cups (360 g) · 1.5 servings")
         assertThat(ServingDisplay.line("4 pieces", null, 2.0)).isEqualTo("8 pieces · 2 servings")
     }
 
@@ -29,7 +29,7 @@ class ServingDisplayTest {
     @Test
     fun `common units are pluralised and grams and ml are not`() {
         assertThat(ServingDisplay.line("1 breast (120 g)", 120.0, 2.0)).isEqualTo("2 breasts (240 g) · 2 servings")
-        assertThat(ServingDisplay.line("1 breast (120 g)", 120.0, 0.25)).isEqualTo("0.25 breasts (30 g) · 0.25 servings")
+        assertThat(ServingDisplay.line("1 breast (120 g)", 120.0, 0.25)).isEqualTo("\u00BC breast (30 g) · 0.25 servings")
         assertThat(ServingDisplay.line("2 pieces", null, 0.5)).isEqualTo("1 piece · 0.5 servings")
         assertThat(ServingDisplay.line("1 piece", null, 3.0)).isEqualTo("3 pieces · 3 servings")
         assertThat(ServingDisplay.line("1 cup (240 g)", 240.0, 2.0)).isEqualTo("2 cups (480 g) · 2 servings")
@@ -39,11 +39,23 @@ class ServingDisplayTest {
     }
 
     @Test
+    fun `common fractions read as fraction glyphs and under one is singular`() {
+        fun breast(n: Double) = ServingDisplay.line("1 breast (120 g)", 120.0, n, showServings = false)
+        assertThat(breast(0.5)).isEqualTo("\u00BD breast (60 g)")
+        assertThat(breast(0.25)).isEqualTo("\u00BC breast (30 g)")
+        assertThat(breast(0.75)).isEqualTo("\u00BE breast (90 g)")
+        assertThat(breast(1.5)).isEqualTo("1\u00BD breasts (180 g)")
+        assertThat(breast(2.0)).isEqualTo("2 breasts (240 g)")
+        assertThat(breast(0.3)).isEqualTo("0.3 breast (36 g)")
+        assertThat(breast(1.3)).isEqualTo("1.3 breasts (156 g)")
+    }
+
+    @Test
     fun `the meal row text leaves the serving count to the stepper`() {
         val v = EntryPortion.of(grams = 240.0, servingGrams = 120.0, servings = null, label = "1 breast (120 g)")
         assertThat(v.text).isEqualTo("2 breasts (240 g)")
         assertThat(v.quantity).isEqualTo("2")
-        assertThat(EntryPortion.of(grams = 30.0, servingGrams = 120.0, servings = null, label = "1 breast (120 g)").text).isEqualTo("0.25 breasts (30 g)")
+        assertThat(EntryPortion.of(grams = 30.0, servingGrams = 120.0, servings = null, label = "1 breast (120 g)").text).isEqualTo("\u00BC breast (30 g)")
     }
 
     @Test

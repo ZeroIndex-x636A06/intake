@@ -88,7 +88,7 @@ object ServingDisplay {
         val weightText = unitWeight?.let { " (${weight.text(it * n)})" }.orEmpty()
         val c = counted(label) ?: return "$servingsText$weightText"
         val total = c.count * n
-        val words = "${number(total, 2)} ${noun(c.noun, total)}"
+        val words = "${countText(total)} ${noun(c.noun, total)}"
         return if (one || !showServings) "$words$weightText" else "$words$weightText · $servingsText"
     }
 
@@ -97,13 +97,27 @@ object ServingDisplay {
         listOfNotNull(brand?.trim()?.takeIf { it.isNotEmpty() }, serving?.trim()?.takeIf { it.isNotEmpty() }, kcal?.let { "$it kcal" })
             .joinToString(" · ")
 
+    /** A count as it reads in a row: "2", "½", "1¼", "1½", "¾"; other fractions stay decimal ("0.3", "1.3"). */
+    internal fun countText(x: Double): String {
+        val whole = floor(x + 0.005).toLong().let { if (x - it < -0.005) it - 1 else it }
+        val frac = x - whole
+        val glyph = when {
+            abs(frac - 0.25) < 0.005 -> "\u00BC"
+            abs(frac - 0.5) < 0.005 -> "\u00BD"
+            abs(frac - 0.75) < 0.005 -> "\u00BE"
+            else -> null
+        } ?: return number(x, 2)
+        return if (whole == 0L) glyph else "$whole$glyph"
+    }
+
     /** The noun for [count] of it: a generic noun is made singular or plural; a product name is left as written. */
     private fun noun(noun: String, count: Double): String {
         val last = noun.substringAfterLast(' ')
         val head = noun.substringBeforeLast(' ', missingDelimiterValue = "")
         val base = singular(last.lowercase())
         if (base !in COUNTABLE) return noun
-        val wantOne = abs(count - 1.0) < 0.005
+        // One, and anything under one ("½ breast", "0.3 breast"), is singular; "1½ breasts" and up are plural.
+        val wantOne = count < 1.005
         val word = if (wantOne || base in UNCHANGING) base else plural(base)
         val cased = if (last.firstOrNull()?.isUpperCase() == true) word.replaceFirstChar { it.uppercase() } else word
         return if (head.isEmpty()) cased else "$head $cased"

@@ -414,6 +414,7 @@ class TimerService : Service() {
         /** The workout ended (finished or discarded): the service stops and its notification goes. Sends nothing when none is held. */
         fun release(context: Context) {
             cancelPendingAlert()
+            clearDoneAlert(context)
             if (!holding && !serviceAlive) return
             holding = false
             runCatching { context.startService(Intent(context, TimerService::class.java).setAction(ACTION_RELEASE)) }
@@ -423,7 +424,15 @@ class TimerService : Service() {
         /** Observed by the UI so the on-screen countdown matches the notification. */
         val state: StateFlow<TimerState> = _state.asStateFlow()
 
+        /** Q22-1: the "rest done" alert (its own id) outlived Discard, Finish and new workouts. A new rest or the workout's end removes it. */
+        fun clearDoneAlert(context: Context) {
+            runCatching {
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(DONE_NOTIFICATION_ID)
+            }
+        }
+
         fun start(context: Context, seconds: Int, label: String, vibrate: Boolean, sound: RestSound = RestSound.OFF) {
+            clearDoneAlert(context)
             lastSound = sound
             lastVibrate = vibrate
             context.startService(

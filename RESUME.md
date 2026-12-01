@@ -3,6 +3,13 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## QA pass 22 fixes (branch `claude/optimistic-noether-fullk5`, no schema change)
+
+- **Q22-2 fling picked a row.** Cause: Compose's tap detection accepts a pointer-up as a tap without checking where it landed; a fast fling can reach the row as down + up with no move past the touch slop, so the list never scrolled and the row's `clickable` fired. Fix: `Modifier.dragSafeClickable` (`ui/components/TapGuard.kt`) drops the click if the finger ended farther than the touch slop from where it landed; used on `ExerciseRow` and its info button (picker and Exercises list). Stopping a running fling with a tap is left to the scroll container.
+- **Q22-1** rest-done 3002 is now cancelled when a new rest starts (`TimerService.start`) and on `release` (finish/discard). Foreground logic untouched.
+- Fractions read "½ breast", "¼ breast", "1½ breasts" (`ServingDisplay.countText`; under one is singular). Theme caption follows the selected mode.
+- **Seen on the emulator (API 30, preview build):** picker with 5 x 60 ms, 5 x 150 ms and 8 x 700 ms swipes: sheet stayed open, nothing added; a 300 ms swipe scrolled the list; a plain tap added Face pull. The very fast 60 ms swipes did not scroll the list (emulator event batching). Exercises list not re-run (same row component). Not seen on a phone; rest-done 3002 clearing and fraction text not checked on the emulator (unit tests only).
+
 ## Q21-4 workout crash: startForegroundService not answered in time (branch `claude/optimistic-noether-fullk5`, no schema change)
 
 - **Cause.** `WorkoutLiveUpdate.update` called `TimerService.hold`, which used `startForegroundService`; Android 11 kills the app unless `startForeground` follows within about 10 s. On the slow emulator the main thread is saturated by the workout screen's first composition and the service's `onStartCommand` ran 5 to 9 s after the request (seen: IntakeLive post at :18.2, service foreground at :23.6; on the crashing runs the 10 s ran out and the FATAL came about 20 to 40 s after Start). Relaunch repeated it because the launch restore asks again. Also found by reading: `hold()` returned early without `startForeground` while a rest ran, `ACTION_START` with 0 seconds and unknown actions called `stopSelf` first.

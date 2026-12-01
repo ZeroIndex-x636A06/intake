@@ -129,7 +129,15 @@ fun SettingControl(
                 "portionUnit" -> SettingRow("Food portions", "Used in the photo estimate and food detail.", stackOnLargeFont = true) {
                     Segmented(PortionUnit.entries.map { it.label }, PortionUnit.entries.indexOf(s.portionUnit), { viewModel.setPortionUnit(PortionUnit.entries[it]) })
                 }
-                "themeMode" -> SettingRow("Theme", "System follows your phone.", stackOnLargeFont = true) {
+                "themeMode" -> SettingRow(
+                    "Theme",
+                    when (s.themeMode) {
+                        ThemeMode.SYSTEM -> "System follows your phone."
+                        ThemeMode.LIGHT -> "Always light."
+                        ThemeMode.DARK -> "Always dark."
+                    },
+                    stackOnLargeFont = true,
+                ) {
                     Segmented(
                         ThemeMode.entries.map { it.name.lowercase().replaceFirstChar(Char::uppercase) },
                         ThemeMode.entries.indexOf(s.themeMode),
