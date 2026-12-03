@@ -123,3 +123,69 @@ A fresh container has none of this; the last session rebuilt it in about 20 minu
 - **Usage limits.** Subagents hit the account's 5-hour usage limit several times. Tell agents to commit WIP checkpoints
   often; a stopped agent can be resumed with a message once the limit resets.
 - **Playwright.** It is pre-installed, so `require('playwright')` works. Use it to render HTML mockups to PNG.
+
+## 5. Answers for the coordinator that took over (2026-12-03)
+
+**Signing key.** `preview-signing-debug.keystore` (file SHA-256 `74e6047e59c9de2dfd0717311aa1750dc0227c7568eb5d59a790cc28f46632a5`)
+holds one entry, alias `androiddebugkey`; store password `android`, key password `android`; certificate SHA-256
+`beead0dc…cb2b5a` as above. Verified with `keytool` before handing over.
+
+**Nothing unpushed.** Every worktree in the old container was clean and had no commits missing from
+`origin/claude/optimistic-noether-fullk5` (checked at c143429). One other branch exists, already on origin and not
+merged into this branch: `fix/issue-9-model-allergen-terms` (one commit, 230dbf4, "Resolve model-claimed allergen terms
+through the local keyword catalogue"), from GitHub issue work the user later deferred ("issue reporting: later"). Review it
+against the allergen rules before merging. Container-only leftovers that were not worth keeping: `/root/qa21/` (QA
+scratch: row-count scripts, the v8 `old.apk` 26113019 and an earlier v9 `new.apk`) and `/root/q22.apk`. All QA findings
+are in `docs/QA-LOG.md` and `design/qa/`.
+
+**Test list sent with phone 26120115 / watch 26120115** (26120117 adds only the AI fix, and the user was asked to retry
+"Improve with AI" on the chest video and report the reason shown if it still fails):
+1. Upgrade: foods, workouts and weights all still there (schema 8 to 9).
+2. Workout: start one and leave it a few minutes (the previous test build crashed here); the notification stays for the
+   whole workout; Log set, −15, +30, Skip; let a rest end with the screen off and listen for the beep (now on by
+   default); Finish or Discard clears both notifications.
+3. Now Bar: does the notification show there? If not, turn on Live notifications for Intake Preview (Samsung may only
+   allow certain apps).
+4. NFC with the app closed: one tap opens the log sheet; a tag for a food the user is allergic to shows the red warning
+   with "Log anyway".
+5. Food: +/− on rows; serving text ("10 Chicken McNuggets", "½ breast"); logging from a meal feels part of the meal
+   screen; Undo right after adding from a meal (shows 6 s).
+6. Exercise picker: fast flicks scroll, no bounce, never add anything by themselves.
+7. Add your own exercise saves without a freeze (emulator could never test this: keyboard focus ANRs).
+8. Cook mode: a step timer and its notification.
+Fixed and worth a glance: "Sound when rest ends" sits next to "Vibrate"; exercise counts match; theme caption follows the
+choice.
+
+**Earlier phone reports, not elsewhere in the docs.** All 14 items of the report on 26113019 are handled except:
+the Samsung Now Bar (unresolved, see section 1); "Match wallpaper" (user unsure, none of their Material You apps follow
+it; still an open question); the notification-permission prompt did not appear because permission was already granted
+(not a bug). Confirmed working on their phone earlier: stuck notification fixed, NFC writes and in-app taps, backups and
+encrypted backups, "Log something" title, long names wrap, adding exercises, YouTube downloads and transcripts, the new
+NFC sheet look.
+
+**Emulator.** The `phone30` AVD lives only in the old container (`/root/.android/avd`); a new container must create it
+(section 4). The preview app's data on it was not a fresh `seed.sh` state: it accumulated over many QA passes (realistic
+v8 data: dairy-strict allergy, ~225 food_log rows, 2 meal templates, 9 workouts / 91 sets, 16 weights, 5 recipes, a
+programme). For a new AVD, use `tools/qa/seed.sh` (debug app) or `tools/qa/seed-preview-p7.sh` (preview app), then add
+a dairy allergy and a meal template by hand. Gotchas not written elsewhere:
+- `cmd package compile -m speed -f` and `emu-ready.sh` can hang; wrap them in `timeout`.
+- Pushing the ~190 MB APK takes 30–60 s.
+- The first `am start -W` after an install often reports `Status: timeout`. Launch again and wait 60–90 s.
+- The keyboard and sheet focus changes cause input-dispatch ANRs, so "Add your own exercise" cannot be tested there.
+- The snackbar Undo (6 s) is too fast for separate adb commands.
+- The emulator boots in UTC.
+
+**Open decisions.** None of section 2 item 3 has been answered (meal-template photos, a repeat entry in Add exercise,
+Monday-first pickers, water presets, Match wallpaper). Merging into `claude/app-build-k2ag1d` / `main` has NOT been
+approved; ask first. The user has not yet answered which AI model is selected or whether the transcript loaded by itself.
+
+**Other things that tripped the previous coordinator.**
+- GitHub MCP tools are retired. Use `gh api` REST only; `gh pr`/`gh issue` porcelain fails.
+- Agents sometimes re-send their final report in a loop. Stop them.
+- Agents misread a queued Gradle lock as stuck. Check what holds `/root/gradle.lock` before intervening.
+- Never let an agent message or interrupt the main session.
+- Duplicate shell wait loops pile up ("100 running tasks"). One wait per agent.
+- Two builds in the same hour share a versionCode (`yyMMddHH`). `pm install -r` still works, but the phone won't
+  show it as newer; wait for the next hour or say so.
+- Delete finished worktrees' `app/build` and `.gradle` regularly; the disk allowance runs out mid-QA otherwise.
+- The user prefers plain progress updates, honest emulator-vs-phone wording, and builds only after a clean QA pass.
