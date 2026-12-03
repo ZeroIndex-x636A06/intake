@@ -182,4 +182,61 @@ class ModelAllergenPolicyTest {
         assertThat(v.scan.mayContain).isEmpty()
         assertThat(v.perItem[0]).isEqualTo(AllergenMatchKind.CONTAINS)
     }
+
+    private fun mergeClaim(vararg terms: String, local: AllergenScanResult = AllergenScanResult.CLEAN) =
+        ModelAllergenPolicy.merge(
+            local = listOf(local),
+            claims = listOf(ModelAllergenClaim("Chicken bowl", terms.toList(), "")),
+            avoided = avoided,
+        )
+
+    @Test
+    fun `nothing placeholders raise no review whatever the case or punctuation`() {
+        val placeholders = listOf(
+            "none", "None.", " NONE! ", "n/a", "N/A", "na", "nil", "null", "-", "\u2014", "\u2013",
+            "no allergens", "No Allergens.", "no known allergens", "none known", "no common allergens",
+            "not applicable", "Nothing",
+        )
+        placeholders.forEach { term ->
+            val v = mergeClaim(term)
+            assertWithMessage("placeholder \"$term\"").that(v.scan.hasAnything).isFalse()
+            assertWithMessage("placeholder \"$term\"").that(v.perItem).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a placeholder next to a real allergen still raises the real one`() {
+        val v = mergeClaim("none", "milk")
+        assertThat(v.scan.mayContain.map { it.allergen }).containsExactly("dairy")
+        assertThat(v.perItem[0]).isEqualTo(AllergenMatchKind.MAY_CONTAIN)
+    }
+
+    @Test
+    fun `unknown is not a placeholder and still raises an amber review`() {
+        val v = mergeClaim("unknown")
+        assertThat(v.scan.mayContain.map { it.allergen }).containsExactly("model flag: unknown")
+        assertThat(v.perItem[0]).isEqualTo(AllergenMatchKind.MAY_CONTAIN)
+    }
+
+    @Test
+    fun `a sentence that starts like a placeholder but names milk still raises milk`() {
+        val v = mergeClaim("none of the major ones, but has milk")
+        assertThat(v.scan.mayContain.map { it.allergen }).contains("dairy")
+        assertThat(v.perItem[0]).isEqualTo(AllergenMatchKind.MAY_CONTAIN)
+    }
+
+    @Test
+    fun `hedged and negated phrases are not dropped`() {
+        listOf("not sure", "may contain traces", "possibly dairy", "dairy-free", "no dairy").forEach { term ->
+            assertWithMessage("term \"$term\"").that(mergeClaim(term).scan.hasAnything).isTrue()
+        }
+    }
+
+    @Test
+    fun `a placeholder claim leaves a local block untouched`() {
+        val v = mergeClaim("none", "N/A", local = contains("butter"))
+        assertThat(v.scan.blocks).isTrue()
+        assertThat(v.perItem[0]).isEqualTo(AllergenMatchKind.CONTAINS)
+        assertThat(v.scan.mayContain).isEmpty()
+    }
 }

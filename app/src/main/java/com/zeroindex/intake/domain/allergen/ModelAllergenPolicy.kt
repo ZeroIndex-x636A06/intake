@@ -73,7 +73,7 @@ object ModelAllergenPolicy {
             // allergen label -> the model's raw term when it could not be placed in any category
             val raised = LinkedHashMap<String, String?>()
             if (avoidedKeys.isNotEmpty()) {
-                claim.allergens.map { it.trim() }.filter { it.isNotEmpty() }.forEach { term ->
+                claim.allergens.map { it.trim() }.filter { it.isNotEmpty() && !isNothingPlaceholder(it) }.forEach { term ->
                     val categories = resolve(term, aliases, knownKeys)
                     if (categories.isEmpty()) {
                         // Never silently dropped: a term we cannot place is still a review.
@@ -127,4 +127,18 @@ object ModelAllergenPolicy {
             checkLabelTerms = emptyList(),
         ).matches.map { it.allergen.trim().lowercase() }.toSet()
     }
+
+    /**
+     * Models often fill `containsAllergens` with a placeholder such as "none" or "n/a" instead of an empty list.
+     * Such an entry says "nothing", not a flag, so it must not become a "model flag" review. Only an exact match
+     * (after trimming and trailing "." or "!") counts: anything longer, like "none, but has milk", still resolves,
+     * so dropping a placeholder can never clear or hide a real allergen.
+     */
+    private fun isNothingPlaceholder(term: String): Boolean =
+        term.trim().trimEnd('.', '!').trim().lowercase() in NOTHING_PLACEHOLDERS
+
+    private val NOTHING_PLACEHOLDERS = setOf(
+        "none", "n/a", "na", "nil", "null", "-", "\u2014", "\u2013", "no allergens", "no known allergens",
+        "none known", "no common allergens", "not applicable", "nothing",
+    )
 }
