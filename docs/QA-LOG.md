@@ -2504,3 +2504,13 @@ Emulator `phone30`, preview 26120317 installed with `adb install -r` over pass 2
 | Smoke | **Pass.** 0 FATAL. One ANR on `BOOT_COMPLETED` at 18:12 during the emulator's boot, before this build was installed: WorkManager's `RescheduleReceiver` on a software-emulated boot, not app code. |
 
 No new findings. Pass 25 is clean on the emulator.
+
+## Pass 26 — Smoke test of the Samsung Live Update change (tip 5edb6b3, preview 26120321)
+Emulator `phone30` (Android 11), installed with `adb install -r` over pass 25's data. **The promotion itself cannot be seen here** (Android 11, not Samsung): it needs the phone.
+
+| Check | Result |
+| --- | --- |
+| Launch over existing data | **Pass.** Today "Eaten 1,927 · Target 2,260", as in pass 25. |
+| Workout screen note | **Pass.** "Live updates need Android 16. The workout notification still works." and the preview-only line "Live update check: One UI n/a · allowed by Android: no · Samsung bypass: off · last workout promoted: not yet". `design/qa/pass26/s1-workout.png`. |
+| Notification | **Pass.** Log set from the screen: 3001 "Rest · 2:23 / Next: Barbell Bench Press · 100 lb × 5". `IntakeLive`: `api=30 manufacturer=unknown oneUi=null support=BELOW_ANDROID_16 requested=false ongoing=true`. Discard (two confirms, one set logged): 3001 gone. |
+| Smoke | **Pass.** 0 FATAL, 0 ANR. |
