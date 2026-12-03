@@ -2514,3 +2514,13 @@ Emulator `phone30` (Android 11), installed with `adb install -r` over pass 25's 
 | Workout screen note | **Pass.** "Live updates need Android 16. The workout notification still works." and the preview-only line "Live update check: One UI n/a · allowed by Android: no · Samsung bypass: off · last workout promoted: not yet". `design/qa/pass26/s1-workout.png`. |
 | Notification | **Pass.** Log set from the screen: 3001 "Rest · 2:23 / Next: Barbell Bench Press · 100 lb × 5". `IntakeLive`: `api=30 manufacturer=unknown oneUi=null support=BELOW_ANDROID_16 requested=false ongoing=true`. Discard (two confirms, one set logged): 3001 gone. |
 | Smoke | **Pass.** 0 FATAL, 0 ANR. |
+
+## Pass 27 — Rest bar and rest tone (tip b0588d0, preview 26120322)
+Emulator `phone30` (Android 11), `adb install -r` over pass 26's data. The user reported on the phone: the rest bar did not move, and the rest tone was almost inaudible. **Seen on the emulator, not on a phone; the emulator has no audio output.**
+
+| Check | Result |
+| --- | --- |
+| Rest bar fills | **Pass.** 150 s rest, sampled from `dumpsys notification` (Android 11 shows the compat plain bar): 2:20 left 10/150, 2:09 21/150, 1:59 31/150, 1:48 42/150. Screenshot `design/qa/pass27/r1-rest-bar.png` (about half full). Cause was `buildRest` dropping the rest's total, so the bar treated the time left as the whole rest. |
+| +30 s | **Pass.** Total 180, 1:12 left 108/180, 1:04 116/180: the bar grows, never runs backwards. |
+| Rest tone | **Pass on the emulator; loudness needs the phone.** Rest end: `requestAudioFocus` (req=3, transient may-duck), three tones (three AudioTrack stops about 0.5 s apart, the new Beep pattern on the alarm stream at full volume), `abandonAudioFocus`; 3002 "Rest · Barbell Bench Press done" posted silent. |
+| Discard, smoke | **Pass.** Discard cleared 3001 and 3002. 0 FATAL, 0 ANR. |
