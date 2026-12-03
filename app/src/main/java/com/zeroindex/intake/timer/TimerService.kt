@@ -8,10 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.IBinder
 import android.util.Log
 import com.zeroindex.intake.BuildConfig
@@ -26,8 +22,6 @@ import com.zeroindex.intake.domain.task.TimerForegroundPolicy
 import com.zeroindex.intake.domain.task.WorkoutLivePresence
 import com.zeroindex.intake.domain.training.RestRules
 import com.zeroindex.intake.domain.training.RestSound
-import com.zeroindex.intake.domain.training.RestTone
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -217,7 +211,7 @@ class TimerService : Service() {
                 afterRest()
                 // The tone plays from this service (the app may be in the background) and only if the setting is not Off. It is
                 // awaited here, in the service's own scope, so a stop right after the rest cannot cut it short.
-                if (sound != RestSound.OFF) playTone(sound)
+                if (sound != RestSound.OFF) RestSoundPlayer.play(this@TimerService, sound)
                 if (!holding) stopSelf()
             }
         }
@@ -282,7 +276,7 @@ class TimerService : Service() {
             .setContentTitle("$label done")
             .setContentText("Time to go again.")
             .setAutoCancel(true)
-            // The tone is played by playTone (alarm volume); the notification adds no sound of its own.
+            // The tone is played by RestSoundPlayer (alarm volume); the notification adds no sound of its own.
             .setSilent(true)
             .setContentIntent(openApp())
             .build()
@@ -326,51 +320,6 @@ class TimerService : Service() {
         }
         if (!vibrator.hasVibrator()) return
         vibrator.vibrate(VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE))
-    }
-
-    /**
-     * One of the built-in tone patterns (see [RestSound.pattern]) on the alarm stream at full volume, so it follows the alarm
-     * volume and is heard with the screen off. Music ducks under it through a transient audio focus request. Nothing is
-     * downloaded or bundled, and no failure here may reach the service.
-     */
-    private suspend fun playTone(sound: RestSound) {
-        val steps = sound.pattern()
-        if (steps.isEmpty()) return
-        val audioManager = runCatching { getSystemService(Context.AUDIO_SERVICE) as AudioManager }.getOrNull()
-        val focus = runCatching {
-            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-                .build()
-                .also { audioManager?.requestAudioFocus(it) }
-        }.getOrNull()
-        val generator = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME) }.getOrNull()
-        try {
-            if (generator != null) {
-                for (step in steps) {
-                    runCatching { generator.startTone(toneConstant(step.tone), step.toneMillis) }
-                    delay(step.toneMillis.toLong() + step.gapMillis)
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // A tone that cannot play is not worth a crash.
-        } finally {
-            runCatching { generator?.release() }
-            runCatching { if (focus != null) audioManager?.abandonAudioFocusRequest(focus) }
-        }
-    }
-
-    private fun toneConstant(tone: RestTone): Int = when (tone) {
-        RestTone.BEEP -> ToneGenerator.TONE_PROP_BEEP
-        RestTone.BEEP2 -> ToneGenerator.TONE_PROP_BEEP2
-        RestTone.ALERT -> ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD
-        RestTone.PIP -> ToneGenerator.TONE_SUP_PIP
     }
 
     companion object {

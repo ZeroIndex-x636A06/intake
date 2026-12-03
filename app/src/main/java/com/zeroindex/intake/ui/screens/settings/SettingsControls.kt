@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -227,10 +228,18 @@ fun SettingControl(
                 // ---- Training ----
                 "defaultRestSec" -> NumberSetting("Default rest", "Seconds between sets, up to 900 (15 minutes). 0 means no timer.", s.defaultRestSec.toDouble(), "sec", 0.0..900.0) { viewModel.setRestSeconds(it.toInt()) }
                 "restVibrate" -> SwitchSetting("Vibrate when rest ends", null, s.restTimerVibrate, viewModel::setRestVibrate)
-                "restEndSound" -> ChipSetting(
-                    "Sound when rest ends", "A built-in tone, on by default. It plays at the alarm volume, also with the screen off.",
-                    com.zeroindex.intake.domain.training.RestSound.entries, s.restEndSound, { it.label },
-                ) { viewModel.setRestEndSound(it) }
+                "restEndSound" -> {
+                    ChipSetting(
+                        "Sound when rest ends", "A ding, on by default. It plays at the alarm volume, also with the screen off.",
+                        com.zeroindex.intake.domain.training.RestSound.entries, s.restEndSound, { it.label },
+                    ) { viewModel.setRestEndSound(it) }
+                    val playContext = LocalContext.current.applicationContext
+                    val playScope = androidx.compose.runtime.rememberCoroutineScope()
+                    TextButton(
+                        onClick = { playScope.launch { com.zeroindex.intake.timer.RestSoundPlayer.play(playContext, s.restEndSound) } },
+                        enabled = s.restEndSound != com.zeroindex.intake.domain.training.RestSound.OFF,
+                    ) { Text("Play") }
+                }
                 "restEndFlash" -> SwitchSetting("Flash the screen when rest ends", "A brief light pulse while the workout is open. Off by default.", s.restEndFlash, viewModel::setRestEndFlash)
                 "keepAwake" -> SwitchSetting("Keep the screen on during a workout", "Stops the screen locking between sets while a workout is open.", s.keepScreenAwake, viewModel::setKeepScreenAwake)
                 "effortScale" -> ChipSetting(
