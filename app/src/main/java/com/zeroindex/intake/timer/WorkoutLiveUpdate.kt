@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -16,6 +17,8 @@ import androidx.core.content.ContextCompat
 import com.zeroindex.intake.BuildConfig
 import com.zeroindex.intake.R
 import androidx.core.graphics.drawable.IconCompat
+import com.zeroindex.intake.domain.notify.LivePromotion
+import com.zeroindex.intake.domain.notify.LiveSupport
 import com.zeroindex.intake.domain.task.EntryProgress
 import com.zeroindex.intake.domain.task.LiveBar
 import com.zeroindex.intake.domain.task.LiveLogGate
@@ -136,6 +139,31 @@ object WorkoutLiveUpdate {
     /** True when the system lets this app post promoted ("Live") notifications (Android 16 and later, and the person has them on). */
     fun canPostPromoted(context: Context): Boolean = canPromote(context)
 
+    /** One UI's version from the system property (80500 is 8.5), or null off Samsung or when unreadable. */
+    fun oneUiVersion(): Int? = runCatching {
+        val cls = Class.forName("android.os.SystemProperties")
+        LivePromotion.oneUiVersion(cls.getMethod("get", String::class.java).invoke(null, "ro.build.version.oneui") as? String)
+    }.getOrNull()
+
+    fun isSamsung(): Boolean = LivePromotion.isSamsung(Build.MANUFACTURER, Build.BRAND)
+
+    /** Where this phone stands on Live Updates, for what the workout screen says. */
+    fun liveSupport(context: Context): LiveSupport =
+        LivePromotion.support(Build.VERSION.SDK_INT, isSamsung(), oneUiVersion(), canPromote(context))
+
+    /** Debug and preview builds: the last workout notification seen posted with FLAG_PROMOTED_ONGOING (null: none seen yet). */
+    @Volatile var lastPromoted: Boolean? = null
+        private set
+
+    /** One line for the workout screen in preview builds, so the state can be read off the phone. */
+    fun diagnosticLine(context: Context): String {
+        val oneUi = oneUiVersion()?.let { "One UI ${LivePromotion.oneUiLabel(it)}" } ?: "One UI n/a"
+        val allowed = if (canPromote(context)) "yes" else "no"
+        val bypass = if (LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName).isNotEmpty()) "on" else "off"
+        val promoted = when (lastPromoted) { true -> "yes"; false -> "no"; null -> "not yet" }
+        return "Live update check: $oneUi \u00B7 allowed by Android: $allowed \u00B7 Samsung bypass: $bypass \u00B7 last workout promoted: $promoted"
+    }
+
     /** True on a device that has the "Live notifications" setting at all (Android 16+). */
     fun promotionSettingsExist(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
 
@@ -162,7 +190,10 @@ object WorkoutLiveUpdate {
             val allowed = if (api36) manager.canPostPromotedNotifications() else null
             val posted = manager.activeNotifications.firstOrNull { it.id == NOTIFICATION_ID }?.notification
             val flagged = if (api36 && posted != null) (posted.flags and Notification.FLAG_PROMOTED_ONGOING) != 0 else null
-            val line = "api=${Build.VERSION.SDK_INT} hasPromotableCharacteristics=$promotable canPostPromotedNotifications=$allowed " +
+            if (flagged != null) lastPromoted = flagged
+            val oneUi = oneUiVersion()
+            val line = "api=${Build.VERSION.SDK_INT} manufacturer=${Build.MANUFACTURER} oneUi=$oneUi " +
+                "support=${LivePromotion.support(Build.VERSION.SDK_INT, isSamsung(), oneUi, allowed == true)} hasPromotableCharacteristics=$promotable canPostPromotedNotifications=$allowed " +
                 "postedFlagPromotedOngoing=$flagged requested=${notification.extras.getBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, false)} " +
                 "ongoing=${notification.flags and Notification.FLAG_ONGOING_EVENT != 0} foregroundService=${TimerService.isHolding()} " +
                 "channelImportance=${manager.getNotificationChannel(CHANNEL_ID)?.importance}"
@@ -279,9 +310,15 @@ object WorkoutLiveUpdate {
                 builder.addAction(0, "Log set", logSetIntent(context, snapshot!!.sessionId, planned))
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && canPromote(context)) {
+        if (LivePromotion.requestsPromotion(Build.VERSION.SDK_INT)) {
+            // Always ask: an unpromoted request is just an ordinary ongoing notification, and some phones report
+            // canPostPromotedNotifications() false even where promotion works.
             builder.setRequestPromotedOngoing(true)
             WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, entries)?.let { builder.setShortCriticalText(it) }
+            val samsung = LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName)
+            if (samsung.isNotEmpty()) {
+                builder.addExtras(Bundle().apply { samsung.forEach { (k, v) -> if (v is Boolean) putBoolean(k, v) else putString(k, v.toString()) } })
+            }
         }
         return builder.build()
     }

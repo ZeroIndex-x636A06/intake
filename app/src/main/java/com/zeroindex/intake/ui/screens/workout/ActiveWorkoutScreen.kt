@@ -583,39 +583,58 @@ private fun WorkoutHeader(
 }
 
 /**
- * Android 16 and later: when the system does not let this app post promoted ("Live") notifications, say so on the workout
- * screen and link to the system's "Live notifications" page for the app. Nothing shows where the setting does not exist or is on.
- * Re-checked every time the app comes back to the front, so it goes away after the person turns it on.
+ * Android 16 and later: says where Live Updates stand on this phone, and links to the system's "Live notifications" page
+ * for the app when the person can turn them on there. Nothing shows when it is supported. Re-checked every time the app
+ * comes back to the front. Preview builds add one grey diagnostic line.
  */
 @Composable
 private fun LiveUpdateHint() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var blocked by remember { mutableStateOf(false) }
+    val wl = com.zeroindex.intake.timer.WorkoutLiveUpdate
+    var support by remember { mutableStateOf(com.zeroindex.intake.domain.notify.LiveSupport.SUPPORTED) }
+    var diagnostic by remember { mutableStateOf<String?>(null) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                blocked = com.zeroindex.intake.timer.WorkoutLiveUpdate.promotionSettingsExist() &&
-                    !com.zeroindex.intake.timer.WorkoutLiveUpdate.canPostPromoted(context)
+                support = wl.liveSupport(context)
+                if (com.zeroindex.intake.BuildConfig.DEBUG) diagnostic = wl.diagnosticLine(context)
             }
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    if (!blocked) return
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "Live notifications are off for Intake, so the workout will not show on the lock screen or status bar chip.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = {
-            runCatching { context.startActivity(com.zeroindex.intake.timer.WorkoutLiveUpdate.promotionSettingsIntent(context)) }
-        }) { Text("Turn on") }
+    val message = when (support) {
+        com.zeroindex.intake.domain.notify.LiveSupport.SUPPORTED -> null
+        com.zeroindex.intake.domain.notify.LiveSupport.OFF_IN_SETTINGS ->
+            "Live notifications are off for Intake, so the workout will not show on the lock screen or status bar chip."
+        com.zeroindex.intake.domain.notify.LiveSupport.BELOW_ANDROID_16 -> "Live updates need Android 16. The workout notification still works."
+        com.zeroindex.intake.domain.notify.LiveSupport.NEEDS_ONE_UI_8_5 -> {
+            val v = wl.oneUiVersion()?.let { com.zeroindex.intake.domain.notify.LivePromotion.oneUiLabel(it) } ?: "version"
+            "This phone's One UI $v keeps the Now Bar and the status-bar pill to Samsung's chosen apps. " +
+                "One UI 8.5 or later shows Intake's workout there. The notification itself still works."
+        }
+    }
+    if (message == null && diagnostic == null) return
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter)) {
+        if (message != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (support == com.zeroindex.intake.domain.notify.LiveSupport.OFF_IN_SETTINGS) {
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(wl.promotionSettingsIntent(context)) }
+                    }) { Text("Turn on") }
+                }
+            }
+        }
+        diagnostic?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
