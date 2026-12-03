@@ -251,8 +251,11 @@ object WorkoutLiveUpdate {
     }
 
     /** The rest countdown: same notification slot, same workout context, the clock in the title. */
-    fun buildRest(context: Context, label: String, remainingSeconds: Int, paused: Boolean): Notification =
-        build(context, last, TimerState(label = label, remainingSeconds = remainingSeconds, running = !paused, paused = paused))
+    fun buildRest(context: Context, label: String, remainingSeconds: Int, totalSeconds: Int, paused: Boolean): Notification =
+        build(
+            context, last,
+            TimerState(label = label, remainingSeconds = remainingSeconds, running = !paused, paused = paused, totalSeconds = totalSeconds),
+        )
 
     private fun build(context: Context, snapshot: Snapshot?, rest: TimerState?): Notification {
         ensureChannel(context)

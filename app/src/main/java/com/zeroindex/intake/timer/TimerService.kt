@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.IBinder
@@ -24,6 +26,8 @@ import com.zeroindex.intake.domain.task.TimerForegroundPolicy
 import com.zeroindex.intake.domain.task.WorkoutLivePresence
 import com.zeroindex.intake.domain.training.RestRules
 import com.zeroindex.intake.domain.training.RestSound
+import com.zeroindex.intake.domain.training.RestTone
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -103,7 +107,7 @@ class TimerService : Service() {
     private fun ensureForeground() {
         val rest = _state.value
         val notification = runCatching {
-            if (rest.running || rest.paused) WorkoutLiveUpdate.buildRest(this, rest.label, rest.remainingSeconds, rest.paused)
+            if (rest.running || rest.paused) WorkoutLiveUpdate.buildRest(this, rest.label, rest.remainingSeconds, rest.totalSeconds, rest.paused)
             else WorkoutLiveUpdate.buildCurrent(this)
         }.getOrElse { fallbackNotification() }
         enterForeground(notification)
@@ -187,7 +191,7 @@ class TimerService : Service() {
     private fun start(seconds: Int, label: String, vibrate: Boolean, total: Int = seconds, sound: RestSound = RestSound.OFF) {
         countdown?.cancel()
         _state.value = TimerState(label = label, remainingSeconds = seconds, running = true, totalSeconds = total)
-        enterForeground(buildNotification(label, seconds))
+        enterForeground(buildNotification(label, seconds, total))
 
         val epoch = alertEpoch
         val generation = synchronized(postLock) { ++tickGeneration }
@@ -199,7 +203,7 @@ class TimerService : Service() {
                 _state.value = TimerState(label, remaining, running = remaining > 0, totalSeconds = total)
                 // The notification carries the clock in its title, so it is posted once a second while the rest runs. A post is
                 // dropped when this countdown was replaced, paused or stopped, or the workout ended, after the tick began.
-                if (remaining > 0) postTick(epoch, generation, label, remaining)
+                if (remaining > 0) postTick(epoch, generation, label, remaining, total)
             }
             // A stop (finish, discard, skip) bumps the epoch on the caller's thread before its intent is even delivered, so a
             // countdown that reached zero a moment earlier cannot alert for a rest that was already ended. The workout guard
@@ -227,7 +231,7 @@ class TimerService : Service() {
         synchronized(postLock) {
             tickGeneration++
             _state.value = now.copy(running = false, paused = true)
-            notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, now.label, now.remainingSeconds, paused = true))
+            notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, now.label, now.remainingSeconds, now.totalSeconds, paused = true))
         }
     }
 
@@ -263,14 +267,14 @@ class TimerService : Service() {
         super.onDestroy()
     }
 
-    private fun postTick(epoch: Int, generation: Int, label: String, remaining: Int) {
+    private fun postTick(epoch: Int, generation: Int, label: String, remaining: Int, total: Int) {
         synchronized(postLock) {
             if (generation != tickGeneration || epoch != alertEpoch || !WorkoutLiveUpdate.restAlertAllowed()) return
-            notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, label, remaining, paused = false))
+            notificationManager().notify(NOTIFICATION_ID, WorkoutLiveUpdate.buildRest(this, label, remaining, total, paused = false))
         }
     }
 
-    private fun buildNotification(label: String, remaining: Int) = WorkoutLiveUpdate.buildRest(this, label, remaining, paused = false)
+    private fun buildNotification(label: String, remaining: Int, total: Int) = WorkoutLiveUpdate.buildRest(this, label, remaining, total, paused = false)
 
     private fun buildDoneNotification(label: String) =
         NotificationCompat.Builder(this, CHANNEL_ID)
@@ -278,6 +282,8 @@ class TimerService : Service() {
             .setContentTitle("$label done")
             .setContentText("Time to go again.")
             .setAutoCancel(true)
+            // The tone is played by playTone (alarm volume); the notification adds no sound of its own.
+            .setSilent(true)
             .setContentIntent(openApp())
             .build()
 
@@ -322,32 +328,49 @@ class TimerService : Service() {
         vibrator.vibrate(VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
-    /** One of the short built-in tones, on the notification volume. Nothing is downloaded or bundled. */
+    /**
+     * One of the built-in tone patterns (see [RestSound.pattern]) on the alarm stream at full volume, so it follows the alarm
+     * volume and is heard with the screen off. Music ducks under it through a transient audio focus request. Nothing is
+     * downloaded or bundled, and no failure here may reach the service.
+     */
     private suspend fun playTone(sound: RestSound) {
-        run {
-            val generator = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() ?: return
-            try {
-                when (sound) {
-                    RestSound.BEEP -> {
-                        generator.startTone(ToneGenerator.TONE_PROP_BEEP, 250)
-                        delay(400)
-                    }
-                    RestSound.DOUBLE -> {
-                        generator.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
-                        delay(350)
-                        generator.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
-                        delay(400)
-                    }
-                    RestSound.CHIME -> {
-                        generator.startTone(ToneGenerator.TONE_PROP_ACK, 400)
-                        delay(600)
-                    }
-                    RestSound.OFF -> Unit
+        val steps = sound.pattern()
+        if (steps.isEmpty()) return
+        val audioManager = runCatching { getSystemService(Context.AUDIO_SERVICE) as AudioManager }.getOrNull()
+        val focus = runCatching {
+            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .build()
+                .also { audioManager?.requestAudioFocus(it) }
+        }.getOrNull()
+        val generator = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME) }.getOrNull()
+        try {
+            if (generator != null) {
+                for (step in steps) {
+                    runCatching { generator.startTone(toneConstant(step.tone), step.toneMillis) }
+                    delay(step.toneMillis.toLong() + step.gapMillis)
                 }
-            } finally {
-                generator.release()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // A tone that cannot play is not worth a crash.
+        } finally {
+            runCatching { generator?.release() }
+            runCatching { if (focus != null) audioManager?.abandonAudioFocusRequest(focus) }
         }
+    }
+
+    private fun toneConstant(tone: RestTone): Int = when (tone) {
+        RestTone.BEEP -> ToneGenerator.TONE_PROP_BEEP
+        RestTone.BEEP2 -> ToneGenerator.TONE_PROP_BEEP2
+        RestTone.ALERT -> ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD
+        RestTone.PIP -> ToneGenerator.TONE_SUP_PIP
     }
 
     companion object {

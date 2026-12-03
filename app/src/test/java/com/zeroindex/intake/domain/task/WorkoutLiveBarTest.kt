@@ -1,6 +1,7 @@
 package com.zeroindex.intake.domain.task
 
 import com.google.common.truth.Truth.assertThat
+import com.zeroindex.intake.domain.training.RestRules
 import com.zeroindex.intake.domain.training.UpNextSet
 import org.junit.Test
 
@@ -36,6 +37,23 @@ class WorkoutLiveBarTest {
         assertThat(WorkoutLiveBar.restBar(45, 90).progress).isEqualTo(45)
         assertThat(WorkoutLiveBar.restFraction(45, 90)).isWithin(0.001f).of(0.5f)
         assertThat(WorkoutLiveBar.restFraction(0, 90)).isEqualTo(1f)
+    }
+
+    @Test fun `a 120 s rest fills as it counts down`() {
+        assertThat(WorkoutLiveBar.restBar(90, 120).progress).isEqualTo(30)
+        assertThat(WorkoutLiveBar.restBar(60, 120).progress).isEqualTo(60)
+        assertThat(WorkoutLiveBar.restBar(0, 120).progress).isEqualTo(120)
+        assertThat(WorkoutLiveBar.restBar(0, 120).max).isEqualTo(120)
+    }
+
+    @Test fun `minus 15 and plus 30 keep the bar inside its total`() {
+        val minus = RestRules.adjust(60, 120, -15)!!
+        assertThat(WorkoutLiveBar.restBar(minus.remainingSeconds, minus.totalSeconds).progress).isEqualTo(75)
+        val plus = RestRules.adjust(60, 120, 30)!!
+        assertThat(plus.totalSeconds).isEqualTo(150)
+        val bar = WorkoutLiveBar.restBar(plus.remainingSeconds, plus.totalSeconds)
+        assertThat(bar.progress).isEqualTo(60)
+        assertThat(bar.progress).isAtMost(bar.max)
     }
 
     @Test fun `rest bar copes with an unknown total and with extra time`() {

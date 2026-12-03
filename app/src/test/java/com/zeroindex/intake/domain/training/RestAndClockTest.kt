@@ -6,6 +6,15 @@ import org.junit.Test
 class RestAndClockTest {
 
     @Test
+    fun `rest sound patterns are audible and Off is silent`() {
+        assertThat(RestSound.OFF.pattern()).isEmpty()
+        assertThat(RestSound.BEEP.pattern().map { it.toneMillis }).containsExactly(300, 300, 300)
+        assertThat(RestSound.DOUBLE.pattern()).hasSize(4)
+        val chime = RestSound.CHIME.pattern()
+        assertThat(chime.sumOf { it.toneMillis + it.gapMillis }).isAtLeast(1500)
+    }
+
+    @Test
     fun `plus 15 grows the rest and the ring, up to fifteen minutes`() {
         assertThat(RestRules.adjust(60, 90, 15)).isEqualTo(RestAdjust(75, 105))
         assertThat(RestRules.adjust(895, 900, 15)).isEqualTo(RestAdjust(900, 900))

@@ -38,6 +38,12 @@ object RestRules {
     }
 }
 
+/** The built-in tones a rest-end pattern is made of. The service maps each to a platform tone. */
+enum class RestTone { BEEP, BEEP2, ALERT, PIP }
+
+/** One tone and the silence after it. */
+data class ToneStep(val tone: RestTone, val toneMillis: Int, val gapMillis: Int)
+
 /** The short tone that can play when a rest ends. Vibration is its own older setting. */
 enum class RestSound(val label: String) {
     OFF("Off"),
@@ -45,6 +51,17 @@ enum class RestSound(val label: String) {
     DOUBLE("Double beep"),
     CHIME("Chime"),
     ;
+
+    /** What the service plays, in order. Empty for Off. Loud and long enough to hear over a gym. */
+    fun pattern(): List<ToneStep> = when (this) {
+        OFF -> emptyList()
+        BEEP -> List(3) { ToneStep(RestTone.BEEP, 300, 200) }
+        DOUBLE -> List(2) { listOf(ToneStep(RestTone.BEEP2, 250, 120), ToneStep(RestTone.BEEP2, 250, 450)) }.flatten()
+        CHIME -> listOf(
+            ToneStep(RestTone.PIP, 200, 100), ToneStep(RestTone.PIP, 200, 100), ToneStep(RestTone.PIP, 200, 250),
+            ToneStep(RestTone.ALERT, 700, 250), ToneStep(RestTone.ALERT, 700, 0),
+        )
+    }
 
     companion object {
         /** On by default. A person who chose Off has "OFF" stored, which is kept; only a never-saved value gets this. */
