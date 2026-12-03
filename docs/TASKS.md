@@ -14,7 +14,7 @@ The owner's order: first finish current functionality and fix all known bugs (th
 2. Form judging from the camera or video (owner-requested, later). Status: not started.
 3. Multiplayer and competitive features (owner-requested Nov 30; details to be decided with the owner). Ideas to discuss, not decided: friends and shared workouts, training together live, challenges and streak competitions, leaderboards, shared programs. Needs accounts and the server, and a privacy design (what is shared, opt-in only). Status: not started.
 4. In-app issue reporting to GitHub issues via the owner's server (deferred by the owner). Status: not started.
-5. Public edition split and store release (see the owner's launch plan doc; Personal edition is finished first). Status: not started.
+5. Public edition split and store release (see the owner's launch plan doc and `docs/RELEASE-PLAN.md`, which covers Samsung's Now Bar allowlist and turning off the Gemini-labelled workaround; Personal edition is finished first). Status: not started.
 6. iOS and Apple Watch rebuild in Swift (after the Android app is finished). Status: not started.
 
 ## In progress
