@@ -120,7 +120,7 @@ dump | head -12
 if [ $SHOTS = 1 ]; then
   say "screenshots into $EMU_SHOTS"
   $UI shot seed-today
-  tap "Food" 0; wait_for "Eating out" 12; sleep 3; $UI shot seed-nutrition
+  tap "Food" 0; wait_for "Avoiding" 12; sleep 3; $UI shot seed-nutrition
   tap "Insights" 0; wait_for "check-in" 12; sleep 3; $UI shot seed-progress
   tap "Train" 0; wait_for "Recent" 12; sleep 3
   # the Train log is "All sessions", under Recent sessions at the bottom of Train > Workout
