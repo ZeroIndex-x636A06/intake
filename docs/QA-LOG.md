@@ -2488,3 +2488,19 @@ Emulator `phone30` (Android 11, no KVM, software rendering, emulator 37.3 with `
 - Q24-7 · S4 · Empty workout with 0 sets: Discard asks twice, and the second dialog talks about "the sets you logged", which do not exist. One confirmation is enough when nothing was logged. Screenshot `design/qa/pass24/b6-after-empty-discard.png`.
 
 **Pass 24 summary.** Seen on the emulator: schema 8 to 9 upgrade with identical figures, stepper, remove/Undo, meal bar, workout notification (Log set, +30 s, −15 s, Skip rest, rest done, beep path with the screen off, Finish, Discard), a workout surviving a process kill, NFC cold tap (simulated intent), allergen conflict and "Log anyway". Findings: Q24-1 (S3), Q24-2 (S3), Q24-3 (S4), Q24-4 (S4), Q24-5 (S3), Q24-6 (S4), Q24-7 (S4). No crash in Intake; three emulator ANRs (software rendering). Not seen here: Samsung Now Bar, the beep's sound, a real NFC tap, Add your own exercise, "Improve with AI" (no key), the watch.
+
+## Pass 25 — Retest of the pass 24 fixes (tip a26e0bc, preview 26120317)
+Emulator `phone30`, preview 26120317 installed with `adb install -r` over pass 24's data, compiled with `cmd package compile -m speed -f`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Q24-1 info icon | **Pass.** Meal screen rows show an "i" (dot above the stem), not "!". `design/qa/pass25/r1-breakfast.png`. |
+| Q24-2 stepper caption | **Pass.** Oats "1 cup (80 g) · 303 kcal" with "[2] × ½ cup"; peanut butter "2 tbsp (32 g)" with "[1] × 2 tbsp", then "4 tbsp (64 g)" with "[2] × 2 tbsp"; banana (1 medium) has no caption; almond milk "1¼ cups (300 g)" with "[1¼]". Whey (label "1 scoop") reads "0.97 scoop (30 g)" with "[0.97]" and no caption: true to the stored 30 g. |
+| Q24-3 totals equal their rows | **Pass.** Peanut butter +: rows 303 + 105 + 376, TOTAL 784 (was 785). Diary meals 596 + 572 + 705 + 54 = 1,927 = "Eaten 1,927", 2,260 − 1,927 = 333 left. Dinner rows 105 + 188 + 45 + 116 + 146 + 105 = 705 (was 706, unrounded 705.6). |
+| Q24-4 date style | **Pass.** Summary "Lower B · Thursday, Dec 3, 6:27 PM · 3 minutes · 840 lb volume". |
+| Q24-5 label note on the tag sheet | **Pass.** Cold tag tap (simulated intent) on Post-workout shake: amber "Almond milk, unsweetened: check the label for dairy" between the foods and "Log to", with the plain Log button (no confirm). `r4-nfc-note.png`. |
+| Q24-6 chip wording | **Pass.** "Contains whole milk" (was "milk and whole milk"); "Contains milk and whey protein" stays (two different words). `r3-dinner.png`. |
+| Q24-7 empty-workout discard | **Pass.** Empty workout, Finish: "Nothing logged yet", Discard: back on Train at once, no second dialog, 3001 gone. Train then offers Week 3, Day 1 (Day 4 was finished above). |
+| Smoke | **Pass.** 0 FATAL. One ANR on `BOOT_COMPLETED` at 18:12 during the emulator's boot, before this build was installed: WorkManager's `RescheduleReceiver` on a software-emulated boot, not app code. |
+
+No new findings. Pass 25 is clean on the emulator.
