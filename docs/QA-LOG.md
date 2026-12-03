@@ -2447,3 +2447,18 @@ Emulator `phone30` (Android 11, no KVM, `-memory 2048`). Preview installed with 
 - Not tested: 0.25 or 0.75 on Today cards, rest finishing with screen off, a real finger fling.
 
 Device state: Theme Light, no open workout, test workouts soft-deleted.
+
+## Pass 24 — Phone test list on the emulator, and the schema 8 to 9 upgrade (tip 46e6bc5, preview 26120314)
+Emulator `phone30` (Android 11, no KVM, software rendering, emulator 37.3 with `ANDROID_I_WANT_MY_TCG=yes`). Old build: preview from 3d6a039 (the 26113019 source, schema 8). New build: tip 46e6bc5 (schema 9), installed with `adb install -r` over the old data. Clock UTC, about 16:00. **Everything here was seen on the emulator, not on a phone.** Taps and swipes were injected with adb.
+
+| Check | Result |
+| --- | --- |
+| A. Upgrade schema 8 to 9 | **Pass.** Old build seeded with the old generator (570 changes imported). Recorded Today, Food, Insights and Train as text, upgraded in place, compared. Identical: "1,222 eaten", "1,038 kcal left, of 2,260", Protein 68 / Carbs 165 / Fat 34 of 170 / 245 / 70, trend 193.6 lb, −0.4 lb/week from 11 weigh-ins, "Avoiding: Milk and dairy", program day Upper B. No welcome screen, 0 FATAL. Migrated rows get the new stepper and serving text (oats "1 cup (80 g) · 303 kcal", peanut butter "2 tbsp (32 g) · 188 kcal", banana "1 medium (118 g) · 105 kcal"). Meals 596 + 572 + 54 = 1,222. |
+| D. Stepper | **Pass, with Q24-2 and Q24-3.** Peanut butter + : 4 tbsp (64 g) · 376 kcal, protein 20 to 28 g, carbs 87 to 94 g, fat 22 to 38 g. − returned it to 596. |
+| D. Remove and Undo | **Pass.** Long-press Banana: "Removed Banana", total 491 (303 + 188). Undo within the 6 s: Banana back, 596. |
+| D. Meal bar | **Pass.** Log food from the Breakfast meal shows "Breakfast · 2 items · 408 kcal"; adding peanut butter made it "3 items · 596 kcal"; Done returned to the meal. |
+
+- Q24-1 · S3 · Meal screen: the food "details" button (`IntakeIcons.Info`) draws its line above its dot, so it reads as a "!" warning on every food, including safe ones for an allergic user. Repro: Food > Diary > Breakfast. Screenshot `design/qa/pass24/a3-breakfast.png`.
+- Q24-2 · S3 · Meal screen: oats read "1 cup (80 g) · 303 kcal" with the stepper showing **2**. The food's serving is "½ cup (40 g)", so the stepper counts half-cups while the text shows the scaled amount. The numbers are right, but "2" beside "1 cup" looks wrong and nothing says what a step is. Same screenshot.
+- Q24-3 · S4 · Meal screen: after peanut butter +, the rows read 303 + 376 + 105 = 784 but TOTAL CALORIES reads 785 (unrounded sum 784.5). A total shown beside its rows should equal their sum. Screenshot `design/qa/pass24/d1-pb-plus.png`.
+- Emulator note: after a container restart the emulator's display went black for screenshots (UI dumps still worked); a cold restart of the emulator fixed it. The first seed attempt's file picker (DocumentsUI) crashed once; the retry worked.
