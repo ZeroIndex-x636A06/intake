@@ -9,7 +9,7 @@ Last updated 2026-12-01 by the coordinating session. If you are a new agent, rea
 and still need the merge (this line of sessions could only push its own branch). The user's priority order: **finish the
 Personal edition**, then the future-features list, then rework the Public edition. Issue reporting is deferred by the user.
 
-**Last build sent to the user:** preview versionCode `26120115` (schema 9, from f4b84a7; QA passes 21–23, pass 23 clean on the emulator). Awaiting their phone test.
+**Last build sent to the user:** phone preview `26120117` (from a1c6a44) and watch preview `26120115`. 26120115 was QA passes 21–23 (pass 23 clean on the emulator); 26120117 adds only the "Improve with AI" fix (reasoning models ran out of the 800-token output cap, so replies came back empty/cut off; now 6,000 for the video workout, a tolerant reply parser in `domain/ai/ChatReply.kt` / `ReplyRepair`, and errors that say why). Not yet confirmed with a live AI call. Awaiting the user's phone report on both builds, and their answers to: which AI model is selected in Settings → AI, and whether the YouTube transcript loaded automatically for the video where AI failed (the screen asked them to paste one).
 
 **Preview signing key (important).** Preview APKs are signed with the container's debug keystore, SHA-256 digest
 `beead0dc2df4cb52e53d37c3fac807a3b52955d327b63edc7d0c7b0de9cb2b5a`. A fresh container makes a new debug key, and an APK
