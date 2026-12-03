@@ -3,6 +3,20 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## QA passes 24–25 and fixes (branch `claude/optimistic-noether-fullk5`, no schema change, preview 26120317)
+
+Pass 24 ran the phone test list on the emulator, including a real schema 8 → 9 upgrade (26113019 source → tip, figures identical). Fixed (all retested in pass 25, clean on the emulator):
+- **Q24-1** `IntakeIcons.Info` drew a "!" (line above the dot); now an "i". The "!" shape is `IntakeIcons.Alert` (video player error).
+- **Q24-2** the Meal screen stepper shows what one step is ("× ½ cup", "× 2 tbsp": `ServingDisplay.stepText`, `EntryPortion.View.stepText`) and its count uses the row's fractions ("1¼").
+- **Q24-3** totals shown beside rows sum the rows as shown (each entry's kcal rounded): `MealSummary`, diary meal rows, `DayNutrition`, the DAO day and slot sums (`SUM(ROUND(kcal))`), Today's meal cards.
+- **Q24-4** workout summary and history titles "Thursday, Dec 3".
+- **Q24-5** the tag-tap sheet shows the check-the-label note before Log (`PromptSource.labelNote`).
+- **Q24-6** allergen chips drop a term that is only a word inside a longer one (`ChipWords.distinctTerms`): "Contains whole milk".
+- **Q24-7** discarding a workout with no sets asks once (Finish and Still-training dialogs).
+- Model allergen claims: exact "nothing" placeholders ("none", "n/a", ...) are ignored instead of raising a "model flag: none" review (`ModelAllergenPolicy`).
+
+Not verified: anything on a phone. Not testable on the emulator: Samsung Now Bar, the beep's sound, a real NFC tap, Add your own exercise (keyboard ANR), Improve with AI (no key), the watch.
+
 ## AI reply parsing: "answer could not be understood" on Improve with AI (branch `claude/optimistic-noether-fullk5`, no schema change)
 
 Likely cause: structured calls capped output at twice the task's typical size (800 tokens for the video feature, which rides the daily-insight task), so a reasoning model spent the allowance thinking and returned an empty or cut-off `content`; the repair retry used the same cap and failed the same way. Now: `ChatReply` (domain) reads string/null/parts `content`, `reasoning` / `reasoning_details` fallback, `finish_reason`, refusals and errors on the choice; `ReplyRepair` also takes arrays, comments, and picks the largest valid JSON candidate; `WorkoutReplyNormalizer` coerces "3x10", "8-12", "AMRAP", null and alternate field names; structured calls get at least 2,000 output tokens (6,000 for the video call), and a cut-off or empty first reply is retried once with double the allowance instead of the repair prompt. The error now says why (`BadReason`: cut off / no text / not in the expected format). Debug builds log the first 500 characters of an unusable reply under tag `IntakeAI` (never the key; nothing in release or preview). No `reasoning` request parameter is sent (with `require_parameters` it could leave a model with no provider). Not verified: any live OpenRouter call, so which model/shape the user hit is a diagnosis from the code, not observed.
