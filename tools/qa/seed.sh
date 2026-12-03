@@ -16,7 +16,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ADB=${ADB:-/root/android-sdk/platform-tools/adb}; export ADB
 UI="python3 $ROOT/tools/cloud/emu-ui.py"
-PKG=com.zeroindex.intake.debug
+PKG=${PKG:-com.zeroindex.intake.debug}   # PKG=com.zeroindex.intake.preview seeds the preview build (pass its APK path)
 APK="$ROOT/app/build/outputs/apk/debug/app-debug.apk"; INSTALL=1; SHOTS=0; IMPORT=1
 for a in "$@"; do case "$a" in --no-install) INSTALL=0;; --shots) SHOTS=1;; --shots-only) SHOTS=1; IMPORT=0;; *) APK="$a";; esac; done
 export EMU_SHOTS=${EMU_SHOTS:-$ROOT/design/qa}
@@ -69,7 +69,7 @@ if [ $INSTALL = 1 ]; then
 fi
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do $ADB shell settings put global $k 0; done
 $ADB shell settings put global hide_error_dialogs 1
-$ADB shell am force-stop com.zeroindex.intake.preview 2>/dev/null
+[ "$PKG" != com.zeroindex.intake.preview ] && $ADB shell am force-stop com.zeroindex.intake.preview 2>/dev/null
 $ADB shell pm clear $PKG >/dev/null
 $ADB logcat -c
 
