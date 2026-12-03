@@ -134,6 +134,12 @@ private fun ColumnScope.MealContent(p: TapPrompt.Meal, onPickSlot: (MealSlot) ->
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    // A label check is not a conflict (nothing to confirm), but it is said before Log, not only after (Q24-5).
+    p.labelNote?.let {
+        Surface(color = MaterialTheme.intake.warnBg, shape = IntakeShape.InnerCard, modifier = Modifier.fillMaxWidth()) {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.intake.warn, modifier = Modifier.padding(12.dp))
+        }
+    }
     Text("Log to", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     // A FlowRow wraps the chips onto a second line rather than cutting the last one off at the edge.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

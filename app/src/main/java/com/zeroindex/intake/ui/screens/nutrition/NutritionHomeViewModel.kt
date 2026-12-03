@@ -82,7 +82,7 @@ internal fun nutritionSlotRows(rows: List<FoodLogEntity>): List<SlotRowUi> = (Me
     SlotRowUi(
         slot = slot,
         foods = mine.map { it.foodNameAtLog },
-        kcal = mine.sumOf { it.kcal }.roundToInt(),
+        kcal = mine.sumOf { it.kcal.roundToInt() },
         protein = mine.sumOf { it.protein },
         carbs = mine.sumOf { it.carbs },
         fat = mine.sumOf { it.fat },

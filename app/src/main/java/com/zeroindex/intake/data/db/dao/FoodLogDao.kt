@@ -53,16 +53,17 @@ interface FoodLogDao {
 
     @Query(
         """
-        SELECT SUM(kcal) AS kcal, SUM(protein) AS protein, SUM(carbs) AS carbs, SUM(fat) AS fat
+        SELECT SUM(ROUND(kcal)) AS kcal, SUM(protein) AS protein, SUM(carbs) AS carbs, SUM(fat) AS fat
         FROM food_log
         WHERE deletedAt IS NULL AND loggedAt >= :startInclusive AND loggedAt < :endExclusive
         """,
     )
+    // kcal: the sum of each entry's rounded kcal, so the day's total equals the rows and meals shown beside it (Q24-3).
     fun observeTotalsInRange(startInclusive: Long, endExclusive: Long): Flow<MacroTotals>
 
     @Query(
         """
-        SELECT mealSlot AS mealSlot, SUM(kcal) AS kcal, SUM(protein) AS protein
+        SELECT mealSlot AS mealSlot, SUM(ROUND(kcal)) AS kcal, SUM(protein) AS protein
         FROM food_log
         WHERE deletedAt IS NULL AND loggedAt >= :startInclusive AND loggedAt < :endExclusive
         GROUP BY mealSlot

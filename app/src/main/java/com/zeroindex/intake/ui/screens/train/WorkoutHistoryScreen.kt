@@ -199,4 +199,4 @@ private fun SessionRow(s: SessionLogRow, unit: WeightUnit, onClick: () -> Unit) 
     }
 }
 
-private val DAY_TITLE: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM")
+private val DAY_TITLE: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, MMM d")  // the app writes dates "Thu, Dec 3"; spelled-out weekday for a title (Q24-4)

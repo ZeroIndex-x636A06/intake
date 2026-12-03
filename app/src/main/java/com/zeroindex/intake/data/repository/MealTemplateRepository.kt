@@ -156,7 +156,10 @@ class MealTemplateRepository @Inject constructor(
                 fatListed = CoreMacro.FAT !in unlisted,
             )
         }
-        return com.zeroindex.intake.domain.nfc.PromptSource(template.name, foods, warn, conflicts)
+        // The same words the "Logged ..." message adds afterwards, for foods that only need a label check, so the sheet says
+        // it before Log is pressed (Q24-5). Contains / may-contain foods are on the conflict banner instead.
+        val labelNote = com.zeroindex.intake.domain.allergen.TemplateAllergens.logNote(scans.filter { !it.second.hasAnything })
+        return com.zeroindex.intake.domain.nfc.PromptSource(template.name, foods, warn, conflicts, labelNote)
     }
 
     fun observeSummaries(): Flow<List<TemplateSummary>> = templateDao.observeAll().map { templates ->

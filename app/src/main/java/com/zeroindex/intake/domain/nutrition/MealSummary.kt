@@ -47,7 +47,8 @@ object MealSummary {
         }
         return MealTotals(
             items = items.size,
-            kcal = items.sumOf { it.kcal }.roundToInt(),
+            // The sum of the rows as shown (each rounded), so the total always equals the rows beside it (Q24-3).
+            kcal = items.sumOf { it.kcal.roundToInt() },
             protein = macro(CoreMacro.PROTEIN) { it.protein },
             carbs = macro(CoreMacro.CARBS) { it.carbs },
             fat = macro(CoreMacro.FAT) { it.fat },

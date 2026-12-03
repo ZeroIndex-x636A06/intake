@@ -139,7 +139,7 @@ fun WorkoutSummaryScreen(
                             val started = state.session?.startedAt
                             if (started != null) {
                                 Text(
-                                    java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM, ")
+                                    java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d, ")
                                         .format(java.time.Instant.ofEpochMilli(started).atZone(java.time.ZoneId.systemDefault())) +
                                         com.zeroindex.intake.domain.time.ClockLabel.fromMillis(
                                             started, java.time.ZoneId.systemDefault(),

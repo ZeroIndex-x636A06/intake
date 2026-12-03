@@ -88,7 +88,7 @@ fun AllergenScanResult.traceChipLabel(): String? =
 
 /** "milk and peanuts", from the matched allergens of a tier. */
 fun List<com.zeroindex.intake.domain.allergen.AllergenMatch>.termsText(): String =
-    map { it.matchedTerm }.distinct().let { t ->
+    com.zeroindex.intake.domain.allergen.ChipWords.distinctTerms(map { it.matchedTerm }).let { t ->
         when (t.size) {
             0 -> ""
             1 -> t[0]

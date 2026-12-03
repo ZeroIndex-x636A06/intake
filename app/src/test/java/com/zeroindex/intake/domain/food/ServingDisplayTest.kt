@@ -188,4 +188,30 @@ class ServingDisplayTest {
         assertThat(ServingStep.down(2.0, wholeSteps = false)).isEqualTo(1.5)
         assertThat(ServingStep.down(1.0, wholeSteps = false)).isEqualTo(0.5)
     }
+
+    @Test
+    fun `the stepper says what one step is when it is not one of something`() {
+        // Q24-2: oats "1/2 cup (40 g)" logged at 80 g read "1 cup (80 g)" beside a stepper at 2.
+        val oats = EntryPortion.of(grams = 80.0, servingGrams = 40.0, servings = null, label = "1/2 cup (40 g)")
+        assertThat(oats.text).isEqualTo("1 cup (80 g)")
+        assertThat(oats.quantity).isEqualTo("2")
+        assertThat(oats.stepText).isEqualTo("\u00BD cup")
+        assertThat(EntryPortion.of(grams = 64.0, servingGrams = 32.0, servings = null, label = "2 tbsp (32 g)").stepText).isEqualTo("2 tbsp")
+        assertThat(EntryPortion.of(grams = 324.0, servingGrams = 162.0, servings = null, label = "10 Chicken McNuggets (162 g)").stepText)
+            .isEqualTo("10 Chicken McNuggets")
+        assertThat(EntryPortion.of(grams = 150.0, servingGrams = 100.0, servings = null, label = "100 g").stepText).isEqualTo("100 g")
+        // One of something: the count and the words already agree.
+        assertThat(EntryPortion.of(grams = 118.0, servingGrams = 118.0, servings = null, label = "1 medium (118 g)").stepText).isNull()
+        // No count in the label: the row says "2 servings" itself.
+        assertThat(EntryPortion.of(grams = 100.0, servingGrams = 50.0, servings = null, label = "Large (50 g)").stepText).isNull()
+    }
+
+    @Test
+    fun `the stepper count uses the same fractions as the row`() {
+        val milk = EntryPortion.of(grams = 300.0, servingGrams = 240.0, servings = null, label = "1 cup (240 g)")
+        assertThat(milk.text).isEqualTo("1\u00BC cups (300 g)")
+        assertThat(milk.quantity).isEqualTo("1\u00BC")
+        assertThat(EntryPortion.of(grams = 150.0, servingGrams = 100.0, servings = null, label = "100 g").quantity).isEqualTo("1\u00BD")
+        assertThat(EntryPortion.of(grams = 30.0, servingGrams = 31.0, servings = null, label = "1 scoop (31 g)").quantity).isEqualTo("0.97")
+    }
 }

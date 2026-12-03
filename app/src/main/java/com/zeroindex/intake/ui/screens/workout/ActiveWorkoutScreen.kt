@@ -414,7 +414,17 @@ fun ActiveWorkoutScreen(
             hasWorkingSets = state.hasWorkingSets,
             onFinish = { confirmFinish = false; finishNow() },
             onKeepGoing = { confirmFinish = false },
-            onDiscard = { confirmFinish = false; confirmDiscard = true },
+            onDiscard = {
+                confirmFinish = false
+                // Nothing was logged, and "Nothing logged yet · discard this workout" was the question: discarding loses
+                // nothing, so it is not asked a second time about sets that do not exist (Q24-7).
+                if (state.doneSets == 0) {
+                    TimerService.stop(context)
+                    viewModel.discard(onMinimise)
+                } else {
+                    confirmDiscard = true
+                }
+            },
         )
     }
     if (forgotten != null && !confirmFinish && !confirmDiscard) {
@@ -427,7 +437,15 @@ fun ActiveWorkoutScreen(
                 viewModel.finishAt(forgotten.finishAt, onFinished)
             },
             onKeepGoing = { keepGoingAt = System.currentTimeMillis() },
-            onDiscard = { keepGoingAt = System.currentTimeMillis(); confirmDiscard = true },
+            onDiscard = {
+                keepGoingAt = System.currentTimeMillis()
+                if (state.doneSets == 0) {
+                    TimerService.stop(context)
+                    viewModel.discard(onMinimise)
+                } else {
+                    confirmDiscard = true
+                }
+            },
         )
     }
     if (confirmDiscard) {

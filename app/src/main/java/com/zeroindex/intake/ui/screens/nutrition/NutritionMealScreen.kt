@@ -394,6 +394,16 @@ private fun MealItemRow(
                                         onMore = { onStep(true) },
                                         onQuantity = onEdit,
                                     )
+                                    // What one step is ("× ½ cup"), so the stepper's count and the row's words read together.
+                                    item.portionView.stepText?.let { step ->
+                                        Text(
+                                            "\u00D7 $step",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.weight(1f))
                                 if (onDetails != null) {

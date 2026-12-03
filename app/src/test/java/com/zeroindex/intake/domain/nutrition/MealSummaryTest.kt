@@ -10,6 +10,12 @@ class MealSummaryTest {
     private fun item(kcal: Double, p: Double, c: Double, f: Double, vararg unlisted: CoreMacro) =
         MealItemFacts(kcal, p, c, f, unlisted.toSet())
 
+    @Test fun theTotalEqualsTheRowsAsShown() {
+        // Q24-3: rows read 303 + 376 + 105 = 784; the unrounded sum (784.5) used to show 785.
+        val t = MealSummary.totals(listOf(item(303.2, 10.6, 54.2, 5.2), item(376.3, 16.0, 13.0, 32.0), item(105.0, 1.3, 27.0, 0.4)))
+        assertEquals(784, t.kcal)
+    }
+
     @Test fun totalsAddUpAndRoundKcal() {
         val t = MealSummary.totals(listOf(item(120.4, 3.0, 20.0, 2.0), item(99.7, 1.0, 9.0, 8.0)))
         assertEquals(2, t.items)

@@ -539,7 +539,7 @@ private fun BoxScope.ErrorOverlay(error: PlayerError, controller: PlayerControll
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(IntakeIcons.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(IconSize.Large))
+        Icon(IntakeIcons.Alert, contentDescription = null, tint = Color.White, modifier = Modifier.size(IconSize.Large))
         Text(error.message, style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.padding(vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (error.canRetry) {

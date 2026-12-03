@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.today
 
+import kotlin.math.roundToInt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zeroindex.intake.data.ai.insight.DailyInsights
@@ -66,7 +67,8 @@ data class MealSlotUi(
     val slot: MealSlot,
     val entries: List<FoodLogEntity>,
 ) {
-    val kcal: Double get() = entries.sumOf { it.kcal }
+    /** Each entry as its row shows it (whole kcal), so a meal card equals its rows and the day (Q24-3). */
+    val kcal: Double get() = entries.sumOf { it.kcal.roundToInt().toDouble() }
     val protein: Double get() = entries.sumOf { it.protein }
 }
 

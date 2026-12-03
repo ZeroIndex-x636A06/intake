@@ -1,5 +1,7 @@
 package com.zeroindex.intake.domain.nutrition
 
+import kotlin.math.roundToInt
+
 /** One logged entry as the dashboard sees it: its macros and the optional nutrients its source did not give. */
 data class DayEntry(val macros: Macros, val unlisted: Set<NutrientKey> = emptySet())
 
@@ -70,7 +72,8 @@ data class DayNutrition(
                 return NutrientTotal(key, listed.sumOf { pick(it.macros) }, entries.size - listed.size, entries.size)
             }
             return DayNutrition(
-                kcal = entries.sumOf { it.macros.kcal },
+                // Each entry as its row shows it (whole kcal), so the day equals the sum of its rows and meals (Q24-3).
+                kcal = entries.sumOf { it.macros.kcal.roundToInt().toDouble() },
                 protein = entries.sumOf { it.macros.protein },
                 carbs = entries.sumOf { it.macros.carbs },
                 fat = entries.sumOf { it.macros.fat },

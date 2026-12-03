@@ -109,4 +109,10 @@ class DayNutritionTest {
         val day = DayNutrition.aggregate(listOf(entry(100.0, fiber = 2.0), entry(100.0, unlisted = setOf(NutrientKey.FIBER))))
         assertThat(NutritionDashboard.build(day, null, false).notes).containsExactly("1 food has no fibre value")
     }
+
+    @Test
+    fun `the day's kcal is the sum of its rows as shown`() {
+        val day = DayNutrition.aggregate(listOf(303.2, 376.3, 105.0).map { DayEntry(Macros(kcal = it, protein = 0.0, carbs = 0.0, fat = 0.0)) })
+        assertThat(day.kcal).isEqualTo(784.0)
+    }
 }

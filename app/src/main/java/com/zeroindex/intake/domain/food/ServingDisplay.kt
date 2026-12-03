@@ -97,6 +97,18 @@ object ServingDisplay {
         listOfNotNull(brand?.trim()?.takeIf { it.isNotEmpty() }, serving?.trim()?.takeIf { it.isNotEmpty() }, kcal?.let { "$it kcal" })
             .joinToString(" · ")
 
+    /**
+     * What one step of the stepper is, for the caption beside it: "½ cup", "2 tbsp", "10 Chicken McNuggets", "100 g". Null when
+     * one step is already "1 of something" ("1 medium") or the label has no count (the row then says "2 servings" itself):
+     * there the stepper's number and the row's words agree without help.
+     */
+    fun stepText(label: String?, servingGrams: Double?, weight: Weight = GRAMS): String? {
+        if (isMeasureOnly(label)) return servingGrams(label, servingGrams)?.let { weight.text(it) }
+        val c = counted(label) ?: return null
+        if (abs(c.count - 1.0) < 0.005) return null
+        return "${countText(c.count)} ${noun(c.noun, c.count)}"
+    }
+
     /** A count as it reads in a row: "2", "½", "1¼", "1½", "¾"; other fractions stay decimal ("0.3", "1.3"). */
     internal fun countText(x: Double): String {
         val whole = floor(x + 0.005).toLong().let { if (x - it < -0.005) it - 1 else it }
@@ -205,8 +217,10 @@ object EntryPortion {
         val wholeSteps: Boolean,
         /** The row's serving text: "10 Chicken McNuggets (162 g)", "20 Chicken McNuggets (324 g)" (the stepper already shows the serving count). */
         val text: String,
-        /** The middle of the stepper: "2", "1.5", or the grams for a gram-stepped entry. Null when it cannot step. */
+        /** The middle of the stepper: "2", "1½", "¾", or the grams for a gram-stepped entry. Null when it cannot step. */
         val quantity: String?,
+        /** What one step is, shown beside the stepper ("× ½ cup"), so "2" next to "1 cup (80 g)" reads right. See [ServingDisplay.stepText]. */
+        val stepText: String? = null,
     ) {
         val canStep: Boolean get() = mode != Mode.NONE
     }
@@ -250,7 +264,10 @@ object EntryPortion {
         val whole = !ServingDisplay.isMeasureOnly(label)
         if (g != null && sg != null) {
             val s = g / sg
-            return View(Mode.SERVINGS_OF_GRAMS, s, sg, whole, ServingDisplay.line(label, sg, s, showServings = false, weight = weight), ServingDisplay.number(s, 2))
+            return View(
+                Mode.SERVINGS_OF_GRAMS, s, sg, whole, ServingDisplay.line(label, sg, s, showServings = false, weight = weight),
+                ServingDisplay.countText(s), ServingDisplay.stepText(label, sg, weight),
+            )
         }
         if (g != null) {
             val w = weight.text(g)
@@ -258,7 +275,10 @@ object EntryPortion {
         }
         val n = servings?.takeIf { it.isFinite() && it > 0.0 }
         if (n != null) {
-            return View(Mode.SERVINGS_COUNT, n, sg, true, ServingDisplay.line(label, servingGrams, n, showServings = false, weight = weight), ServingDisplay.number(n, 2))
+            return View(
+                Mode.SERVINGS_COUNT, n, sg, true, ServingDisplay.line(label, servingGrams, n, showServings = false, weight = weight),
+                ServingDisplay.countText(n), ServingDisplay.stepText(label, servingGrams, weight),
+            )
         }
         return View(Mode.NONE, null, null, whole, label?.takeIf { it.isNotBlank() } ?: "1 serving", null)
     }

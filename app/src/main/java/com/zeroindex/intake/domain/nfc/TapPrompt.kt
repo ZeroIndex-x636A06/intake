@@ -33,6 +33,8 @@ data class PromptSource(
     val foods: List<PromptFood>,
     val warn: List<String>,
     val conflicts: List<PromptConflict> = emptyList(),
+    /** "Almond milk: check the label for dairy": foods that need a second look but do not conflict. Null when none. */
+    val labelNote: String? = null,
 )
 
 /** A macro total in whole grams. A food nobody listed the figure for is unknown, not 0 g (same rule as the list). */
@@ -66,6 +68,8 @@ sealed interface TapPrompt {
         val conflicts: List<PromptConflict> = emptyList(),
         /** A result to show in the sheet itself (a log that was refused), or null. */
         val message: String? = null,
+        /** A soft "check the label" note, shown before Log (not a conflict: nothing to confirm). Null when none. */
+        val labelNote: String? = null,
         /** A log is running: a second press of Log does nothing. */
         val logging: Boolean = false,
     ) : TapPrompt {
@@ -112,6 +116,7 @@ object TapPromptRules {
             warn = source.warn,
             slot = slot,
             conflicts = source.conflicts,
+            labelNote = source.labelNote,
         )
     }
 

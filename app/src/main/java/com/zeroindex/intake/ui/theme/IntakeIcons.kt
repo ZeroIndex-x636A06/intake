@@ -120,7 +120,9 @@ object IntakeIcons {
     val Sync: ImageVector by lazy { line("Sync", "M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" to false) }
     val Key: ImageVector by lazy { line("Key", "M4 15 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0" to false, "M11 12l9-9M17 6l3 3M15 8l2 2" to false) }
     val Help: ImageVector by lazy { line("Help", "M3 12 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0" to false, "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17v.5" to false) }
-    val Info: ImageVector by lazy { line("Info", "M3 12 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0" to false, "M12 8v5M12 16v.5" to false) }
+    // "i": the dot above the stem. (Drawn the other way round it reads as a "!" warning, see [Alert].)
+    val Info: ImageVector by lazy { line("Info", "M3 12 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0" to false, "M12 11v5M12 7.5v.5" to false) }
+    val Alert: ImageVector by lazy { line("Alert", "M3 12 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0" to false, "M12 8v5M12 16v.5" to false) }
     val Play: ImageVector by lazy { line("Play", "M7 4l13 8-13 8z" to false) }
     val PlayAlt: ImageVector by lazy { line("PlayAlt", "M8 5l11 7-11 7z" to false) }
     val Bookmark: ImageVector by lazy { line("Bookmark", "M6 3h12v18l-6-4-6 4z" to false) }

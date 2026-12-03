@@ -34,6 +34,18 @@ object ChipWords {
         return fromIngredients.map { it.matchedTerm }.distinct()
     }
 
+    /**
+     * Matched terms for a chip, without a term that is only a word inside a longer one: "milk" and "whole milk" read
+     * "whole milk", not "milk and whole milk" (Q24-6). Different words stay ("milk and whey protein"). Wording only.
+     */
+    fun distinctTerms(terms: List<String>): List<String> {
+        val all = terms.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        return all.filter { t ->
+            val word = Regex("(^|\\W)" + Regex.escape(t.lowercase()) + "(\\W|$)")
+            all.none { o -> o.length > t.length && word.containsMatchIn(o.lowercase()) }
+        }
+    }
+
     /** "dairy", "dairy and egg", "dairy, egg and soy": the distinct allergens of [matches], in the order given. */
     fun allergenNames(matches: List<AllergenMatch>): String {
         val names = matches.map { it.allergen.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
