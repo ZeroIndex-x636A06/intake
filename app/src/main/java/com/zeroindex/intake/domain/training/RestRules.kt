@@ -50,11 +50,15 @@ enum class RestSound(val label: String) {
     BEEP("Beep"),
     DOUBLE("Double beep"),
     CHIME("Chime"),
+    DING("Ding"),
     ;
+
+    /** True for the sounds the platform plays from synthesised PCM ([BellSynth]) rather than built-in tones. */
+    val isSynthesised: Boolean get() = this == DING
 
     /** What the service plays, in order. Empty for Off. Loud and long enough to hear over a gym. */
     fun pattern(): List<ToneStep> = when (this) {
-        OFF -> emptyList()
+        OFF, DING -> emptyList()
         BEEP -> List(3) { ToneStep(RestTone.BEEP, 300, 200) }
         DOUBLE -> List(2) { listOf(ToneStep(RestTone.BEEP2, 250, 120), ToneStep(RestTone.BEEP2, 250, 450)) }.flatten()
         CHIME -> listOf(
@@ -64,8 +68,8 @@ enum class RestSound(val label: String) {
     }
 
     companion object {
-        /** On by default. A person who chose Off has "OFF" stored, which is kept; only a never-saved value gets this. */
-        val DEFAULT = BEEP
+        /** On by default. A person who chose Off has "OFF" stored, which is kept; only a never-saved value gets this. A stored "BEEP" is an explicit choice and stays. */
+        val DEFAULT = DING
 
         fun fromName(name: String?): RestSound = entries.firstOrNull { it.name == name } ?: DEFAULT
     }
