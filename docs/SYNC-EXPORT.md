@@ -21,6 +21,10 @@ after first use), **only while sync is not paired**, and only if the switch in S
 If you do not use sync, a file export is your backup. If you do, the server holds a copy: back up the server's database file
 too (see `server/README.md`).
 
+## Cardio
+
+Cardio sessions (`cardio_session`: runs, walks, rides and so on, with distance in metres, heart rate and the Health Connect id) are a normal table, so they are in the JSON export, the import preview and device sync like workouts, soft-deleted rows included. A strength workout's Health Connect link is a column on `workout_session`.
+
 ## Files are not in a JSON export
 
 Backups, exports and sync carry table rows and settings, never files. That includes:

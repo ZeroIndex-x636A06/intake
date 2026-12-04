@@ -49,6 +49,12 @@ object IntakeIcons {
     val ChevronRight: ImageVector by lazy { line("ChevronRight", "M9 6l6 6-6 6" to false) }
     val More: ImageVector by lazy { line("More", "M3.7 12 a1.3 1.3 0 1 0 2.6 0 a1.3 1.3 0 1 0 -2.6 0" to false, "M10.7 12 a1.3 1.3 0 1 0 2.6 0 a1.3 1.3 0 1 0 -2.6 0" to false, "M17.7 12 a1.3 1.3 0 1 0 2.6 0 a1.3 1.3 0 1 0 -2.6 0" to false) }
     val Check: ImageVector by lazy { line("Check", "M5 12l5 5 9-10" to false) }
+    // Cardio: one icon per family of activity (Train > Log cardio, the training log, the calendar).
+    val Run: ImageVector by lazy { line("Run", "M13.5 5 a1.7 1.7 0 1 0 3.4 0 a1.7 1.7 0 1 0 -3.4 0" to false, "M5 21l4-5 3 1 1-5-3-2-3 3M10 10l3-1 3 3 3 .5M13 12l2 4 3 3" to false) }
+    val Bike: ImageVector by lazy { line("Bike", "M2 17 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0" to false, "M14 17 a4 4 0 1 0 8 0 a4 4 0 1 0 -14 0" to false, "M6 17l3-8h6l3 8M9 9L8 6H6M15 9l-1-3h-2" to false) }
+    val Swim: ImageVector by lazy { line("Swim", "M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M2 22c2 0 2-1.5 4-1.5S8 22 10 22s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M8 13l4-4 3 2 3-2M14 5.5 a1.5 1.5 0 1 0 3 0 a1.5 1.5 0 1 0 -3 0" to false) }
+    val Mountain: ImageVector by lazy { line("Mountain", "M2 20l7-12 4 6 3-4 6 10z" to false) }
+    val Pulse: ImageVector by lazy { line("Pulse", "M3 12h4l2-6 4 12 2-6h6" to false) }
     val Barbell: ImageVector by lazy { line("Barbell", "M3 12h3M18 12h3M6 8v8M18 8v8M9 6v12M15 6v12M9 12h6" to false) }
     val Plus: ImageVector by lazy { line("Plus", "M12 5v14M5 12h14" to false) }
     val Minus: ImageVector by lazy { line("Minus", "M5 12h14" to false) }

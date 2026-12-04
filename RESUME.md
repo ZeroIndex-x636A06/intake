@@ -9,6 +9,37 @@ Read this first when picking the work back up. Latest work: branch
 - **Sandbox** (`domain/onboarding/TourSandbox.kt`): the try-it buttons (water, food, a set, a weigh-in) write to an in-memory `DemoDay` that holds no repository reference; it is discarded when the tour ends or is skipped. The screens behind the dim layer are read-only (the scrim takes every touch, Back skips) and show the person's real data, with "Demo: nothing is saved" in the bubble. The tour never opens a workout session. `TourSandboxTest` pins the isolation.
 - **Onboarding** gained NAME, ACTIVITY, HEALTH and TARGETS steps (14 in all); ALLERGENS has no Skip and needs a pick or "None of these" (`onboarding_allergens_none` in the `intake_onboarding` store). Field rules live in `OnboardingValidation`, the target hand-off in `OnboardingTargets` (same `GoalBuilder` as Your plan). Settings > About "Run setup again" replays it; installs with data are still auto-skipped.
 - **Not seen on a device or the emulator:** every new step, the tour's navigation between areas, the smooth scroll, the try-it panel.
+## Cardio: runs, rides, swims and other cardio (branch `agent/cardio`, schema v11, `MIGRATION_10_11`)
+
+New table `cardio_session` (own table, not a kind on `workout_session`: strength history, volume, records, progression and the
+watch protocol read `workout_session` + `set_log` and must never see a set-less row). Columns: type (`CardioType` name), startedAt,
+endedAt (null while the live timer runs), durationSec, distanceM (metres), avg/max heart rate, activeKcal, elevationGainM
+(metres), notes, source (`MANUAL`/`HEALTH_CONNECT`), healthConnectId, dataOrigin, syncedFields (which figures came from Health
+Connect and may still be refreshed), plus the usual createdAt/updatedAt/deletedAt. `workout_session` gains a nullable
+`healthConnectId` (a strength workout matched with a Health Connect strength session: link only). Both go through the JSON
+export/import and the CRDT sync (`BackupTables.kt`); the server is table-agnostic and needed no change.
+
+- Domain (`domain/cardio/`): `CardioType`, `CardioFormat` (pace per km/mi, speed for rides, per 100 m for swims, per 500 m for
+  rows; km or miles from the length setting), `CardioMatching` (the "lines up" rule), `CardioMerge`, `CardioImportPlanner`,
+  `HcDetailsMath`. All unit tested.
+- Matching rule: types compatible (equal, "other" with anything, run/walk/hike one family) and the time ranges overlap by at
+  least 50% of the shorter one, or start within 5 minutes with lengths within 20%. Same Health Connect id means update (never a
+  duplicate); a record deleted here is not brought back; a second recording of the same effort (phone and watch) is skipped.
+  On a match the person's figures, type, times and notes win and only gaps are filled from Health Connect. No match creates a
+  record (id `hc-cardio-<hcId>`). A Health Connect strength session only stores its id on an overlapping Intake workout.
+- Health Connect: `data/health/CardioImporter.kt` runs inside `HealthConnectManager.sync()` over the normal window (14 to 30
+  days). New read permissions `READ_DISTANCE` and `READ_ELEVATION_GAINED` (listed in Settings > Health, in the manifest and in
+  "Allow all"); exercise, heart rate and active calories were already read. Cardio is not written back to Health Connect.
+- Calories: the cardio record's kcal is display only. The activity bonus on the calorie target still comes only from
+  `health_daily_summary.activeKcalNet` (Health Connect session windows, BMR netted), so nothing is added twice. A manual cardio
+  session adds nothing to the target.
+- UI: Train > Workout has a "Log cardio" tile, a "Cardio in progress" card while the timer runs and a "Recent cardio" list; the
+  Training log (list and calendar) shows cardio rows with a type icon, duration, distance and pace, and has a "Log cardio"
+  button; `ui/screens/cardio/CardioScreen.kt` is the timer, the form and the editor (route `Route.Cardio`). Week counts include
+  cardio; weekly volume is unchanged.
+- Not verified: nothing was seen on the emulator or a device. Needs a device check: the Health Connect permission sheet with the
+  two new types, a real run from a watch app (distance, heart rate, elevation, matching a manual record, re-sync idempotence),
+  the screen layouts, and the new icons.
 
 ## QA passes 29–30 (preview 26120403, pass 30 clean)
 

@@ -159,4 +159,7 @@ interface ExportDao {
     @Query("SELECT * FROM saved_video") suspend fun savedVideo(): List<com.zeroindex.intake.data.db.entity.SavedVideoEntity>
     @Query("SELECT * FROM saved_video WHERE id > :afterId ORDER BY id LIMIT :limit") suspend fun savedVideoPage(afterId: String, limit: Int): List<com.zeroindex.intake.data.db.entity.SavedVideoEntity>
     @Upsert suspend fun upsertSavedVideo(rows: List<com.zeroindex.intake.data.db.entity.SavedVideoEntity>)
+    @Query("SELECT * FROM cardio_session") suspend fun cardioSession(): List<com.zeroindex.intake.data.db.entity.CardioSessionEntity>
+    @Query("SELECT * FROM cardio_session WHERE id > :afterId ORDER BY id LIMIT :limit") suspend fun cardioSessionPage(afterId: String, limit: Int): List<com.zeroindex.intake.data.db.entity.CardioSessionEntity>
+    @Upsert suspend fun upsertCardioSession(rows: List<com.zeroindex.intake.data.db.entity.CardioSessionEntity>)
 }

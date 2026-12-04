@@ -60,6 +60,9 @@ import com.zeroindex.intake.domain.training.WeeklyVolume
 import com.zeroindex.intake.domain.training.WorkoutSchedule
 import com.zeroindex.intake.domain.training.muscles.BodyRegion
 import com.zeroindex.intake.domain.units.WeightUnit
+import com.zeroindex.intake.domain.cardio.CardioFormat
+import com.zeroindex.intake.domain.cardio.CardioType
+import com.zeroindex.intake.ui.screens.cardio.cardioIcon
 import com.zeroindex.intake.ui.components.AccentButton
 import com.zeroindex.intake.ui.components.AccentCard
 import com.zeroindex.intake.ui.components.ChipTone
@@ -142,6 +145,21 @@ fun WorkoutSection(
             }
         }
 
+        state.cardio.running?.let { timer ->
+            item(key = "cardio-running") {
+                AccentCard(modifier = Modifier.clip(IntakeShape.Card).clickable(role = Role.Button, onClick = { actions.onOpenCardio(timer.id) })) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(cardioIcon(CardioType.fromStored(timer.type)), contentDescription = null, modifier = Modifier.size(IconSize.Default))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(CardioType.fromStored(timer.type).label + " in progress", style = MaterialTheme.typography.titleMedium)
+                            Text("Tap to see the timer or stop it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f))
+                        }
+                    }
+                }
+            }
+        }
+
         // One session at a time: while one runs, the only start is resuming it.
         if (running == null) {
             item(key = "other-head") { SectionLine("Other ways to start") }
@@ -166,6 +184,7 @@ fun WorkoutSection(
                             m,
                         )
                     }
+                    add { m -> TrainTile(IntakeIcons.Run, "Log cardio", "A run, ride or swim: timer or after the fact", { actions.onOpenCardio(null) }, m) }
                     add { m -> TrainTile(IntakeIcons.Video, "From a video", "Make a workout from a YouTube video", onFromVideo, m) }
                 }
                 TileGrid(tiles)
@@ -242,6 +261,31 @@ fun WorkoutSection(
                     state.recent.forEachIndexed { i, s ->
                         if (i > 0) ListDivider()
                         RecentRow(s, state.unit, onClick = { actions.onOpenSummary(s.sessionId) })
+                    }
+                }
+            }
+        }
+
+        if (state.cardio.recent.isNotEmpty()) {
+            item(key = "cardio-head") { SectionLine("Recent cardio") }
+            item(key = "cardio-recent") {
+                ListCard {
+                    state.cardio.recent.forEachIndexed { i, c ->
+                        if (i > 0) ListDivider()
+                        val type = CardioType.fromStored(c.type)
+                        TrainRow(
+                            title = type.label,
+                            subtitle = buildList {
+                                add(DateText.mediumWithWeekday(c.startedAt, ZoneId.systemDefault()))
+                                add(CardioFormat.duration(c.durationSec))
+                                CardioFormat.distance(c.distanceM, state.distanceUnit)?.let { add(it) }
+                                CardioFormat.paceOrSpeed(type, c.distanceM, c.durationSec, state.distanceUnit)?.let { add(it) }
+                            }.joinToString(" · "),
+                            icon = cardioIcon(type),
+                            onClick = { actions.onOpenCardio(c.id) },
+                            onClickLabel = "Open this cardio session",
+                            trailing = { RowChevronIcon() },
+                        )
                     }
                 }
             }

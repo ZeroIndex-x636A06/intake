@@ -103,6 +103,7 @@ fun backupTables(dao: ExportDao): List<BackupTable<out Audited>> = listOf(
     BackupTable("recipe_ingredient", RecipeIngredientEntity.serializer(), dao::recipeIngredient, dao::upsertRecipeIngredient, dao::recipeIngredientPage),
     BackupTable("workout_session", WorkoutSessionEntity.serializer(), dao::workoutSession, dao::upsertWorkoutSession, dao::workoutSessionPage),
     BackupTable("set_log", SetLogEntity.serializer(), dao::setLog, dao::upsertSetLog, dao::setLogPage),
+    BackupTable("cardio_session", com.zeroindex.intake.data.db.entity.CardioSessionEntity.serializer(), dao::cardioSession, dao::upsertCardioSession, dao::cardioSessionPage),
     BackupTable("shopping_list_item", ShoppingListItemEntity.serializer(), dao::shoppingListItem, dao::upsertShoppingListItem, dao::shoppingListItemPage),
     BackupTable("tdee_estimate", TdeeEstimateEntity.serializer(), dao::tdeeEstimate, dao::upsertTdeeEstimate, dao::tdeeEstimatePage),
 )

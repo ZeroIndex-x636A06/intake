@@ -93,6 +93,8 @@ sealed interface Route {
     @Serializable data object MyEquipment : Route
     @Serializable data object Performance : Route
     @Serializable data class ActiveWorkout(val sessionId: String) : Route
+    /** Train > Log cardio: the new-session form with its timer ([cardioId] null), a running timer, or a saved cardio session to view and edit. Shared: Train and the training log open it. */
+    @Serializable data class Cardio(val cardioId: String? = null) : Route
     /** The post-workout summary, also the read-only view of an older session (opened from Train and from the training log). */
     @Serializable data class WorkoutSummary(val sessionId: String) : Route
 

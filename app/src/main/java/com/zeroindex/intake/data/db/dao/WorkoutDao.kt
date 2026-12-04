@@ -32,6 +32,13 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_session WHERE deletedAt IS NULL ORDER BY startedAt")
     suspend fun allSessions(): List<WorkoutSessionEntity>
 
+    /** Finished sessions overlapping a window, deleted ones included, for matching Health Connect strength sessions. */
+    @Query("SELECT * FROM workout_session WHERE finishedAt IS NOT NULL AND startedAt < :to AND finishedAt > :from")
+    suspend fun finishedInWindowIncludingDeleted(from: Long, to: Long): List<WorkoutSessionEntity>
+
+    @Query("SELECT * FROM workout_session WHERE healthConnectId = :hcId LIMIT 1")
+    suspend fun byHealthConnectId(hcId: String): WorkoutSessionEntity?
+
     /** An unfinished session is the one to resume. */
     @Query(
         "SELECT * FROM workout_session WHERE deletedAt IS NULL AND finishedAt IS NULL ORDER BY startedAt DESC LIMIT 1",

@@ -383,6 +383,7 @@ fun IntakeNavHost(
                             onOpenSession = { id -> navController.navigate(Route.ActiveWorkout(id)) },
                             onOpenSummary = { id -> navController.navigate(Route.WorkoutSummary(id)) },
                             onOpenHistory = { navController.navigate(Route.WorkoutHistory) },
+                            onOpenCardio = { id -> navController.navigate(Route.Cardio(id)) },
                             onOpenPrograms = { navController.navigate(Route.Programs) },
                             onOpenGenerator = { navController.navigate(Route.ProgramGenerator) },
                             onOpenVideo = { id -> navController.navigate(Route.VideoDetail(id)) },
@@ -630,7 +631,12 @@ fun IntakeNavHost(
         }
         composable<Route.WorkoutHistory> {
             PushedScreen("Training log", back) { pad ->
-                WorkoutHistoryScreen(pad, onOpenSession = { id -> navController.navigate(Route.WorkoutSummary(id)) })
+                WorkoutHistoryScreen(
+                    pad,
+                    onOpenSession = { id -> navController.navigate(Route.WorkoutSummary(id)) },
+                    onOpenCardio = { id -> navController.navigate(Route.Cardio(id)) },
+                    onLogCardio = { navController.navigate(Route.Cardio()) },
+                )
             }
         }
         composable<Route.ProgramGenerator> {
@@ -694,6 +700,16 @@ fun IntakeNavHost(
         }
         composable<Route.MyEquipment> {
             PushedScreen("My equipment", back) { pad -> com.zeroindex.intake.ui.components.MyEquipmentScreen(contentPadding = pad) }
+        }
+        composable<Route.Cardio> { entry ->
+            PushedScreen(if (entry.toRoute<Route.Cardio>().cardioId == null) "Log cardio" else "Cardio session", back) { pad ->
+                com.zeroindex.intake.ui.screens.cardio.CardioScreen(
+                    contentPadding = pad,
+                    onClose = back,
+                    // The timer is a saved row: reopen the screen on it, replacing the blank form.
+                    onTimerStarted = { id -> navController.navigate(Route.Cardio(id)) { popUpTo<Route.Cardio> { inclusive = true } } },
+                )
+            }
         }
         // Add new shared routes above this line.
     }
