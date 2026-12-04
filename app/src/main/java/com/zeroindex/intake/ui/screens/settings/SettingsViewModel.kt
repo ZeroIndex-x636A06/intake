@@ -214,6 +214,7 @@ class SettingsViewModel @Inject constructor(
     fun setRestEndSound(sound: com.zeroindex.intake.domain.training.RestSound) = launchSetting { setRestEndSound(sound) }
     fun setRestEndFlash(enabled: Boolean) = launchSetting { setRestEndFlash(enabled) }
     fun setKeepScreenAwake(enabled: Boolean) = launchSetting { setKeepScreenAwake(enabled) }
+    fun setSamsungNowBar(enabled: Boolean) = launchSetting { setSamsungNowBar(enabled) }
     fun setEffortScale(scale: com.zeroindex.intake.domain.training.EffortScale) = launchSetting { setEffortScale(scale) }
     fun setBarWeightKg(kg: Double) = launchSetting { setBarWeightKg(kg) }
     fun setPlates(csv: String) = launchSetting { setAvailablePlates(csv) }

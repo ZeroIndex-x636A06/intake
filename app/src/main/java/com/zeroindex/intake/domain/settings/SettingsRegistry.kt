@@ -69,7 +69,7 @@ data class SettingSpec(
 }
 
 /**
- * The settings registry: all 132 controls of the inventory (115 stored settings, 16 actions, 1 read-only line), each
+ * The settings registry: all 133 controls of the inventory (116 stored settings, 16 actions, 1 read-only line), each
  * with its group. A test checks it against the inventory file and that the UI renders every id.
  */
 object SettingsRegistry {
@@ -126,6 +126,7 @@ object SettingsRegistry {
         SettingSpec(131, "idleFinish", SettingsGroup.TRAINING, ControlKind.NUMBER, "Ask \"Still training?\" after", advanced = false, isNew = true),
         SettingSpec(133, "effortScale", SettingsGroup.TRAINING, ControlKind.CHIPS, "Rate effort on each set", advanced = false, isNew = true),
         SettingSpec(136, "keepAwake", SettingsGroup.TRAINING, ControlKind.SWITCH, "Keep the screen on during a workout", advanced = false, isNew = true),
+        SettingSpec(137, "samsungNowBar", SettingsGroup.TRAINING, ControlKind.SWITCH, "Show workout in the Now Bar", advanced = false, isNew = true),
         SettingSpec(61, "hcOpen", SettingsGroup.HEALTH, ControlKind.ACTION, "Allow all Health Connect permissions", advanced = false, isNew = false),
         SettingSpec(46, "hc.read.Exercisesessions", SettingsGroup.HEALTH, ControlKind.SWITCH, "Exercise sessions", advanced = false, isNew = false),
         SettingSpec(47, "hc.read.Totalcaloriesburned", SettingsGroup.HEALTH, ControlKind.SWITCH, "Total calories burned", advanced = false, isNew = false),

@@ -61,4 +61,12 @@ class LivePromotionTest {
         assertThat(LivePromotion.support(36, false, null, false)).isEqualTo(LiveSupport.OFF_IN_SETTINGS)
         assertThat(LivePromotion.support(36, false, null, true)).isEqualTo(LiveSupport.SUPPORTED)
     }
+
+    @Test fun `samsung extras need the build flag, the setting and a Samsung phone`() {
+        assertThat(LivePromotion.addSamsungExtras(buildFlag = true, setting = true, isSamsung = true)).isTrue()
+        assertThat(LivePromotion.addSamsungExtras(buildFlag = false, setting = true, isSamsung = true)).isFalse()
+        assertThat(LivePromotion.addSamsungExtras(buildFlag = true, setting = false, isSamsung = true)).isFalse()
+        assertThat(LivePromotion.addSamsungExtras(buildFlag = true, setting = true, isSamsung = false)).isFalse()
+        assertThat(LivePromotion.addSamsungExtras(buildFlag = false, setting = false, isSamsung = false)).isFalse()
+    }
 }

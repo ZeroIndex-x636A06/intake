@@ -243,6 +243,7 @@ class ActiveWorkoutViewModel @Inject constructor(
                     restSeconds = s.current?.let { s.restSecFor(it) } ?: 0,
                     restVibrate = s.settings.restTimerVibrate,
                     restSound = s.settings.restEndSound,
+                    samsungNowBar = s.settings.samsungNowBar,
                     entries = s.entryProgress,
                     currentIndex = s.currentIndex,
                     next = s.upNext,

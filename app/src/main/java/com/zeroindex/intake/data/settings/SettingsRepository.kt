@@ -58,6 +58,8 @@ data class AppSettings(
     val restEndFlash: Boolean = false,
     /** The screen stays on during an active workout. On by default. */
     val keepScreenAwake: Boolean = true,
+    /** Personal edition, Samsung only: show the workout in the Now Bar and status bar (Settings > Training). On by default. */
+    val samsungNowBar: Boolean = true,
     /** How set effort is rated: off by default, or RIR, or RPE. */
     val effortScale: com.zeroindex.intake.domain.training.EffortScale = com.zeroindex.intake.domain.training.EffortScale.OFF,
     val barWeightKg: Double = 20.0,
@@ -228,6 +230,7 @@ class SettingsRepository @Inject constructor(
         val themeColour = stringPreferencesKey("theme_colour")
         val defaultRestSec = intPreferencesKey("default_rest_sec")
         val restVibrate = booleanPreferencesKey("rest_vibrate")
+        val samsungNowBar = booleanPreferencesKey("samsung_now_bar")
         val restEndSound = stringPreferencesKey("rest_end_sound")
         val restEndFlash = booleanPreferencesKey("rest_end_flash")
         val keepScreenAwake = booleanPreferencesKey("keep_screen_awake")
@@ -328,6 +331,7 @@ class SettingsRepository @Inject constructor(
             restEndSound = com.zeroindex.intake.domain.training.RestSound.fromName(p[Keys.restEndSound]),
             restEndFlash = p[Keys.restEndFlash] ?: false,
             keepScreenAwake = p[Keys.keepScreenAwake] ?: true,
+            samsungNowBar = p[Keys.samsungNowBar] ?: true,
             effortScale = com.zeroindex.intake.domain.training.EffortScale.fromName(p[Keys.effortScale]),
             // Until the person sets their own, the bar and plates are the ones a gym in their unit has.
             barWeightKg = com.zeroindex.intake.domain.training.PlateDefaults.effectiveBarKg(p[Keys.barWeight], weightUnit),
@@ -442,6 +446,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setRestEndSound(sound: com.zeroindex.intake.domain.training.RestSound) = put { it[Keys.restEndSound] = sound.name }
     suspend fun setRestEndFlash(enabled: Boolean) = put { it[Keys.restEndFlash] = enabled }
     suspend fun setKeepScreenAwake(enabled: Boolean) = put { it[Keys.keepScreenAwake] = enabled }
+    suspend fun setSamsungNowBar(enabled: Boolean) = put { it[Keys.samsungNowBar] = enabled }
     suspend fun setEffortScale(scale: com.zeroindex.intake.domain.training.EffortScale) = put { it[Keys.effortScale] = scale.name }
     suspend fun setBarWeightKg(kg: Double) = put { it[Keys.barWeight] = kg }
     suspend fun setAvailablePlates(csv: String) = put { it[Keys.plates] = csv }

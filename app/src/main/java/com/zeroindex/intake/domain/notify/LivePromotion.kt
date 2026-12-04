@@ -17,6 +17,12 @@ object LivePromotion {
         manufacturer.equals("samsung", ignoreCase = true) || brand.equals("samsung", ignoreCase = true)
 
     /**
+     * Whether the workout notification gets Samsung's extras: the build must carry the workaround (Personal edition), the
+     * person must have it switched on, and the phone must be a Samsung. Any one false means no extras.
+     */
+    fun addSamsungExtras(buildFlag: Boolean, setting: Boolean, isSamsung: Boolean): Boolean = buildFlag && setting && isSamsung
+
+    /**
      * Samsung's SystemUI promotes only allow-listed apps unless these extras are present. Never add the "style" key
      * (android.ongoingActivityNoti.style): a value of 1 or more cancels the bypass. Other phones get nothing.
      */

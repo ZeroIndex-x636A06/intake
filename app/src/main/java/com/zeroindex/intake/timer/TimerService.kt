@@ -108,9 +108,11 @@ class TimerService : Service() {
     }
 
     private fun fallbackNotification() =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+        NotificationCompat.Builder(this, WorkoutLiveUpdate.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_intake)
             .setContentTitle("Workout in progress")
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOngoing(true)
             .setContentIntent(openApp())
             .build()
@@ -296,6 +298,8 @@ class TimerService : Service() {
     )
 
     private fun createChannel() {
+        // The workout notification's own channel; "timers" below still carries the rest-done notification.
+        WorkoutLiveUpdate.ensureChannel(this)
         notificationManager().createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
