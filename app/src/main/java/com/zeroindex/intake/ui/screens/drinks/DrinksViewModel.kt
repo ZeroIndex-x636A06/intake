@@ -357,6 +357,23 @@ class DrinksViewModel @Inject constructor(
 
     fun dismissPending() { pending.value = null }
 
+    /**
+     * The quick sizes: plain water at that size, through the same one drink flow as every other drink (water row and food row
+     * together), so it counts the same as water logged anywhere else. With the seeded Water removed it is a hydration-only row.
+     */
+    fun addWater(ml: Double) {
+        viewModelScope.launch {
+            val water = drinks.findFood(com.zeroindex.intake.data.seed.DrinkSeed.idFor("Water"))?.takeIf { it.deletedAt == null }
+            if (water != null) {
+                write(water, ml)
+            } else {
+                val row = drinks.logOfType(com.zeroindex.intake.domain.hydration.DrinkType.WATER, ml, System.currentTimeMillis(), null)
+                val unit = settingsRepository.settings.first().volumeUnit
+                messages.post(AppMessage("Added ${unit.format(ml)} water", "Undo") { drinks.delete(row.id) })
+            }
+        }
+    }
+
     /** Soft delete of a saved custom drink, with an Undo. */
     fun deleteMyDrink(food: FoodEntity) {
         viewModelScope.launch {

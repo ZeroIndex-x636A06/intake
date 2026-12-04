@@ -115,6 +115,8 @@ fun DrinksScreen(
     modifier: Modifier = Modifier,
     /** Words carried over from Log food ("coke"), so the search starts with them. */
     initialQuery: String = "",
+    /** Opens the form that makes a drink that is in no database (a creamer): Log food's My Foods and Drinks. Null hides the button. */
+    onCreateDrink: (() -> Unit)? = null,
     viewModel: DrinksViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -148,6 +150,18 @@ fun DrinksScreen(
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
     ) {
         item(key = "summary") { SummaryStrip(state, unit) }
+
+        // The quick sizes, always in view: one tap adds that much plain water (the same flow as any drink below).
+        if (query.isBlank()) {
+            item(key = "quick-sizes") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Add water", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = IntakeSpacing.SectionSide))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sizes.forEach { s -> SizeButton(s.label) { viewModel.addWater(s.ml) } }
+                    }
+                }
+            }
+        }
 
         item(key = "search") {
             TextField(
@@ -193,6 +207,7 @@ fun DrinksScreen(
             }
 
             // day is null until the first read: say nothing then, not "No drinks yet".
+            item(key = "browse-head") { Text("Browse", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = IntakeSpacing.SectionSide)) }
             if (state.day != null && state.drinks.isEmpty()) {
                 item(key = "none") {
                     EmptyState(
@@ -210,7 +225,13 @@ fun DrinksScreen(
                         onInfo = { onOpenFood(row.food.id) },
                         index = i,
                         count = state.drinks.size,
+                        unit = unit,
                     )
+                }
+            }
+            if (onCreateDrink != null) {
+                item(key = "create-drink") {
+                    LineButton(onClick = onCreateDrink, modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget)) { Text("Add a drink that is not here") }
                 }
             }
         } else {
@@ -229,6 +250,7 @@ fun DrinksScreen(
                             onSelect = { viewModel.choose(row) },
                             // The nutrition label is for a drink that is on the phone already.
                             onInfo = if (row.origin == DrinkOrigin.MINE || row.origin == DrinkOrigin.USDA_ONLINE) ({ onOpenFood(row.food.id) }) else null,
+                            unit = unit,
                         )
                     }
                 }
@@ -265,8 +287,11 @@ fun DrinksScreen(
                 item(key = "search-none") {
                     EmptyState(
                         title = "No drink matches",
-                        body = "Only drinks are listed here. Foods, soups and sauces are in Log food.",
+                        body = "Only drinks are listed here. Foods, soups and sauces are in Search.",
                     )
+                    if (onCreateDrink != null) {
+                        LineButton(onClick = onCreateDrink, modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget)) { Text("Add \"${query.trim()}\" as a drink") }
+                    }
                 }
             }
         }
@@ -424,7 +449,7 @@ private fun QuickCard(item: QuickItem, unit: VolumeUnit, onLog: () -> Unit, onOp
 
 /** One drink, from the list or the search. Drinks are liquids: its numbers read per 100 ml, whatever the source. */
 @Composable
-private fun DrinkRow(food: FoodEntity, allergen: RowAllergen?, selected: Boolean, onSelect: () -> Unit, onInfo: (() -> Unit)?, index: Int = 0, count: Int = 1) {
+private fun DrinkRow(food: FoodEntity, allergen: RowAllergen?, selected: Boolean, onSelect: () -> Unit, onInfo: (() -> Unit)?, index: Int = 0, count: Int = 1, unit: VolumeUnit = VolumeUnit.MILLILITRES) {
     val f = food
     Column(Modifier.groupRow(index, count, gutter = false)) {
         GroupDivider(index)
@@ -436,14 +461,23 @@ private fun DrinkRow(food: FoodEntity, allergen: RowAllergen?, selected: Boolean
                 .padding(start = IntakeSpacing.ListRowPadH, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The same leading icon the Logged today rows use, so a drink reads the same wherever it is listed.
+            Icon(
+                if (f.drinkCategory == DrinkCategory.WATER.name) IntakeIcons.Drop else IntakeIcons.Mug, contentDescription = null,
+                tint = MaterialTheme.intake.water, modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                // "brand · 8 fl oz · 120 kcal": one serving, in the person's unit, like a food row in Search.
+                val ml = f.servingSizeGrams.takeIf { it > 0 } ?: 250.0
                 Text(
                     buildString {
                         f.brand?.takeIf { it.isNotBlank() }?.let { append("$it · ") }
-                        append("${f.kcalPer100g.roundToInt()} kcal / 100 ml")
-                        if ((f.caffeineMgPer100ml ?: 0.0) > 0) append(" · ${f.caffeineMgPer100ml!!.roundToInt()} mg caffeine")
-                        if (f.sugarPer100g >= 0.5) append(" · ${f.sugarPer100g.roundToInt()} g sugar")
+                        append(unit.format(ml)).append(" · ").append("${kcalOf(f, ml)} kcal")
+                        val caffeine = (f.caffeineMgPer100ml ?: 0.0) * ml / 100.0
+                        if (caffeine >= 1) append(" · ${caffeine.roundToInt()} mg caffeine")
+                        if (f.sugarPer100g * ml / 100.0 >= 0.5) append(" · ${(f.sugarPer100g * ml / 100.0).roundToInt()} g sugar")
                         if ((f.abvPercent ?: 0.0) > 0) append(" · ${f.abvPercent!!.roundToInt()}% alcohol")
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -519,9 +553,25 @@ private fun DrinkSheet(
                 com.zeroindex.intake.ui.components.SoftButton(onClick = { onCustomise(drink.id) }, modifier = Modifier.weight(1f)) { Text(if (saved) "Edit" else "Customise") }
                 Button(onClick = { onLog(ml) }, enabled = ml > 0, modifier = Modifier.weight(1f).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Log") }
             }
-            if (saved) {
+            if (saved || drink.source == com.zeroindex.intake.domain.model.FoodSource.MANUAL) {
                 com.zeroindex.intake.ui.components.GhostButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) { Text("Delete this drink", color = MaterialTheme.intake.bad) }
             }
+        }
+    }
+}
+
+/** One quick size: a pill with a drop and the amount ("8 fl oz glass"); one tap adds that much water. */
+@Composable
+private fun SizeButton(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surface,
+        shape = IntakeShape.Pill,
+        modifier = Modifier.heightIn(min = IntakeSpacing.TouchTarget),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(IntakeIcons.Drop, contentDescription = null, tint = MaterialTheme.intake.water, modifier = Modifier.size(IconSize.Small))
+            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
         }
     }
 }

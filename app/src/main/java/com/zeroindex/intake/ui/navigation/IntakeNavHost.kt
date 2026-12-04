@@ -184,7 +184,7 @@ fun IntakeNavHost(
                     onBuildPlan = { navController.navigate(Route.YourPlan) },
                     onOpenCheckIn = { navController.navigate(Route.WeeklyCheckIn) },
                     onOpenBodyMetrics = { navController.navigate(Route.BodyMetrics) },
-                    onOpenDrinks = { navController.navigate(Route.Drinks) },
+                    onOpenDrinks = { navController.navigate(Route.LogFood(mode = "DRINKS")) },
                     onSwap = { slot -> navController.navigate(Route.SwapSheet(slot)) },
                     onOpenPlan = { openTab(TopLevelDestination.NUTRITION) },
                     onOpenSettings = { g, f -> openSettings(g, f) },
@@ -221,7 +221,7 @@ fun IntakeNavHost(
                                 onOpenEatingOut = { navController.navigate(Route.EatingOut) },
                                 onOpenMenus = { navController.navigate(Route.MenuSources) },
                                 onOpenMyFoods = { navController.navigate(Route.LogFood(mode = "MY_FOODS")) },
-                                onOpenDrinks = { navController.navigate(Route.Drinks) },
+                                onOpenDrinks = { navController.navigate(Route.LogFood(mode = "DRINKS")) },
                             ),
                             onOpenSwap = { navController.navigate(Route.SwapSheet(null)) },
                             onOpenCook = { id -> navController.navigate(Route.CookMode(id)) },
@@ -537,8 +537,8 @@ fun IntakeNavHost(
         }
         composable<Route.LogFood> { entry ->
             val args = entry.toRoute<Route.LogFood>()
-            // Library > My foods opens this screen on the user's own foods (mode MY_FOODS): title it for what it shows.
-            PushedScreen(if (args.mode == "MY_FOODS") "My foods" else "Log food", back) { pad ->
+            // Library > My Foods and Drinks opens this screen on the user's own items (mode MY_FOODS), and Drinks on its Drinks tab.
+            PushedScreen(if (args.mode == "MY_FOODS") "My Foods and Drinks" else "Log food", back) { pad ->
                 val slot = args.slot?.let { n -> MealSlot.entries.firstOrNull { it.name == n } } ?: defaultMealSlot(java.time.LocalTime.now().hour)
                 // The time to log at: the one the caller passed (Today's selected day), else now, fixed for this visit.
                 val at = remember(entry) { if (args.atMillis > 0) args.atMillis else System.currentTimeMillis() }
@@ -549,7 +549,8 @@ fun IntakeNavHost(
                     contentPadding = pad,
                     onBack = back,
                     onOpenFood = { id, chosen -> navController.navigate(Route.FoodDetail(id, chosen.name, at)) },
-                    onOpenDrinks = { q -> navController.navigate(if (q.isBlank()) Route.Drinks else Route.DrinksSearch(q)) },
+                    onOpenDrink = { id -> navController.navigate(Route.FoodDetail(id)) },
+                    onCustomiseDrink = { id -> navController.navigate(Route.CustomDrink(id)) },
                     onOpenAiSettings = openAi,
                 )
             }

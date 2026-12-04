@@ -100,6 +100,12 @@ import com.zeroindex.intake.ui.motion.SkeletonList
 import com.zeroindex.intake.ui.photo.PhotoEstimateFlow
 import com.zeroindex.intake.ui.theme.IntakeShape
 import kotlin.math.roundToInt
+import com.zeroindex.intake.domain.drinks.DrinkCategory
+import com.zeroindex.intake.domain.food.ManualAllergens
+import com.zeroindex.intake.domain.units.MeasureConverter
+import com.zeroindex.intake.domain.units.MeasureUnit
+import com.zeroindex.intake.ui.components.UnitChips
+import com.zeroindex.intake.ui.screens.drinks.DrinksScreen
 
 /** "Breakfast", "Lunch", "Dinner", "Snacks": the slot chip's words. */
 internal fun slotWord(slot: MealSlot): String = when (slot) {
@@ -111,8 +117,10 @@ internal fun slotWord(slot: MealSlot): String = when (slot) {
 }
 
 /**
- * Log food, a full-screen task (IA 5b, Option A): three equal modes, Search, Scan and Photo, plus Mine (your foods,
- * favourites, a food made by hand) and Quick add (calories and macros typed in). Tapping a result opens Food detail with
+ * Log food, a full-screen task (IA 5b, Option A): one row of tabs, Search, Drinks, My Foods and Drinks, Scan and Quick add, with
+ * the meal beside them. Photo (AI) is the camera button next to the search field, so it never covers the field or the list. Drinks is
+ * the one drinks page (sizes, search, My drinks, today's list) as a tab; My Foods and Drinks holds favourites and what was made by
+ * hand, including a custom drink. Tapping a result opens Food detail with
  * the meal and time it was opened for; the "+" on a row logs that food's own serving at once. The allergen check runs
  * before anything is saved, on every path.
  *
@@ -127,8 +135,10 @@ fun LogFoodScreen(
     onBack: () -> Unit,
     /** Opens Food detail for the id, for the meal chosen here. */
     onOpenFood: (foodId: String, slot: MealSlot) -> Unit,
-    /** Opens Drinks, with the words typed here carried into its search (blank for none). */
-    onOpenDrinks: (query: String) -> Unit,
+    /** Opens the nutrition label of a drink (Food detail). */
+    onOpenDrink: (foodId: String) -> Unit,
+    /** Opens the customise screen for a drink (or edits a saved "My drink"). */
+    onCustomiseDrink: (foodId: String) -> Unit,
     onOpenAiSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AddFoodViewModel = hiltViewModel(),
@@ -154,6 +164,11 @@ fun LogFoodScreen(
     LaunchedEffect(Unit) { recipeVm.setQuery(search.text) }
     var mealSlot by rememberSaveable { mutableStateOf(slot) }
     var slotMenu by remember { mutableStateOf(false) }
+    // Words typed in Search that carry across to the Drinks tab ("coke"), so it opens already searching them.
+    var drinksQuery by rememberSaveable { mutableStateOf("") }
+    val openDrinks: (String) -> Unit = { q -> drinksQuery = q; viewModel.selectTab(AddFoodTab.DRINKS) }
+    // "Add a drink that is not here" on the Drinks tab opens My Foods and Drinks' form already set to a drink.
+    var createDrink by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(initialTab) { viewModel.selectTab(initialTab) }
 
@@ -166,26 +181,31 @@ fun LogFoodScreen(
                 .fillMaxSize()
                 .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
         ) {
-            // One scrolling row of pills (b.4): the meal, then Search, Scan, Photo (AI), Mine, Quick add and Drinks.
+            // One scrolling row of pills: the meal, then Search, Drinks, My Foods and Drinks, Scan and Quick add. Photo (AI) is the camera
+            // button beside the search field; its pill only shows while the photo flow is open, so you can see where you are.
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
-                    SourcePill(slotWord(mealSlot), null, false, { slotMenu = true }, trailing = IntakeIcons.ChevronDown, soft = true)
-                    DropdownMenu(expanded = slotMenu, onDismissRequest = { slotMenu = false }) {
-                        MealSlot.MEALS.forEach { s ->
-                            DropdownMenuItem(text = { Text(slotWord(s)) }, onClick = { mealSlot = s; slotMenu = false })
+                if (state.tab != AddFoodTab.DRINKS) {
+                    Box {
+                        SourcePill(slotWord(mealSlot), null, false, { slotMenu = true }, trailing = IntakeIcons.ChevronDown, soft = true)
+                        DropdownMenu(expanded = slotMenu, onDismissRequest = { slotMenu = false }) {
+                            MealSlot.MEALS.forEach { s ->
+                                DropdownMenuItem(text = { Text(slotWord(s)) }, onClick = { mealSlot = s; slotMenu = false })
+                            }
                         }
                     }
                 }
                 SourcePill("Search", IntakeIcons.Search, state.tab == AddFoodTab.SEARCH, { viewModel.selectTab(AddFoodTab.SEARCH) })
+                SourcePill("Drinks", IntakeIcons.Cup, state.tab == AddFoodTab.DRINKS, { drinksQuery = ""; viewModel.selectTab(AddFoodTab.DRINKS) })
+                SourcePill(AddFoodTab.MY_FOODS.label, null, state.tab == AddFoodTab.MY_FOODS, { viewModel.selectTab(AddFoodTab.MY_FOODS) })
                 SourcePill("Scan", IntakeIcons.Scan, state.tab == AddFoodTab.BARCODE, { viewModel.selectTab(AddFoodTab.BARCODE) })
-                SourcePill("Photo", IntakeIcons.Camera, state.tab == AddFoodTab.PHOTO, { viewModel.selectTab(AddFoodTab.PHOTO) }, ai = true)
-                SourcePill("Mine", null, state.tab == AddFoodTab.MY_FOODS, { viewModel.selectTab(AddFoodTab.MY_FOODS) })
                 SourcePill("Quick add", null, state.tab == AddFoodTab.QUICK_ADD, { viewModel.selectTab(AddFoodTab.QUICK_ADD) })
-                SourcePill("Drinks", null, false, { onOpenDrinks("") })
+                if (state.tab == AddFoodTab.PHOTO) {
+                    SourcePill("Photo", IntakeIcons.Camera, true, { }, ai = true)
+                }
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -203,11 +223,25 @@ fun LogFoodScreen(
                         onLogMenu = { row -> viewModel.logMenuItem(row, mealSlot, loggedAtMillis) },
                         recipes = recipes,
                         onLogRecipe = { row -> recipeVm.requestLog(row, mealSlot, loggedAtMillis) },
-                        onOpenDrinks = onOpenDrinks,
-                        onCreate = { name, brand, grams, label, k, p, c, f ->
-                            viewModel.createFood(name, brand, grams, label, k, p, c, f, onCreated = openEntity)
+                        onOpenDrinks = openDrinks,
+                        onOpenPhoto = { viewModel.selectTab(AddFoodTab.PHOTO) },
+                        onOpenMine = { viewModel.selectTab(AddFoodTab.MY_FOODS) },
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onCreate = { f ->
+                            viewModel.createFood(f.name, f.brand, f.servingGrams, f.servingLabel, f.kcal, f.protein, f.carbs, f.fat, drink = f.drink, allergenKeys = f.allergenKeys, onCreated = openEntity)
                         },
                     )
+
+                    AddFoodTab.DRINKS -> androidx.compose.runtime.key(drinksQuery) {
+                        // The drinks page itself: same sheet, sizes, search and My drinks as ever, now inside Log food.
+                        DrinksScreen(
+                            contentPadding = PaddingValues(0.dp),
+                            onOpenFood = onOpenDrink,
+                            onCustomise = onCustomiseDrink,
+                            initialQuery = drinksQuery,
+                            onCreateDrink = { createDrink = true; viewModel.selectTab(AddFoodTab.MY_FOODS) },
+                        )
+                    }
 
                     AddFoodTab.BARCODE -> BarcodeTab(
                         state = state,
@@ -216,8 +250,8 @@ fun LogFoodScreen(
                         onRetry = viewModel::retryBarcode,
                         onPick = openEntity,
                         onExit = { viewModel.selectTab(AddFoodTab.SEARCH) },
-                        onCreateForBarcode = { barcode, name, brand, grams, label, k, p, c, f ->
-                            viewModel.createFood(name, brand, grams, label, k, p, c, f, barcode = barcode, onCreated = openEntity)
+                        onCreateForBarcode = { barcode, f ->
+                            viewModel.createFood(f.name, f.brand, f.servingGrams, f.servingLabel, f.kcal, f.protein, f.carbs, f.fat, barcode = barcode, drink = f.drink, allergenKeys = f.allergenKeys, onCreated = openEntity)
                         },
                     )
 
@@ -249,14 +283,16 @@ fun LogFoodScreen(
 
                     AddFoodTab.MY_FOODS -> MyFoodsTab(
                         state = state,
+                        startWithDrinkForm = createDrink,
+                        onFormClosed = { createDrink = false },
                         recipes = recipes.all,
                         recipesLoaded = recipes.loaded,
                         onLogRecipe = { row -> recipeVm.requestLog(row, mealSlot, loggedAtMillis) },
                         onOpen = openEntity,
                         onQuickAdd = { food -> viewModel.quickAddDefault(food, mealSlot, loggedAtMillis) },
                         onToggleFavorite = viewModel::toggleFavorite,
-                        onCreate = { name, brand, grams, label, k, p, c, f ->
-                            viewModel.createFood(name, brand, grams, label, k, p, c, f, onCreated = openEntity)
+                        onCreate = { f ->
+                            viewModel.createFood(f.name, f.brand, f.servingGrams, f.servingLabel, f.kcal, f.protein, f.carbs, f.fat, drink = f.drink, allergenKeys = f.allergenKeys, onCreated = openEntity)
                         },
                     )
                 }
@@ -466,21 +502,25 @@ private fun SearchTab(
     recipes: RecipeSearchUi,
     onLogRecipe: (RecipeRowUi) -> Unit,
     onOpenDrinks: (String) -> Unit,
-    onCreate: (String, String?, Double, String, Double, Double, Double, Double) -> Unit,
+    onOpenPhoto: () -> Unit,
+    onOpenMine: () -> Unit,
+    onToggleFavorite: (FoodEntity) -> Unit,
+    onCreate: (NewFoodForm) -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     // The source filter over the result sections below (client side; the searches themselves are unchanged).
     var sourceFilter by rememberSaveable { mutableStateOf(SourceFilter.All) }
     if (creating) {
         CreateFoodForm(
-            heading = "Create a food",
+            heading = "Create a food or drink",
             note = "Enter the numbers for one serving as they appear on the label. They are " +
-                "stored per 100 g so any portion works later.",
+                "stored per 100 g (per 100 ml for a drink) so any portion works later.",
             initialName = field.text.toString().trim(),
             portionUnit = state.portionUnit,
+            initialDrink = state.queryMatchesDrinks && state.localResults.isEmpty() && state.refResults.isEmpty(),
             onCancel = { creating = false },
-            onCreate = { name, brand, grams, label, k, p, c, f ->
-                onCreate(name, brand, grams, label, k, p, c, f)
+            onCreate = { form ->
+                onCreate(form)
                 creating = false
             },
         )
@@ -490,29 +530,49 @@ private fun SearchTab(
     // Read through derivedStateOf so only a change between empty and not empty (not every key) recomposes the icon.
     val hasText by remember(field) { androidx.compose.runtime.derivedStateOf { field.text.isNotEmpty() } }
     Column(Modifier.fillMaxSize()) {
-        TextField(
-            state = field,
-            placeholder = { Text("Search foods", style = MaterialTheme.typography.bodyLarge) },
-            leadingIcon = { Icon(IntakeIcons.Search, contentDescription = null, modifier = Modifier.size(IconSize.Default)) },
-            trailingIcon = {
-                if (hasText) {
-                    IconCircleButton(IntakeIcons.Close, "Clear the search", onClear, style = IconCircleStyle.Clear)
+        // The search field and, beside it, the Photo (AI) button: in the same row, so neither can cover the other.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextField(
+                state = field,
+                placeholder = { Text("Search foods and drinks", style = MaterialTheme.typography.bodyLarge, maxLines = 1) },
+                leadingIcon = { Icon(IntakeIcons.Search, contentDescription = null, modifier = Modifier.size(IconSize.Default)) },
+                trailingIcon = {
+                    if (hasText) {
+                        IconCircleButton(IntakeIcons.Close, "Clear the search", onClear, style = IconCircleStyle.Clear)
+                    }
+                },
+                lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                shape = IntakeShape.Pill,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = IntakeShape.Pill,
+                modifier = Modifier
+                    .heightIn(min = IntakeSpacing.TouchTarget)
+                    .clip(IntakeShape.Pill)
+                    .clickable(onClickLabel = "Estimate a meal from a photo (AI)", onClick = onOpenPhoto),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(IntakeIcons.Camera, contentDescription = "Photo estimate", modifier = Modifier.size(IconSize.Default))
+                    IntakeChip("AI", tone = ChipTone.Ai, small = true)
                 }
-            },
-            lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
-            textStyle = MaterialTheme.typography.bodyLarge,
-            shape = IntakeShape.Pill,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 10.dp),
-        )
+            }
+        }
 
         if (query.isNotBlank()) {
             Row(
@@ -539,7 +599,7 @@ private fun SearchTab(
                         Column(Modifier.padding(horizontal = IntakeSpacing.ScreenGutter)) {
                             EmptyState(
                                 title = "Nothing logged yet",
-                                body = "Search your foods and the offline USDA database. Both work with no internet and no key. Foods you log often land here.",
+                                body = "Search your foods and drinks and the offline USDA database. Both work with no internet and no key. What you log often lands here.",
                             )
                         }
                     }
@@ -558,7 +618,18 @@ private fun SearchTab(
                     item(key = "h-saved-recipes") { RecipeSourceHeader(if (recipes.recents.isEmpty()) "Saved recipes" else "Other saved recipes") }
                     itemsIndexed(items = otherRecipes, key = { _, it -> "saved-recipe-${it.recipe.id}" }) { i, row -> RecipeLogRow(row, onLogRecipe, i, otherRecipes.size) }
                 }
-                item(key = "drinks-row") { DrinksRow("Categories, a drinks search and size buttons") { onOpenDrinks("") } }
+                if (state.favorites.isNotEmpty()) {
+                    item(key = "h-fav") { SourceHeader("Favourites") }
+                    itemsIndexed(items = state.favorites.take(6), key = { _, it -> "fav-${it.id}" }) { i, food ->
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = minOf(6, state.favorites.size))
+                    }
+                }
+                item(key = "see-mine") {
+                    LineButton(
+                        onClick = onOpenMine,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 12.dp).heightIn(min = IntakeSpacing.TouchTarget),
+                    ) { Text("Open My Foods and Drinks") }
+                }
             }
             return@Column
         }
@@ -594,7 +665,7 @@ private fun SearchTab(
                 }
             }
             if (showMine && state.localResults.isNotEmpty()) {
-                item(key = "h-local") { SourceHeader("My foods and recents") }
+                item(key = "h-local") { SourceHeader("My Foods and Drinks") }
                 itemsIndexed(items = state.localResults, key = { _, it -> "l-${it.id}" }) { i, food ->
                     FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = state.localResults.size)
                 }
@@ -699,13 +770,13 @@ private fun SearchTab(
                     Column(Modifier.padding(IntakeSpacing.ScreenGutter)) {
                         Text("Drinks are logged from Drinks", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "\"$typed\" matches drinks, not foods. Drinks count toward water as well as calories, so they have their own page.",
+                            "\"$typed\" matches drinks, not foods. Drinks count toward water as well as calories, so they have their own tab.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                         Button(onClick = { onOpenDrinks(typed) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Search Drinks for \"$typed\"") }
-                        LineButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = IntakeSpacing.TouchTarget)) { Text("It is a food: create \"$typed\"") }
+                        LineButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Not in Drinks: create \"$typed\"") }
                     }
                 }
             } else if (nothingYet && !offLoading) {
@@ -716,10 +787,9 @@ private fun SearchTab(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Create a food") }
+                        Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Create a food or drink") }
                     }
                 }
-                item(key = "drinks-row") { DrinksRow("Looking for a drink? Search Drinks for \"$typed\"") { onOpenDrinks(typed) } }
             } else if (!nothingYet) {
                 item(key = "create-small") {
                     LineButton(
@@ -727,7 +797,7 @@ private fun SearchTab(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp).heightIn(min = IntakeSpacing.TouchTarget),
                     ) { Text("Not here? Create \"$typed\"") }
                 }
-                // Drinks are never listed here, so the way across stays at the foot of every result list.
+                // Database drinks are listed in Drinks, so the way across stays at the foot of every result list.
                 item(key = "drinks-row") { DrinksRow("Looking for a drink? Search Drinks for \"$typed\"") { onOpenDrinks(typed) } }
             }
         }
@@ -760,30 +830,35 @@ private fun DrinksRow(note: String, title: String = "Log a drink", onOpenDrinks:
     }
 }
 
-/** Mine: favourites, the foods entered by hand, and "Add a food by hand". */
+/** My Foods and Drinks: favourites, what was entered by hand (foods and custom drinks), and "Add a food or drink by hand". */
 @Composable
 private fun MyFoodsTab(
     state: AddFoodUiState,
+    /** Opens straight on the create form with "This is a drink" on (from Drinks > Add a drink that is not here). */
+    startWithDrinkForm: Boolean,
+    onFormClosed: () -> Unit,
     recipes: List<RecipeRowUi>,
     recipesLoaded: Boolean,
     onLogRecipe: (RecipeRowUi) -> Unit,
     onOpen: (FoodEntity) -> Unit,
     onQuickAdd: (FoodEntity) -> Unit,
     onToggleFavorite: (FoodEntity) -> Unit,
-    onCreate: (String, String?, Double, String, Double, Double, Double, Double) -> Unit,
+    onCreate: (NewFoodForm) -> Unit,
 ) {
-    var creating by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(startWithDrinkForm) }
 
     if (creating) {
         CreateFoodForm(
-            heading = "New food",
+            heading = "New food or drink",
+            initialDrink = startWithDrinkForm,
             note = "Enter the numbers for one serving as they appear on the label. They are " +
-                "stored per 100 g so any portion works later.",
+                "stored per 100 g (per 100 ml for a drink) so any portion works later.",
             portionUnit = state.portionUnit,
-            onCancel = { creating = false },
-            onCreate = { name, brand, grams, label, k, p, c, f ->
-                onCreate(name, brand, grams, label, k, p, c, f)
+            onCancel = { creating = false; onFormClosed() },
+            onCreate = { form ->
+                onCreate(form)
                 creating = false
+                onFormClosed()
             },
         )
         return
@@ -811,11 +886,11 @@ private fun MyFoodsTab(
                 OutlinedTextField(
                     value = filter,
                     onValueChange = { filter = it },
-                    label = { Text("Filter your foods") },
+                    label = { Text("Filter your foods and drinks") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LineButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget)) { Text("Add a food by hand") }
+                LineButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget)) { Text("Add a food or drink by hand") }
             }
         }
         if (state.loaded && recipesLoaded && favorites.isEmpty() && mine.isEmpty() && myRecipes.isEmpty()) {
@@ -824,9 +899,9 @@ private fun MyFoodsTab(
                     EmptyState(
                         title = if (needle.isEmpty()) "Nothing here yet" else "No match",
                         body = if (needle.isEmpty()) {
-                            "Every food you search for, scan or create is kept here, and the ones you star. Enter your regular 40 or so once and the food database stops being the problem."
+                            "Every food you search for, scan or create is kept here, and the ones you star. A drink that is in no database, such as a creamer, is made here too. Enter your regular 40 or so once and the food database stops being the problem."
                         } else {
-                            "None of your foods match \"$filter\"."
+                            "None of your foods or drinks match \"$filter\"."
                         },
                     )
                 }
@@ -839,7 +914,7 @@ private fun MyFoodsTab(
             }
         }
         if (mine.isNotEmpty()) {
-            item(key = "mine-header") { SourceHeader("Saved on this phone") }
+            item(key = "mine-header") { SourceHeader("My foods and drinks") }
             itemsIndexed(items = mine, key = { _, it -> "mine-${it.id}" }) { i, food ->
                 FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = mine.size)
             }
@@ -929,9 +1004,7 @@ private fun BarcodeTab(
     onRetry: (String) -> Unit,
     onPick: (FoodEntity) -> Unit,
     onExit: () -> Unit,
-    onCreateForBarcode: (
-        String?, String, String?, Double, String, Double, Double, Double, Double,
-    ) -> Unit,
+    onCreateForBarcode: (String?, NewFoodForm) -> Unit,
 ) {
     var manualFor by remember { mutableStateOf<String?>(null) }
     val pendingManual = manualFor
@@ -943,11 +1016,8 @@ private fun BarcodeTab(
                 "The barcode is kept with it, so the next scan of this item resolves instantly.",
             portionUnit = state.portionUnit,
             onCancel = { manualFor = null },
-            onCreate = { name, brand, grams, label, k, p, c, f ->
-                onCreateForBarcode(
-                    pendingManual.takeIf { it.isNotBlank() },
-                    name, brand, grams, label, k, p, c, f,
-                )
+            onCreate = { form ->
+                onCreateForBarcode(pendingManual.takeIf { it.isNotBlank() }, form)
                 manualFor = null
             },
         )
@@ -1127,27 +1197,58 @@ private fun QuickAddTab(onQuickAdd: (String, Double, Double, Double, Double) -> 
     }
 }
 
+/** Everything the create form collects: the serving in grams (millilitres for a drink), the numbers for that serving, and the optional extras. */
+internal data class NewFoodForm(
+    val name: String,
+    val brand: String?,
+    val servingGrams: Double,
+    val servingLabel: String,
+    val kcal: Double,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
+    val drink: NewDrink? = null,
+    val allergenKeys: Set<String> = emptySet(),
+)
+
+/**
+ * Creates a food or a drink by hand. Marking it a drink makes the serving a volume and adds the category, caffeine and alcohol;
+ * the numbers are still stored per 100 (g, or ml for a drink), so any portion in any unit works later. The serving can be typed in
+ * any unit (g, oz, ml, tsp, tbsp, fl oz, cup...). Allergens are ticked by hand; ticking can only raise a warning.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CreateFoodForm(
     heading: String,
     note: String,
     onCancel: () -> Unit,
-    onCreate: (String, String?, Double, String, Double, Double, Double, Double) -> Unit,
+    onCreate: (NewFoodForm) -> Unit,
     initialName: String = "",
     portionUnit: PortionUnit = PortionUnit.GRAMS,
+    /** Opens with "This is a drink" on (My Foods and Drinks, or a search that found only drinks). */
+    initialDrink: Boolean = false,
 ) {
     var name by remember { mutableStateOf(initialName) }
     var brand by remember { mutableStateOf("") }
-    // Typed in the person's portion unit (g or oz); stored as grams.
-    var servingGrams by remember { mutableStateOf(portionUnit.number(100.0)) }
+    var isDrink by remember { mutableStateOf(initialDrink) }
+    var category by remember { mutableStateOf(DrinkCategory.OTHER) }
+    var caffeine by remember { mutableStateOf("") }
+    var abv by remember { mutableStateOf("") }
+    var allergens by remember { mutableStateOf(setOf<String>()) }
+    val foodDefault = if (portionUnit == PortionUnit.OUNCES) MeasureUnit.OUNCE else MeasureUnit.GRAM
+    var unit by remember { mutableStateOf(foodDefault) }
+    var amount by remember { mutableStateOf(if (portionUnit == PortionUnit.OUNCES) "3.5" else "100") }
     var servingLabel by remember { mutableStateOf("") }
     var kcal by remember { mutableStateOf("") }
     var protein by remember { mutableStateOf("") }
     var carbs by remember { mutableStateOf("") }
     var fat by remember { mutableStateOf("") }
 
-    val grams = portionUnit.parseToGrams(servingGrams)
-    val valid = name.isNotBlank() && grams != null && grams > 0 && kcal.toDoubleOrNull() != null
+    // A drink's serving is a volume, counted 1 g per ml everywhere in the app; a food in a volume uses water's density and says so.
+    val measured = amount.replace(',', '.').toDoubleOrNull()?.let { MeasureConverter.toGrams(it, unit, if (isDrink) MeasureConverter.WATER_DENSITY else null) }
+    val grams = measured?.grams
+    val valid = name.isNotBlank() && grams != null && grams > 0 && kcal.toDoubleOrNull() != null &&
+        (!isDrink || unit.kind == MeasureUnit.Kind.VOLUME)
 
     Column(
         modifier = Modifier.padding(IntakeSpacing.ScreenGutter).verticalScroll(rememberScrollState()),
@@ -1158,6 +1259,19 @@ private fun CreateFoodForm(
             text = note,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        com.zeroindex.intake.ui.components.SwitchRow(
+            title = "This is a drink",
+            subtitle = "A drink is served by volume, shows in Drinks and counts toward water.",
+            on = isDrink,
+            onToggle = {
+                isDrink = !isDrink
+                // Move to a unit that fits: a drink is a volume, a food goes back to its weight.
+                unit = if (isDrink) MeasureUnit.MILLILITRE else foodDefault
+                amount = if (isDrink) "240" else if (portionUnit == PortionUnit.OUNCES) "3.5" else "100"
+            },
+            onLabel = "Drink",
+            offLabel = "Food",
         )
         OutlinedTextField(
             value = name,
@@ -1173,14 +1287,34 @@ private fun CreateFoodForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (isDrink) {
+            Eyebrow("Kind of drink")
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DrinkCategory.entries.forEach { c -> ChoiceChip(c.label, c == category, { category = c }) }
+            }
+        }
+        Eyebrow(if (isDrink) "Serving size" else "Serving size")
+        UnitChips(
+            options = if (isDrink) MeasureUnit.COMMON.filter { it.kind == MeasureUnit.Kind.VOLUME } else MeasureUnit.COMMON,
+            selected = unit,
+            onSelect = { unit = it },
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NumberField(servingGrams, { servingGrams = it }, "Serving (${portionUnit.label})", Modifier.weight(1f))
+            NumberField(amount, { amount = it }, "Serving (${unit.label})", Modifier.weight(1f))
             OutlinedTextField(
                 value = servingLabel,
                 onValueChange = { servingLabel = it },
                 label = { Text("Serving name") },
+                placeholder = { Text(amount.ifBlank { "1" } + " " + unit.label) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
+            )
+        }
+        if (grams != null && unit.kind == MeasureUnit.Kind.VOLUME && !isDrink) {
+            Text(
+                "About ${grams.roundToInt()} g: a volume of a food is counted at water's density unless the food's own is known.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1191,6 +1325,27 @@ private fun CreateFoodForm(
             NumberField(carbs, { carbs = it }, "Carbs g", Modifier.weight(1f))
             NumberField(fat, { fat = it }, "Fat g", Modifier.weight(1f))
         }
+        if (isDrink) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(caffeine, { caffeine = it }, "Caffeine mg (optional)", Modifier.weight(1f))
+                NumberField(abv, { abv = it }, "Alcohol % (optional)", Modifier.weight(1f))
+            }
+        }
+        Eyebrow("Allergens in it (optional)")
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ManualAllergens.OPTIONS.forEach { o ->
+                ChoiceChip(
+                    o.label, o.key in allergens,
+                    { allergens = if (o.key in allergens) allergens - o.key else allergens + o.key },
+                    role = Role.Checkbox,
+                )
+            }
+        }
+        Text(
+            "Ticked allergens raise a warning when you log it. Leaving one unticked never says it is safe: check the label.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1199,14 +1354,18 @@ private fun CreateFoodForm(
             Button(
                 onClick = {
                     onCreate(
-                        name.trim(),
-                        brand.trim().ifBlank { null },
-                        grams ?: 100.0,
-                        servingLabel.trim(),
-                        kcal.toDoubleOrNull() ?: 0.0,
-                        protein.toDoubleOrNull() ?: 0.0,
-                        carbs.toDoubleOrNull() ?: 0.0,
-                        fat.toDoubleOrNull() ?: 0.0,
+                        NewFoodForm(
+                            name = name.trim(),
+                            brand = brand.trim().ifBlank { null },
+                            servingGrams = grams ?: 100.0,
+                            servingLabel = servingLabel.trim().ifBlank { MeasureConverter.text(amount.replace(',', '.').toDoubleOrNull() ?: 1.0, unit) },
+                            kcal = kcal.toDoubleOrNull() ?: 0.0,
+                            protein = protein.toDoubleOrNull() ?: 0.0,
+                            carbs = carbs.toDoubleOrNull() ?: 0.0,
+                            fat = fat.toDoubleOrNull() ?: 0.0,
+                            drink = if (isDrink) NewDrink(category, caffeine.toDoubleOrNull()?.takeIf { it > 0 }, abv.toDoubleOrNull()?.takeIf { it > 0 }) else null,
+                            allergenKeys = allergens,
+                        ),
                     )
                 },
                 enabled = valid,

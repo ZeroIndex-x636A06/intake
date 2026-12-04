@@ -76,10 +76,13 @@ import kotlinx.coroutines.withContext
  */
 enum class AddFoodTab(val label: String) {
     SEARCH("Search"),
+    /** Drinks live inside Log food: the one Drinks page (its sizes, search, My drinks and today's list) as a tab. */
+    DRINKS("Drinks"),
+    MY_FOODS("My Foods and Drinks"),
     BARCODE("Scan"),
-    PHOTO("Photo"),
-    MY_FOODS("Mine"),
     QUICK_ADD("Quick add"),
+    /** Not a tab in the row: it is opened by the camera button beside the search field. */
+    PHOTO("Photo"),
     ;
 
     companion object {
@@ -87,6 +90,9 @@ enum class AddFoodTab(val label: String) {
         fun fromName(name: String?): AddFoodTab = entries.firstOrNull { it.name == name } ?: SEARCH
     }
 }
+
+/** What makes a food typed in by hand a drink: its category, caffeine (mg per serving) and strength (percent by volume). */
+data class NewDrink(val category: com.zeroindex.intake.domain.drinks.DrinkCategory, val caffeineMg: Double? = null, val abvPercent: Double? = null)
 
 /**
  * One result row's allergen chip: the local engine's verdict and the words it matched ("milk and peanuts").
@@ -305,7 +311,7 @@ class AddFoodViewModel @Inject constructor(
             if (q.isBlank()) flowOf(emptyList()) else foodRepository.search(q.trim()).map { found ->
                 // Word-start matches first ("almo" before Salmon), the database's own order inside a tier.
                 com.zeroindex.intake.domain.food.NameMatchRank.rank(
-                    found.filter { SearchScope.FOODS.keeps(DrinkRule.isStoredDrink(it.drinkCategory)) },
+                    found.filter { DrinkRule.inFoodSearch(it.drinkCategory, it.customDrink, it.source) },
                     q.trim(), { it.name }, { it.brand.orEmpty() },
                 )
             }
@@ -735,6 +741,9 @@ class AddFoodViewModel @Inject constructor(
         carbs: Double,
         fat: Double,
         barcode: String? = null,
+        drink: NewDrink? = null,
+        /** Allergens ticked by hand (catalog keys); stored as structured tags, which can only raise a warning. */
+        allergenKeys: Set<String> = emptySet(),
         onCreated: (FoodEntity) -> Unit,
     ) = viewModelScope.launch {
         val per100 = 100.0 / servingGrams
@@ -749,8 +758,13 @@ class AddFoodViewModel @Inject constructor(
             carbsPer100g = carbs * per100,
             fatPer100g = fat * per100,
             source = if (barcode.isNullOrBlank()) FoodSource.MANUAL else FoodSource.BARCODE,
+            allergenTags = com.zeroindex.intake.domain.food.ManualAllergens.tags(allergenKeys),
             // The form asks for energy and the three macros only: the rest is not listed, not zero.
             unlistedNutrients = Unlisted.encode(NutrientKey.entries.toSet()),
+            // A drink's serving is a volume and its numbers are per 100 ml, so the same per-100 maths holds (1 ml is 1 g).
+            drinkCategory = drink?.category?.name,
+            caffeineMgPer100ml = drink?.caffeineMg?.let { it * per100 },
+            abvPercent = drink?.abvPercent?.takeIf { it > 0.0 },
         )
         onCreated(food)
     }
