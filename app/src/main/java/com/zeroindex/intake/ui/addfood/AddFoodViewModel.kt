@@ -734,17 +734,9 @@ class AddFoodViewModel @Inject constructor(
         requestLogFood(food, food.servingSizeGrams.coerceAtLeast(1.0), slot, at) { }
     }
 
-    private var lastQuickKey: String? = null
-    private var lastQuickAtMs = 0L
+    private val quickTapGuard = com.zeroindex.intake.domain.log.TapGuard(QUICK_TAP_WINDOW_MS)
 
-    /** True for the first tap on [key]; a second tap on the same key within [QUICK_TAP_WINDOW_MS] is a bounce and is dropped. */
-    private fun acceptQuickTap(key: String): Boolean {
-        val now = System.currentTimeMillis()
-        if (key == lastQuickKey && now - lastQuickAtMs < QUICK_TAP_WINDOW_MS) return false
-        lastQuickKey = key
-        lastQuickAtMs = now
-        return true
-    }
+    private fun acceptQuickTap(key: String): Boolean = quickTapGuard.accept(key, System.currentTimeMillis())
 
     /**
      * Creates a food by hand. The numbers the user types are for the serving
