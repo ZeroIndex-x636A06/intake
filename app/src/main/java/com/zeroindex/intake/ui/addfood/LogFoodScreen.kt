@@ -537,7 +537,7 @@ private fun SearchTab(
         ) {
             TextField(
                 state = field,
-                placeholder = { Text("Search foods and drinks", style = MaterialTheme.typography.bodyLarge, maxLines = 1) },
+                placeholder = { Text("Search foods", style = MaterialTheme.typography.bodyLarge, maxLines = 1) },
                 leadingIcon = { Icon(IntakeIcons.Search, contentDescription = null, modifier = Modifier.size(IconSize.Default)) },
                 trailingIcon = {
                     if (hasText) {

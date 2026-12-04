@@ -194,4 +194,11 @@ class TourPlanTest {
         assertNull(TourScrollMap.indexOf(keys, "baseline"))
         assertNull(TourScrollMap.indexOf(keys, null))
     }
+
+    @Test
+    fun topLimitClearsThePinnedTopBar() {
+        // Status bar 80 px, top bar bottom at 260 px: a target may start at 260 + the 30 px gap, not at 80 + 30.
+        assertEquals(290f, TourScrollMap.topLimit(80f, 260f, 30f), 0.001f)
+        assertEquals(110f, TourScrollMap.topLimit(80f, null, 30f), 0.001f)
+    }
 }

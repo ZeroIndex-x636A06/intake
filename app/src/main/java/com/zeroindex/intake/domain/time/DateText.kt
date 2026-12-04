@@ -18,7 +18,16 @@ object DateText {
 
     /** "16 Nov 2026" or "Nov 16, 2026", by [locale]. */
     fun medium(date: LocalDate, locale: Locale = Locale.getDefault()): String =
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(date)
+        mediumFormatters.getOrPut(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }.format(date)
+
+    private val mediumFormatters = java.util.concurrent.ConcurrentHashMap<Locale, DateTimeFormatter>()
+
+    /** Builds this locale's formatters (the slow ICU symbol load) so a later call on the main thread is cheap. Call off the main thread. */
+    fun prewarm(locale: Locale = Locale.getDefault()) {
+        val d = LocalDate.of(2026, 1, 5)
+        medium(d, locale)
+        mediumWithWeekday(d, locale)
+    }
 
     /** The medium date with the weekday in front: "Mon 16 Nov 2026" or "Mon, Nov 16, 2026". */
     fun mediumWithWeekday(date: LocalDate, locale: Locale = Locale.getDefault()): String {

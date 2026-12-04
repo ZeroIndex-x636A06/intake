@@ -8,6 +8,9 @@ object TourIds {
     const val WORKOUT = "workout"
     const val PILL = "pill"
     const val COACH = "coach"
+
+    /** The pinned top bar. Not a tour step: its bottom edge is where a scrolled target may start. */
+    const val TOP_BAR = "top-bar"
 }
 
 /** The four tabs of the pill. Kept free of Android types; the app maps each to its navigation graph. */
@@ -187,6 +190,13 @@ object TourScrollMap {
         TourIds.WORKOUT -> if (hasBaseline) "baseline" else "next-up"
         else -> null
     }
+
+    /**
+     * The y below which a scrolled target must sit: under the status bar and, when the screen has a pinned top bar, under its
+     * bottom edge, plus [gap]. Without the bar bound the status bar alone counts.
+     */
+    fun topLimit(statusInset: Float, topBarBottom: Float?, gap: Float): Float =
+        maxOf(statusInset, topBarBottom ?: 0f) + gap
 
     /** The index of the item with [key] in the ordered [keys], or null when it is not in the list. */
     fun indexOf(keys: List<String>, key: String?): Int? = key?.let(keys::indexOf)?.takeIf { it >= 0 }

@@ -376,7 +376,7 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
         }
         val pill = tour.boundsOf(TourIds.PILL)
         val bottomLimit = if (pill != null && pill.width > pill.height) pill.top - edge else container.height - bottomInset - edge
-        val ok = tour.bringIntoView(targetId, topInset + edge, bottomLimit)
+        val ok = tour.bringIntoView(targetId, TourScrollMap.topLimit(topInset, tour.boundsOf(TourIds.TOP_BAR)?.bottom, edge), bottomLimit)
         val r = tour.boundsOf(targetId)
         when {
             ok && r != null -> {

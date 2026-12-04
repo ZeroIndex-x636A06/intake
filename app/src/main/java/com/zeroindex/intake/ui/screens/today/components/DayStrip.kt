@@ -51,6 +51,8 @@ import java.util.Locale
  */
 @Composable
 fun DayHeading(date: LocalDate, isToday: Boolean, onOpenCalendar: () -> Unit, modifier: Modifier = Modifier) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val dateText = remember(date, locale) { DateText.mediumWithWeekday(date, locale) }
     Column(
         modifier
             .clickable(onClickLabel = "Open the calendar", role = Role.Button, onClick = onOpenCalendar)
@@ -64,7 +66,7 @@ fun DayHeading(date: LocalDate, isToday: Boolean, onOpenCalendar: () -> Unit, mo
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                DateText.mediumWithWeekday(date),
+                dateText,
                 style = MaterialTheme.typography.headlineLarge,
                 maxLines = 1,
                 modifier = Modifier.weight(1f, fill = false).semantics { heading() },

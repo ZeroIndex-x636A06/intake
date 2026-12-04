@@ -213,8 +213,12 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
 
     // The Today tour starts once, when it is due and Today is showing with its targets laid out.
     val onToday = currentDestination?.hasRoute(Route.Today::class) == true
+    // Set the moment the tour ends, before the "done" flag has been written: the navigation back to Today below flips onToday
+    // while tourPending is still true, which would otherwise start the tour again at step 1.
+    var tourEnded by remember { mutableStateOf(false) }
     DisposableEffect(tour, navController) {
         tour.onFinished = {
+            tourEnded = true
             flow.tourFinished()
             // Whether it ran to the end or was skipped, the person lands back on Today.
             tourNavigate(navController, TourArea.TODAY)
@@ -225,8 +229,9 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
             tour.navigator = null
         }
     }
+    LaunchedEffect(prefs.loaded, prefs.tourPending) { if (prefs.loaded && !prefs.tourPending) tourEnded = false }
     LaunchedEffect(prefs.tourPending, onToday) {
-        if (prefs.loaded && prefs.tourPending && prefs.done && onToday && !tour.running) {
+        if (!tourEnded && prefs.loaded && prefs.tourPending && prefs.done && onToday && !tour.running) {
             // A slow device can take many seconds to lay Today out (a replay lands here from You, where the dock
             // was hidden). Wait for the ring and the dock, then start with whatever is there rather than give up
             // for good: the old 5 s cut-off left the tour pending but never shown.

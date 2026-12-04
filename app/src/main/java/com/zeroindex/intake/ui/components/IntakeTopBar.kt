@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.components
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -104,12 +105,12 @@ fun IntakeTopBar(
     }
     if (centerTitle) {
         CenterAlignedTopAppBar(
-            title = titleSlot, modifier = modifier, navigationIcon = nav, actions = trailing,
+            title = titleSlot, modifier = modifier.tourTarget(com.zeroindex.intake.domain.onboarding.TourIds.TOP_BAR), navigationIcon = nav, actions = trailing,
             colors = colors, windowInsets = windowInsets,
         )
     } else {
         TopAppBar(
-            title = titleSlot, modifier = modifier, navigationIcon = nav, actions = trailing,
+            title = titleSlot, modifier = modifier.tourTarget(com.zeroindex.intake.domain.onboarding.TourIds.TOP_BAR), navigationIcon = nav, actions = trailing,
             colors = colors, windowInsets = windowInsets,
         )
     }
