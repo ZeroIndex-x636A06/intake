@@ -75,7 +75,24 @@ sealed interface WorkoutCardState {
  * The planned or prepped meal: the main recipe of this week of the active plan, and the meal it is logged to now.
  * A plan week names no slot, so this is the time-of-day meal (never a snack): see [PlannedMealSlot].
  */
-data class NextMealUi(val content: RecipeContent, val slot: MealSlot)
+data class NextMealUi(val content: RecipeContent, val slot: MealSlot, val plannedMinute: Int? = null) {
+    /** "7:30 AM" when the plan gave this meal a time, else null (the slot then comes from the clock, as before). */
+    fun timeLabel(): String? = plannedMinute?.let { com.zeroindex.intake.domain.script.MealPlacement.display(it) }
+
+    companion object {
+        /**
+         * The planned meal for a plan week: the slot and time the plan names for it (script `Meal:` / `At:`), else the
+         * time-of-day meal at [now]. Never used by the quick log, which keeps choosing the nearest meal itself.
+         */
+        fun of(content: RecipeContent, extras: com.zeroindex.intake.domain.plan.PlanWeekExtras, now: java.time.LocalTime): NextMealUi {
+            val minute = com.zeroindex.intake.domain.script.MealPlacement.parseStored(extras.mealTime)
+            val slot = com.zeroindex.intake.domain.plan.PlannedMealSlot.resolve(
+                com.zeroindex.intake.domain.script.MealPlacement.slotOfName(extras.mealSlot), minute, now,
+            )
+            return NextMealUi(content, slot, minute)
+        }
+    }
+}
 
 data class TodayExtras(
     val nextMeal: NextMealUi? = null,
@@ -115,7 +132,7 @@ class TodayExtrasViewModel @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val nextMeal = plans.observeCurrentWeekNumber().flatMapLatest { plans.observeWeekContent(it) }.map { week ->
-        week?.main?.let { NextMealUi(it, com.zeroindex.intake.domain.plan.PlannedMealSlot.forTime(java.time.LocalTime.now(clock.zone()))) }
+        week?.main?.let { NextMealUi.of(it, week.extras, java.time.LocalTime.now(clock.zone())) }
     }
 
     private val exportState = settingsRepository.settings.map {

@@ -14,4 +14,14 @@ object PlannedMealSlot {
         MealSlot.SNACK -> MealSlot.DINNER
         else -> slot
     }
+
+    /**
+     * The slot for a planned dish: the plan's explicit [slot] if it names one, else its explicit [minuteOfDay], else the
+     * clock ([now]) exactly as before. Only a plan can name a slot or time; the quick log never calls this.
+     */
+    fun resolve(slot: MealSlot?, minuteOfDay: Int?, now: LocalTime): MealSlot = when {
+        slot != null -> slot
+        minuteOfDay != null -> forTime(LocalTime.of(minuteOfDay / 60, minuteOfDay % 60))
+        else -> forTime(now)
+    }
 }

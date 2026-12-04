@@ -237,7 +237,7 @@ fun NextUpCard(
                 val complete = meal.content.macros.isComplete
                 NextUpRow(icon = IntakeIcons.ForkKnife, style = IconTileStyle.Soft) {
                     Text(
-                        "${meal.slot.name.lowercase().replaceFirstChar { it.uppercase() }} · planned",
+                        "${meal.slot.name.lowercase().replaceFirstChar { it.uppercase() }}${meal.timeLabel()?.let { " · $it" }.orEmpty()} · planned",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
