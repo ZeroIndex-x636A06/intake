@@ -330,21 +330,28 @@ object WorkoutLiveUpdate {
                 builder.addAction(0, "Log set", logSetIntent(context, snapshot!!.sessionId, planned))
             }
         }
-        if (LivePromotion.requestsPromotion(Build.VERSION.SDK_INT)) {
-            // Always ask: an unpromoted request is just an ordinary ongoing notification, and some phones report
-            // canPostPromotedNotifications() false even where promotion works.
-            builder.setRequestPromotedOngoing(true)
-            WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, entries)?.let { builder.setShortCriticalText(it) }
-            if (LivePromotion.addSamsungExtras(BuildConfig.SAMSUNG_NOW_BAR_BYPASS, snapshot?.samsungNowBar ?: LivePromotion.nowBarSetting, isSamsung())) {
-                val samsung = LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName)
-                builder.addExtras(Bundle().apply { samsung.forEach { (k, v) -> if (v is Boolean) putBoolean(k, v) else putString(k, v.toString()) } })
-            }
-        }
+        applyPromotion(context, builder, WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, entries), snapshot?.samsungNowBar ?: LivePromotion.nowBarSetting)
         return builder.build()
     }
 
+    /**
+     * Asks for a promoted live update (Android 16+) with the chip's short text, and adds Samsung's extras when the build, the
+     * Now Bar setting and the phone all allow it. Shared with the cook timers' notification.
+     */
+    internal fun applyPromotion(context: Context, builder: NotificationCompat.Builder, shortCriticalText: String?, samsungNowBar: Boolean) {
+        if (!LivePromotion.requestsPromotion(Build.VERSION.SDK_INT)) return
+        // Always ask: an unpromoted request is just an ordinary ongoing notification, and some phones report
+        // canPostPromotedNotifications() false even where promotion works.
+        builder.setRequestPromotedOngoing(true)
+        shortCriticalText?.let { builder.setShortCriticalText(it) }
+        if (LivePromotion.addSamsungExtras(BuildConfig.SAMSUNG_NOW_BAR_BYPASS, samsungNowBar, isSamsung())) {
+            val samsung = LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName)
+            builder.addExtras(Bundle().apply { samsung.forEach { (k, v) -> if (v is Boolean) putBoolean(k, v) else putString(k, v.toString()) } })
+        }
+    }
+
     /** One compat ProgressStyle bar: explicit segment colours, a tracker glyph at the fill, an optional end glyph. */
-    private fun progressStyle(context: Context, bar: LiveBar, tracker: Int, end: Int?): NotificationCompat.ProgressStyle {
+    internal fun progressStyle(context: Context, bar: LiveBar, tracker: Int, end: Int?): NotificationCompat.ProgressStyle {
         val accent = NotificationAccent.argb() ?: DEFAULT_ACCENT
         val style = NotificationCompat.ProgressStyle()
             .setStyledByProgress(false)

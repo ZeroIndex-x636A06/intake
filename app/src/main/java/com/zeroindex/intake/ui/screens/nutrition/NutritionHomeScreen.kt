@@ -192,16 +192,16 @@ fun NutritionHomeScreen(
 // ---- Overview card ----
 
 /** Room kept for the overview card while its day is read: the ring box plus the macro tiles under it. */
-private val OverviewPlaceholderHeight = 360.dp
-private val RingSize = 88.dp
+private val OverviewPlaceholderHeight = 400.dp
+private val RingSize = 124.dp
 
 /** The largest font scale the text inside the ring follows; the ring itself does not grow. */
 private const val RingTextMaxFontScale = 1.1f
-private val RingStroke = 10.dp
+private val RingStroke = 13.dp
 /** The ring's gap to its percentage labels, and the room the box keeps for them on each side (a "100%" label, the gap, a margin). */
 private val RingLabelGap = 6.dp
-private val RingLabelRoomX = 34.dp
-private val RingLabelRoomY = 24.dp
+private val RingLabelRoomX = 30.dp
+private val RingLabelRoomY = 20.dp
 /** The ring plus the room its percentage labels need outside it, so they never reach the text beside it. */
 private val RingBoxWidth = RingSize + RingLabelRoomX * 2
 private val RingBoxHeight = RingSize + RingLabelRoomY * 2
@@ -262,18 +262,18 @@ private fun OverviewCard(
         MoreDetail(title = "More nutrients") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 val t = hydration?.totals
-                ValueLine("Caffeine from drinks", t?.let { "${it.caffeineMg.roundToInt()} mg" } ?: "not listed")
-                ValueLine("Alcohol from drinks", t?.let { "%.1f".format(java.util.Locale.US, it.standardDrinks).removeSuffix(".0") + " standard drinks" } ?: "not listed")
-                hydration?.let { ValueLine("Water counted", "${unit.format(it.consumedMl)} of ${unit.format(it.target.totalMl)}") }
+                Text("Drinks", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ValueLine("Caffeine", t?.let { "${it.caffeineMg.roundToInt()} mg" } ?: "not listed")
+                ValueLine("Alcohol", t?.let { "%.1f".format(java.util.Locale.US, it.standardDrinks).removeSuffix(".0") + " standard drinks" } ?: "not listed")
+                hydration?.let {
+                    ValueLine("Water", "${unit.format(it.consumedMl)} of ${unit.format(it.target.totalMl)}")
+                    AnimatedBar(it.progress.coerceIn(0f, 1f), MaterialTheme.intake.protein, MaterialTheme.intake.soft, height = 6.dp)
+                }
                 Text(
-                    "Vitamins and minerals: not listed. Intake keeps energy, the macros, fibre, sugar, saturated fat and sodium for every food, so it cannot add them up yet.",
+                    "Fiber, saturated fat, sugar and sodium use common reference limits.",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Fiber, saturated fat and salt are measured against common reference limits, not a personal target.",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
