@@ -67,7 +67,7 @@ object WorkoutLiveUpdate {
         val restVibrate: Boolean = true,
         val restSound: RestSound = RestSound.OFF,
         /** Settings > Training > "Show workout in the Now Bar" (Samsung, Personal edition). Read on every post, so a change applies at once. */
-        val samsungNowBar: Boolean = true,
+        val samsungNowBar: Boolean = LivePromotion.nowBarSetting,
         val entries: List<EntryProgress>,
         val currentIndex: Int,
         /** The plan's next set (for the rest line), or null when every set is done. */
@@ -163,7 +163,7 @@ object WorkoutLiveUpdate {
         private set
 
     /** One line for the workout screen in preview builds, so the state can be read off the phone. */
-    fun diagnosticLine(context: Context, samsungNowBar: Boolean = last?.samsungNowBar ?: true): String {
+    fun diagnosticLine(context: Context, samsungNowBar: Boolean = last?.samsungNowBar ?: LivePromotion.nowBarSetting): String {
         val oneUi = oneUiVersion()?.let { "One UI ${LivePromotion.oneUiLabel(it)}" } ?: "One UI n/a"
         val allowed = if (canPromote(context)) "yes" else "no"
         val bypass = if (LivePromotion.addSamsungExtras(BuildConfig.SAMSUNG_NOW_BAR_BYPASS, samsungNowBar, isSamsung())) "on" else "off"
@@ -327,7 +327,7 @@ object WorkoutLiveUpdate {
             // canPostPromotedNotifications() false even where promotion works.
             builder.setRequestPromotedOngoing(true)
             WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, entries)?.let { builder.setShortCriticalText(it) }
-            if (LivePromotion.addSamsungExtras(BuildConfig.SAMSUNG_NOW_BAR_BYPASS, snapshot?.samsungNowBar ?: true, isSamsung())) {
+            if (LivePromotion.addSamsungExtras(BuildConfig.SAMSUNG_NOW_BAR_BYPASS, snapshot?.samsungNowBar ?: LivePromotion.nowBarSetting, isSamsung())) {
                 val samsung = LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName)
                 builder.addExtras(Bundle().apply { samsung.forEach { (k, v) -> if (v is Boolean) putBoolean(k, v) else putString(k, v.toString()) } })
             }

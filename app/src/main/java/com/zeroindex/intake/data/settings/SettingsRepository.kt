@@ -426,6 +426,7 @@ class SettingsRepository @Inject constructor(
     }.onEach {
         com.zeroindex.intake.domain.training.OneRepMax.formula = it.oneRepMaxFormula
         com.zeroindex.intake.domain.theme.NotificationAccent.themeId = it.themeColour
+        com.zeroindex.intake.domain.notify.LivePromotion.nowBarSetting = it.samsungNowBar
     }
         // The mapping above (about eighty keys, several JSON decodes) is off the main thread: a collector on the main thread, such
         // as the first composition, would otherwise run it there (a cold-start ANR on a slow device, Q17-4).

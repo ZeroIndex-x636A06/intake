@@ -12,7 +12,9 @@ import com.zeroindex.intake.domain.training.RestSound
 import com.zeroindex.intake.domain.training.RestTone
 import com.zeroindex.intake.domain.training.ToneStep
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Plays a rest-end sound once. The timer service and the Settings "Play" button both call [play], so there is one code path.
@@ -32,7 +34,10 @@ object RestSoundPlayer {
     /** The bell PCM, made once on first use. */
     private val dingPcm: ShortArray by lazy { BellSynth.ding(SAMPLE_RATE) }
 
-    suspend fun play(context: Context, sound: RestSound) {
+    /** Runs off the main thread: the bell is synthesised on first use, and the Settings Play button calls this from the UI. */
+    suspend fun play(context: Context, sound: RestSound) = withContext(Dispatchers.Default) { playNow(context, sound) }
+
+    private suspend fun playNow(context: Context, sound: RestSound) {
         if (sound == RestSound.OFF) return
         val steps = sound.pattern()
         if (!sound.isSynthesised && steps.isEmpty()) return

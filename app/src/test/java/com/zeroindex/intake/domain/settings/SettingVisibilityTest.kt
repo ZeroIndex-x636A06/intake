@@ -38,4 +38,15 @@ class SettingVisibilityTest {
         assertThat(shown.map { it.id }).contains("carbCycleShiftPct")
         assertThat(shown).hasSize(5)
     }
+
+    @Test fun nowBarSwitchIsShownOnlyWhereItWorks() {
+        assertThat(SettingVisibility.shown("samsungNowBar", Phase.CUT, carbCycling = false, nowBarAvailable = false)).isFalse()
+        assertThat(SettingVisibility.shown("samsungNowBar", Phase.CUT, carbCycling = false, nowBarAvailable = true)).isTrue()
+    }
+
+    @Test fun searchFilteredByVisibilityDropsRowsThePageHides() {
+        val hits = SettingsRegistry.search("now bar")
+        assertThat(hits.map { it.id }).contains("samsungNowBar")
+        assertThat(hits.filter { SettingVisibility.shown(it.id, Phase.CUT, carbCycling = false, nowBarAvailable = false) }).isEmpty()
+    }
 }

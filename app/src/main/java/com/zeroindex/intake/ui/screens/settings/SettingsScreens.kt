@@ -122,7 +122,12 @@ fun SettingsHomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    val results = remember(query) { SettingsRegistry.search(query) }
+    val profile = state.settings.profile
+    val nowBarAvailable = remember { nowBarAvailable() }
+    // Only rows this profile and phone draw: a result must open onto a row that is there.
+    val results = remember(query, profile.phase, profile.carbCycling) {
+        SettingsRegistry.search(query).filter { SettingVisibility.shown(it.id, profile.phase, profile.carbCycling, nowBarAvailable) }
+    }
     LazyColumn(
         modifier = modifier.fillMaxWidth().imePadding(),
         contentPadding = PaddingValues(
@@ -272,8 +277,9 @@ private fun GroupContent(group: SettingsGroup, focus: String?, nav: SettingsNav,
         return
     }
     val profile = uiState.settings.profile
+    val nowBarAvailable = remember { nowBarAvailable() }
     val shownRows = remember(group, profile.phase, profile.carbCycling) {
-        SettingsRegistry.inGroup(group).filter { SettingVisibility.shown(it.id, profile.phase, profile.carbCycling) }
+        SettingsRegistry.inGroup(group).filter { SettingVisibility.shown(it.id, profile.phase, profile.carbCycling, nowBarAvailable) }
     }
     val main = remember(shownRows) { shownRows.filter { !it.advanced } }
     val advanced = remember(shownRows) { shownRows.filter { it.advanced } }
@@ -370,3 +376,7 @@ private fun Control(spec: SettingSpec, nav: SettingsNav, shape: Shape) {
         Box(Modifier.padding(horizontal = IntakeSpacing.ListRowPadH)) { SettingControl(spec, nav) }
     }
 }
+
+/** The Samsung Now Bar switch exists only in a build that carries the workaround, on a Samsung phone. */
+internal fun nowBarAvailable(): Boolean =
+    com.zeroindex.intake.BuildConfig.SAMSUNG_NOW_BAR_BYPASS && com.zeroindex.intake.timer.WorkoutLiveUpdate.isSamsung()

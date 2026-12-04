@@ -303,10 +303,10 @@ class TimerService : Service() {
         notificationManager().createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "Timers",
+                "Rest finished",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Rest timers and cook-mode step timers."
+                description = "A quiet note when a rest ends. The rest sound and vibration are set in Settings > Training."
                 setShowBadge(false)
             },
         )

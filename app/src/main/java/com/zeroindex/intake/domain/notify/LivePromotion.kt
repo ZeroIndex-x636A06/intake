@@ -20,6 +20,12 @@ object LivePromotion {
      * Whether the workout notification gets Samsung's extras: the build must carry the workaround (Personal edition), the
      * person must have it switched on, and the phone must be a Samsung. Any one false means no extras.
      */
+    /**
+     * The stored "Show workout in the Now Bar" setting, kept current by the settings flow. A notification posted before the
+     * workout screen has sent its own snapshot (a process restart, the launch placeholder) reads it from here.
+     */
+    @Volatile var nowBarSetting: Boolean = true
+
     fun addSamsungExtras(buildFlag: Boolean, setting: Boolean, isSamsung: Boolean): Boolean = buildFlag && setting && isSamsung
 
     /**

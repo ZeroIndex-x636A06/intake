@@ -241,7 +241,7 @@ fun SettingControl(
                     ) { Text("Play") }
                 }
                 "restEndFlash" -> SwitchSetting("Flash the screen when rest ends", "A brief light pulse while the workout is open. Off by default.", s.restEndFlash, viewModel::setRestEndFlash)
-                "samsungNowBar" -> if (com.zeroindex.intake.BuildConfig.SAMSUNG_NOW_BAR_BYPASS && com.zeroindex.intake.timer.WorkoutLiveUpdate.isSamsung()) {
+                "samsungNowBar" -> if (nowBarAvailable()) {
                     SwitchSetting(
                         "Show workout in the Now Bar",
                         "Samsung only shows chosen apps there. With this on, Intake's workout appears in the Now Bar and status bar, but One UI labels it Gemini Intelligence.",

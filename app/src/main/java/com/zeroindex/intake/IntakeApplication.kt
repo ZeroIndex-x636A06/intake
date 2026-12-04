@@ -39,6 +39,8 @@ class IntakeApplication : Application(), Configuration.Provider {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { settingsRepository.settings.first() }
         // A workout notification left over from a process that died (or a session ended elsewhere) is taken down at start.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            // The settings first, so a restored notification honours the Now Bar switch.
+            runCatching { settingsRepository.settings.first() }
             val session = runCatching { training.activeSession() }
             val active = session.map { it?.id }
             if (active.isSuccess && com.zeroindex.intake.domain.task.WorkoutLiveTap.isStale(active.getOrNull())) {
