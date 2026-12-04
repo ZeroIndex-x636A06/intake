@@ -34,6 +34,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroindex.intake.domain.training.TrainText
 import com.zeroindex.intake.domain.training.log.SessionLogRow
 import com.zeroindex.intake.domain.units.WeightUnit
+import com.zeroindex.intake.domain.cardio.CardioFormat
+import com.zeroindex.intake.domain.cardio.DistanceUnit
+import com.zeroindex.intake.ui.screens.cardio.cardioIcon
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import com.zeroindex.intake.ui.theme.IconSize
 import com.zeroindex.intake.ui.components.EmptyState
 import com.zeroindex.intake.ui.components.ChipTone
 import com.zeroindex.intake.ui.components.IntakeChip
@@ -57,12 +64,15 @@ import java.time.format.DateTimeFormatter
 fun WorkoutHistoryScreen(
     contentPadding: PaddingValues,
     onOpenSession: (sessionId: String) -> Unit = {},
+    onOpenCardio: (cardioId: String) -> Unit = {},
+    onLogCardio: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: WorkoutHistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dayChoices by viewModel.dayChoices.collectAsStateWithLifecycle()
     val unit = state.settings.weightUnit
+    val distanceUnit = DistanceUnit.from(state.settings.lengthUnit)
     var calendar by rememberSaveable { mutableStateOf(false) }
     var selectedDay by rememberSaveable { mutableStateOf<String?>(null) }
     var logging by remember { mutableStateOf(false) }
@@ -81,8 +91,11 @@ fun WorkoutHistoryScreen(
                 IntakeChip("List", tone = if (!calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = false })
                 IntakeChip("Calendar", tone = if (calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = true })
                 Spacer(Modifier.weight(1f))
+                LineButton(onClick = onLogCardio, small = true) {
+                    Text("Log cardio")
+                }
                 LineButton(onClick = { logging = true }, small = true) {
-                    Text("Log a past workout")
+                    Text("Past workout")
                 }
             }
         }
@@ -116,7 +129,7 @@ fun WorkoutHistoryScreen(
                             ListCard {
                                 Column {
                                     onDay.forEachIndexed { i, s ->
-                                        SessionRow(s, unit) { onOpenSession(s.sessionId) }
+                                        SessionRow(s, unit, distanceUnit) { if (s.cardio != null) onOpenCardio(s.sessionId) else onOpenSession(s.sessionId) }
                                         if (i != onDay.lastIndex) ListDivider()
                                     }
                                 }
@@ -139,14 +152,20 @@ fun WorkoutHistoryScreen(
             item(key = "week-${week.weekStart}") {
                 SectionLine(
                     week.label,
-                    note = "${week.sessions.size} ${if (week.sessions.size == 1) "session" else "sessions"} · ${TrainText.thousands(unit.fromKg(week.volumeKg))} ${unit.label}",
+                    note = buildList {
+                        add("${week.sessions.size} ${if (week.sessions.size == 1) "session" else "sessions"}")
+                        // Volume is strength only; cardio adds its distance instead.
+                        if (week.volumeKg > 0) add("${TrainText.thousands(unit.fromKg(week.volumeKg))} ${unit.label}")
+                        val metres = week.sessions.sumOf { it.cardio?.distanceM ?: 0.0 }
+                        CardioFormat.distance(metres.takeIf { it > 0 }, distanceUnit)?.let { add(it) }
+                    }.joinToString(" · "),
                 )
             }
             item(key = "list-${week.weekStart}") {
                 ListCard {
                     Column {
                         week.sessions.forEachIndexed { i, s ->
-                            SessionRow(s, unit) { onOpenSession(s.sessionId) }
+                            SessionRow(s, unit, distanceUnit) { if (s.cardio != null) onOpenCardio(s.sessionId) else onOpenSession(s.sessionId) }
                             if (i != week.sessions.lastIndex) ListDivider()
                         }
                     }
@@ -170,23 +189,32 @@ fun WorkoutHistoryScreen(
 }
 
 @Composable
-private fun SessionRow(s: SessionLogRow, unit: WeightUnit, onClick: () -> Unit) {
+private fun SessionRow(s: SessionLogRow, unit: WeightUnit, distanceUnit: DistanceUnit, onClick: () -> Unit) {
     val date = DateText.mediumWithWeekday(s.startedAt)
-    val facts = buildList {
+    val cardio = s.cardio
+    val facts = if (cardio != null) buildList {
+        add(CardioFormat.duration(cardio.durationSec))
+        CardioFormat.distance(cardio.distanceM, distanceUnit)?.let { add(it) }
+        CardioFormat.paceOrSpeed(cardio.type, cardio.distanceM, cardio.durationSec, distanceUnit)?.let { add(it) }
+    }.joinToString(" · ") else buildList {
         add(if (s.unfinished) "Unfinished" else s.durationMs?.let { com.zeroindex.intake.domain.training.WorkoutDuration.short(it) } ?: "")
         add("${s.workingSets} ${if (s.workingSets == 1) "set" else "sets"}")
         if (s.volumeKg > 0) add("${TrainText.thousands(unit.fromKg(s.volumeKg))} ${unit.label}")
     }.filter { it.isNotEmpty() }.joinToString(" · ")
-    val spoken = "${s.title}, $date, $facts" + if (s.prCount > 0) ", ${s.prCount} ${if (s.prCount == 1) "record" else "records"}" else ""
+    val spoken = "${s.title}, $date, $facts" + if (cardio != null) "" else if (s.prCount > 0) ", ${s.prCount} ${if (s.prCount == 1) "record" else "records"}" else ""
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(role = Role.Button, onClickLabel = "Open this session", onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = if (cardio != null) "Open this cardio session" else "Open this session", onClick = onClick)
             .padding(horizontal = IntakeSpacing.ListRowPadH, vertical = 10.dp)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (cardio != null) {
+            Icon(cardioIcon(cardio.type), contentDescription = null, modifier = Modifier.size(IconSize.Default))
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(s.title, style = MaterialTheme.typography.titleMedium)

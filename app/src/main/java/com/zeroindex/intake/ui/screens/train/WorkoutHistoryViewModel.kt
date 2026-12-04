@@ -2,7 +2,10 @@ package com.zeroindex.intake.ui.screens.train
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zeroindex.intake.data.cardio.CardioRepository
 import com.zeroindex.intake.data.repository.TrainingRepository
+import com.zeroindex.intake.domain.cardio.CardioType
+import com.zeroindex.intake.domain.training.log.LogCardio
 import com.zeroindex.intake.data.settings.AppSettings
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.domain.time.Clock
@@ -42,6 +45,7 @@ data class DayChoice(val id: String, val name: String)
 @HiltViewModel
 class WorkoutHistoryViewModel @Inject constructor(
     private val repository: TrainingRepository,
+    cardioRepository: CardioRepository,
     settingsRepository: SettingsRepository,
     private val clock: Clock,
 ) : ViewModel() {
@@ -51,12 +55,19 @@ class WorkoutHistoryViewModel @Inject constructor(
         repository.observeAllSets(),
         repository.observeDayLabels(),
         settingsRepository.settings,
-    ) { sessions, sets, labels, settings ->
+        cardioRepository.observeFinished(),
+    ) { sessions, sets, labels, settings, cardio ->
         val days = labels.associate { it.dayId to LogDay(it.dayName, it.programName, it.standalone) }
-        val rows = TrainingLog.rows(
-            sessions = sessions.map { LogSession(it.id, it.startedAt, it.finishedAt, it.programDayId) },
-            sets = sets.map { LogSet(it.sessionId, it.exerciseId, it.setIndex, it.weightKg, it.reps, it.isWarmup, it.completedAt) },
-            days = days,
+        // Cardio sessions sit in the same list and calendar; they add no sets or volume.
+        val rows = TrainingLog.merge(
+            TrainingLog.rows(
+                sessions = sessions.map { LogSession(it.id, it.startedAt, it.finishedAt, it.programDayId) },
+                sets = sets.map { LogSet(it.sessionId, it.exerciseId, it.setIndex, it.weightKg, it.reps, it.isWarmup, it.completedAt) },
+                days = days,
+            ),
+            TrainingLog.cardioRows(
+                cardio.map { LogCardio(it.id, CardioType.fromStored(it.type), it.startedAt, it.durationSec, it.distanceM, it.activeKcal, it.source == "HEALTH_CONNECT" || it.healthConnectId != null) },
+            ),
         )
         WorkoutHistoryUiState(true, settings, TrainingLog.weeks(rows, clock.nowMillis(), clock.zone()), rows)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutHistoryUiState())

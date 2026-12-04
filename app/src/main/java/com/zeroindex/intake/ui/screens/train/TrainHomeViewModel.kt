@@ -2,6 +2,8 @@ package com.zeroindex.intake.ui.screens.train
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zeroindex.intake.data.cardio.CardioRepository
+import com.zeroindex.intake.data.db.entity.CardioSessionEntity
 import com.zeroindex.intake.data.db.entity.ProgramEntity
 import com.zeroindex.intake.data.db.projection.SessionStat
 import com.zeroindex.intake.data.db.projection.WorkoutSummary
@@ -69,6 +71,13 @@ data class RunningWorkout(val sessionId: String, val title: String, val startedA
 
 data class RepeatLast(val dayId: String, val label: String)
 
+/** The cardio side of Train: the running timer, how many sessions this week, and the latest few. */
+data class CardioHome(
+    val running: CardioSessionEntity? = null,
+    val weekCount: Int = 0,
+    val recent: List<CardioSessionEntity> = emptyList(),
+)
+
 data class TrainHomeState(
     val today: TodayCard = TodayCard.Loading,
     val running: RunningWorkout? = null,
@@ -83,6 +92,8 @@ data class TrainHomeState(
     val activeProgram: ProgramEntity? = null,
     val unit: WeightUnit = WeightUnit.POUNDS,
     val busy: Boolean = false,
+    val cardio: CardioHome = CardioHome(),
+    val distanceUnit: com.zeroindex.intake.domain.cardio.DistanceUnit = com.zeroindex.intake.domain.cardio.DistanceUnit.MILES,
 )
 
 /**
@@ -92,6 +103,7 @@ data class TrainHomeState(
 @HiltViewModel
 class TrainHomeViewModel @Inject constructor(
     private val repository: TrainingRepository,
+    cardioRepository: CardioRepository,
     private val settingsRepository: SettingsRepository,
     private val clock: Clock,
 ) : ViewModel() {
@@ -170,6 +182,11 @@ class TrainHomeViewModel @Inject constructor(
         repository.dayName(dayId)?.let { RepeatLast(dayId, it) }
     }
 
+    private val cardio: Flow<CardioHome> = combine(cardioRepository.observeInProgress(), cardioRepository.observeFinished()) { running, finished ->
+        val week = WeeklyVolume.weekRange(clock.nowMillis(), clock.zone())
+        CardioHome(running, finished.count { it.startedAt in week }, finished.take(3))
+    }
+
     /** Whether any workout session exists. True until read, so the first-run tip stays hidden until then (QA Q1-18). */
     val hasHistory: StateFlow<Boolean> = kotlinx.coroutines.flow.flow { emit(repository.hasAnySession()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -179,8 +196,9 @@ class TrainHomeViewModel @Inject constructor(
         running,
         volume,
         repository.observeSessionStats(40),
-        combine(repeatLast, repository.observeWorkouts(), busy) { r, w, b -> Triple(r, w, b) },
-    ) { (program, card), run, (vol, fine, unit), stats, (repeat, workouts, isBusy) ->
+        combine(combine(repeatLast, repository.observeWorkouts(), busy) { r, w, b -> Triple(r, w, b) }, cardio, settingsRepository.settings) { t, c, s -> Triple(t, c, s) },
+    ) { (program, card), run, (vol, fine, unit), stats, (extras, cardioHome, appSettings) ->
+        val (repeat, workouts, isBusy) = extras
         val week = WeeklyVolume.weekRange(clock.nowMillis(), clock.zone())
         val thisWeek = stats.filter { it.startedAt in week }
         TrainHomeState(
@@ -189,7 +207,8 @@ class TrainHomeViewModel @Inject constructor(
             volume = vol,
             muscles = fine,
             hint = WeeklyVolume.hint(vol),
-            weekSessions = thisWeek.size,
+            // Cardio sessions count as sessions of the week; the volume figure stays strength only.
+            weekSessions = thisWeek.size + cardioHome.weekCount,
             weekVolumeKg = thisWeek.sumOf { it.volumeKg },
             recent = stats.take(4),
             repeatLast = repeat,
@@ -197,6 +216,8 @@ class TrainHomeViewModel @Inject constructor(
             activeProgram = program,
             unit = unit,
             busy = isBusy,
+            cardio = cardioHome,
+            distanceUnit = com.zeroindex.intake.domain.cardio.DistanceUnit.from(appSettings.lengthUnit),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrainHomeState())
 

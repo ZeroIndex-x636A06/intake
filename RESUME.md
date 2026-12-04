@@ -3,6 +3,38 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## Cardio: runs, rides, swims and other cardio (branch `agent/cardio`, schema v11, `MIGRATION_10_11`)
+
+New table `cardio_session` (own table, not a kind on `workout_session`: strength history, volume, records, progression and the
+watch protocol read `workout_session` + `set_log` and must never see a set-less row). Columns: type (`CardioType` name), startedAt,
+endedAt (null while the live timer runs), durationSec, distanceM (metres), avg/max heart rate, activeKcal, elevationGainM
+(metres), notes, source (`MANUAL`/`HEALTH_CONNECT`), healthConnectId, dataOrigin, syncedFields (which figures came from Health
+Connect and may still be refreshed), plus the usual createdAt/updatedAt/deletedAt. `workout_session` gains a nullable
+`healthConnectId` (a strength workout matched with a Health Connect strength session: link only). Both go through the JSON
+export/import and the CRDT sync (`BackupTables.kt`); the server is table-agnostic and needed no change.
+
+- Domain (`domain/cardio/`): `CardioType`, `CardioFormat` (pace per km/mi, speed for rides, per 100 m for swims, per 500 m for
+  rows; km or miles from the length setting), `CardioMatching` (the "lines up" rule), `CardioMerge`, `CardioImportPlanner`,
+  `HcDetailsMath`. All unit tested.
+- Matching rule: types compatible (equal, "other" with anything, run/walk/hike one family) and the time ranges overlap by at
+  least 50% of the shorter one, or start within 5 minutes with lengths within 20%. Same Health Connect id means update (never a
+  duplicate); a record deleted here is not brought back; a second recording of the same effort (phone and watch) is skipped.
+  On a match the person's figures, type, times and notes win and only gaps are filled from Health Connect. No match creates a
+  record (id `hc-cardio-<hcId>`). A Health Connect strength session only stores its id on an overlapping Intake workout.
+- Health Connect: `data/health/CardioImporter.kt` runs inside `HealthConnectManager.sync()` over the normal window (14 to 30
+  days). New read permissions `READ_DISTANCE` and `READ_ELEVATION_GAINED` (listed in Settings > Health, in the manifest and in
+  "Allow all"); exercise, heart rate and active calories were already read. Cardio is not written back to Health Connect.
+- Calories: the cardio record's kcal is display only. The activity bonus on the calorie target still comes only from
+  `health_daily_summary.activeKcalNet` (Health Connect session windows, BMR netted), so nothing is added twice. A manual cardio
+  session adds nothing to the target.
+- UI: Train > Workout has a "Log cardio" tile, a "Cardio in progress" card while the timer runs and a "Recent cardio" list; the
+  Training log (list and calendar) shows cardio rows with a type icon, duration, distance and pace, and has a "Log cardio"
+  button; `ui/screens/cardio/CardioScreen.kt` is the timer, the form and the editor (route `Route.Cardio`). Week counts include
+  cardio; weekly volume is unchanged.
+- Not verified: nothing was seen on the emulator or a device. Needs a device check: the Health Connect permission sheet with the
+  two new types, a real run from a watch app (distance, heart rate, elevation, matching a manual record, re-sync idempotence),
+  the screen layouts, and the new icons.
+
 ## QA passes 29–30 (preview 26120403, pass 30 clean)
 
 Fixed: settings search applies `SettingVisibility` (Now Bar row off Samsung, phase rows); "timers" channel renamed "Rest finished"; `LivePromotion.nowBarSetting` (kept current by the settings flow) for posts before the workout screen; Play inside the sound row (`ChipSettingWithExtra`), bell synthesised before audio focus; `restoreAtLaunch` takes the stored pause; `WorkoutClock.netSpan` takes a pause off the start (up to the first set) and then off the end (not before the last set). All retested on the emulator; not on a phone.

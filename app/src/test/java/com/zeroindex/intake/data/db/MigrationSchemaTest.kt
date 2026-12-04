@@ -613,7 +613,53 @@ class MigrationSchemaTest {
         // 9 -> 10 adds the amount and unit a recipe ingredient was entered in.
         statementsFrom(9, c).forEach { c.exec(it) }
         assertMatches(c, 10)
-        assertThat(IntakeDatabase.VERSION).isEqualTo(10)
+        // 10 -> 11 adds the cardio table and the Health Connect id on workouts.
+        statementsFrom(10, c).forEach { c.exec(it) }
+        assertMatches(c, 11)
+        assertThat(IntakeDatabase.VERSION).isEqualTo(11)
+        c.close()
+    }
+
+    /**
+     * 10 -> 11 (cardio): a new `cardio_session` table and one nullable column on `workout_session`. Every existing workout and set
+     * is kept untouched, and a cardio row (manual or from Health Connect) fits the new table.
+     */
+    @Test
+    fun migrationTenToElevenAddsCardioSessionsAndKeepsEveryWorkout() {
+        fun cols(v: Int, table: String) = entities(v).getValue(table)["fields"]!!.jsonArray.map { it.jsonObject["columnName"]!!.jsonPrimitive.content }
+        assertThat(entities(10)).doesNotContainKey("cardio_session")
+        assertThat(entities(11)).containsKey("cardio_session")
+        assertThat(cols(10, "workout_session")).doesNotContain("healthConnectId")
+        assertThat(cols(11, "workout_session")).contains("healthConnectId")
+        assertThat(entities(11).keys - entities(10).keys).containsExactly("cardio_session")
+
+        val c = createAt(10)
+        c.exec("INSERT INTO exercise (id, name, primaryMuscle, secondaryMuscles, equipment, isBodyweight, defaultRestSec, notes, createdAt, updatedAt) VALUES ('e1', 'Deadlift', 'back', '', 'barbell', 0, 120, '', 1, 1)")
+        c.exec("INSERT INTO workout_session (id, programDayId, startedAt, finishedAt, notes, createdAt, updatedAt) VALUES ('s1', NULL, 1000, 5000, 'legs', 1, 1)")
+        c.exec("INSERT INTO set_log (id, sessionId, exerciseId, setIndex, weightKg, reps, isWarmup, isFailure, completedAt, createdAt, updatedAt) VALUES ('l1', 's1', 'e1', 0, 100.0, 5, 0, 0, 2, 2, 2)")
+        statementsFrom(10, c).forEach { c.exec(it) }
+        assertMatches(c, 11)
+
+        val session = c.rows("SELECT * FROM workout_session WHERE id = 's1'").single()
+        assertThat(session["notes"]).isEqualTo("legs")
+        assertThat(session["finishedAt"]).isEqualTo(5000)
+        assertThat(session["healthConnectId"]).isNull()
+        assertThat(c.rows("SELECT weightKg FROM set_log WHERE id = 'l1'").single()["weightKg"]).isEqualTo(100.0)
+        assertThat(c.rows("SELECT COUNT(*) AS n FROM cardio_session").single()["n"]).isEqualTo(0)
+
+        // A manual run, a live timer (no end yet), and a run imported from Health Connect all fit.
+        c.exec("INSERT INTO cardio_session (id, type, startedAt, endedAt, durationSec, distanceM, source, createdAt, updatedAt) VALUES ('c1', 'RUN', 10000, 1810000, 1800, 5000.0, 'MANUAL', 3, 3)")
+        c.exec("INSERT INTO cardio_session (id, type, startedAt, endedAt, durationSec, source, createdAt, updatedAt) VALUES ('c2', 'WALK', 20000, NULL, 0, 'MANUAL', 4, 4)")
+        c.exec(
+            "INSERT INTO cardio_session (id, type, startedAt, endedAt, durationSec, distanceM, avgHeartRate, maxHeartRate, activeKcal, elevationGainM, notes, source, " +
+                "healthConnectId, dataOrigin, syncedFields, createdAt, updatedAt, deletedAt) VALUES ('c3', 'CYCLE', 30000, 3630000, 3600, 20000.0, 140, 170, 520.0, 85.0, NULL, " +
+                "'HEALTH_CONNECT', 'hc-1', 'com.example.watch', 'time,distance', 5, 5, NULL)",
+        )
+        val imported = c.rows("SELECT * FROM cardio_session WHERE id = 'c3'").single()
+        assertThat(imported["healthConnectId"]).isEqualTo("hc-1")
+        assertThat(imported["maxHeartRate"]).isEqualTo(170)
+        c.exec("UPDATE workout_session SET healthConnectId = 'hc-9' WHERE id = 's1'")
+        assertThat(c.rows("SELECT healthConnectId FROM workout_session WHERE id = 's1'").single()["healthConnectId"]).isEqualTo("hc-9")
         c.close()
     }
 

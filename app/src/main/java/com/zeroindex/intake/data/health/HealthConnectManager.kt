@@ -5,6 +5,8 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HydrationRecord
@@ -95,6 +97,7 @@ class HealthConnectManager @Inject constructor(
     private val hydrationDao: HydrationDao,
     private val workoutDao: WorkoutDao,
     private val summaryDao: HealthSummaryDao,
+    private val cardioImporter: CardioImporter,
     private val settings: SettingsRepository,
     private val clock: Clock,
 ) {
@@ -103,13 +106,15 @@ class HealthConnectManager @Inject constructor(
         private const val WEIGH_IN_MATCH_WINDOW_MS = 10 * 60 * 1000L
 
         val TYPES: List<HealthDataType> = listOf(
-            read("Exercise sessions", ExerciseSessionRecord::class, "Read so only tracked workouts count"),
+            read("Exercise sessions", ExerciseSessionRecord::class, "Read so only tracked workouts count, and to bring in runs and other cardio"),
             read("Total calories burned", TotalCaloriesBurnedRecord::class, "Read for daily energy balance"),
             read("Active calories", ActiveCaloriesBurnedRecord::class, "Read for daily energy balance"),
             read("Basal metabolic rate", BasalMetabolicRateRecord::class, "Read so resting burn is not counted twice"),
             read("Steps", StepsRecord::class, "Read daily total"),
             read("Sleep", SleepSessionRecord::class, "Read duration and stages"),
             read("Heart rate", HeartRateRecord::class, "Read workout samples"),
+            read("Distance", DistanceRecord::class, "Read the distance of runs, walks and rides you did"),
+            read("Elevation gained", ElevationGainedRecord::class, "Read the climb of runs, rides and hikes"),
             read("Resting heart rate", RestingHeartRateRecord::class, "Read daily value"),
             read("Weight", WeightRecord::class, "Read weigh-ins from your scale"),
             read("Body fat", BodyFatRecord::class, "Read measurements"),
@@ -203,6 +208,16 @@ class HealthConnectManager @Inject constructor(
             drafts.forEach { d ->
                 val existing = summaryDao.forDay(d.dayStartMillis)
                 summaryDao.upsert(d.toEntity(existing, ::newId, clock.nowMillis()))
+            }
+
+            // Runs, walks, rides and other cardio from Health Connect: matched with records logged here, or added. A failure
+            // here must not stop the rest of the sync.
+            try {
+                cardioImporter.import(run, Instant.ofEpochMilli(now - days * 86_400_000L), Instant.ofEpochMilli(now))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Cardio import failed", e)
             }
 
             val report = run.report(now, days)

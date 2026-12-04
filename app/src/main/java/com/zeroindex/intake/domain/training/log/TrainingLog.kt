@@ -44,6 +44,28 @@ data class SessionLogRow(
     val volumeKg: Double,
     val prCount: Int,
     val unfinished: Boolean,
+    /** Set for a cardio session (a run, ride, ...); null for a strength workout. A cardio row has no sets, volume or records. */
+    val cardio: CardioFacts? = null,
+)
+
+/** What a cardio row of the log shows. Distance is in metres; the screen formats it in km or miles. */
+data class CardioFacts(
+    val type: com.zeroindex.intake.domain.cardio.CardioType,
+    val distanceM: Double?,
+    val durationSec: Long,
+    val activeKcal: Double?,
+    val fromHealthConnect: Boolean,
+)
+
+/** A finished cardio session, with just what the log needs. */
+data class LogCardio(
+    val id: String,
+    val type: com.zeroindex.intake.domain.cardio.CardioType,
+    val startedAt: Long,
+    val durationSec: Long,
+    val distanceM: Double?,
+    val activeKcal: Double?,
+    val fromHealthConnect: Boolean,
 )
 
 data class LogWeek(val weekStart: Long, val label: String, val sessions: List<SessionLogRow>) {
@@ -78,6 +100,30 @@ object TrainingLog {
             )
         }
     }
+
+    /**
+     * The log rows for cardio sessions, to merge with [rows]. A cardio row has the type as its title, no program, no sets, no
+     * volume and no records, so the weekly volume totals (which sum [SessionLogRow.volumeKg]) are unchanged.
+     */
+    fun cardioRows(cardio: List<LogCardio>): List<SessionLogRow> = cardio.map { c ->
+        SessionLogRow(
+            sessionId = c.id,
+            startedAt = c.startedAt,
+            title = c.type.label,
+            subtitle = null,
+            minutes = com.zeroindex.intake.domain.training.WorkoutDuration.minutes(c.durationSec * 1000),
+            durationMs = c.durationSec * 1000,
+            workingSets = 0,
+            volumeKg = 0.0,
+            prCount = 0,
+            unfinished = false,
+            cardio = CardioFacts(c.type, c.distanceM, c.durationSec, c.activeKcal, c.fromHealthConnect),
+        )
+    }
+
+    /** Strength and cardio rows as one list, newest first. */
+    fun merge(strength: List<SessionLogRow>, cardio: List<SessionLogRow>): List<SessionLogRow> =
+        (strength + cardio).sortedByDescending { it.startedAt }
 
     /**
      * Records per session: the same count as the summary's "N new records" ([SessionSummaries.recordCount]), taking each

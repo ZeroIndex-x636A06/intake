@@ -157,6 +157,8 @@ data class WorkoutSessionEntity(
     val notes: String? = null,
     /** Captured at session start for bodyweight lift maths (SPEC §4). */
     val bodyweightKg: Double? = null,
+    /** The Health Connect "strength training" session this workout was matched with, so a re-sync links it once. Null when never matched. */
+    val healthConnectId: String? = null,
     override val createdAt: Long,
     override val updatedAt: Long,
     override val deletedAt: Long? = null,

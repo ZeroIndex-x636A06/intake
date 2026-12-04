@@ -436,8 +436,27 @@ internal val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/**
+ * 10 -> 11 (cardio): a new `cardio_session` table for runs, walks, rides, rows, swims, hikes and other cardio (logged by hand or
+ * imported from Health Connect), and one nullable column on `workout_session` that remembers the Health Connect strength session a
+ * workout was matched with. Purely additive: no existing row is touched, strength history and volume do not read the new table.
+ */
+internal val MIGRATION_10_11_STATEMENTS: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS `cardio_session` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER, `durationSec` INTEGER NOT NULL, `distanceM` REAL, `avgHeartRate` INTEGER, `maxHeartRate` INTEGER, `activeKcal` REAL, `elevationGainM` REAL, `notes` TEXT, `source` TEXT NOT NULL, `healthConnectId` TEXT, `dataOrigin` TEXT, `syncedFields` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_cardio_session_startedAt` ON `cardio_session` (`startedAt`)",
+    "CREATE INDEX IF NOT EXISTS `index_cardio_session_healthConnectId` ON `cardio_session` (`healthConnectId`)",
+    "CREATE INDEX IF NOT EXISTS `index_cardio_session_deletedAt` ON `cardio_session` (`deletedAt`)",
+    "ALTER TABLE `workout_session` ADD COLUMN `healthConnectId` TEXT",
+)
+
+internal val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_10_11_STATEMENTS.forEach(db::execSQL)
+    }
+}
+
 /** Every migration, in order. [IntakeDatabase] registers all of them. */
-internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
 
 /** Statement lists by starting version, for `MigrationSchemaTest`. Version 3 is computed: see [migrateRepair_3_4]. */
 internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
@@ -449,4 +468,5 @@ internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
     7 to MIGRATION_7_8_STATEMENTS,
     8 to MIGRATION_8_9_STATEMENTS,
     9 to MIGRATION_9_10_STATEMENTS,
+    10 to MIGRATION_10_11_STATEMENTS,
 )

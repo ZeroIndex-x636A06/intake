@@ -22,6 +22,8 @@ class TrainActions(
     val onOpenSession: (sessionId: String) -> Unit,
     val onOpenSummary: (sessionId: String) -> Unit,
     val onOpenHistory: () -> Unit,
+    /** Opens a cardio session by id, or the blank "Log cardio" form (with its timer) when null. */
+    val onOpenCardio: (cardioId: String?) -> Unit,
     val onOpenPrograms: () -> Unit,
     val onOpenGenerator: () -> Unit,
     val onOpenVideo: (videoId: String) -> Unit,
