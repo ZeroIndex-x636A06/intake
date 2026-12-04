@@ -78,7 +78,7 @@ object RestSoundPlayer {
                 .setBufferSizeInBytes(pcm.size * 2)
                 .build()
             track.write(pcm, 0, pcm.size)
-            track.setVolume(1f)
+            track.setVolume(0.6f)
             track.play()
             delay(BellSynth.DING_MILLIS + 150L)
         } finally {

@@ -13,16 +13,17 @@ import kotlin.math.sin
  */
 object BellSynth {
     /** Partial ratios to the fundamental and their relative amplitudes. */
-    private val RATIOS = doubleArrayOf(1.0, 2.0, 2.76, 5.4)
-    private val AMPLITUDES = doubleArrayOf(1.0, 0.3, 0.2, 0.08)
+    private val RATIOS = doubleArrayOf(1.0, 2.0, 2.76)
+    private val AMPLITUDES = doubleArrayOf(1.0, 0.18, 0.07)
 
-    const val ATTACK_MS = 4
-    const val FUNDAMENTAL_HZ = 1400.0
-    /** A perfect fifth above [FUNDAMENTAL_HZ]. */
-    const val SECOND_STRIKE_HZ = 2100.0
+    const val ATTACK_MS = 12
+    const val FUNDAMENTAL_HZ = 990.0
+    /** A perfect fourth above [FUNDAMENTAL_HZ]. */
+    const val SECOND_STRIKE_HZ = 1320.0
     const val STRIKE_GAP_MS = 350
     const val DECAY_MS = 1200
-    const val PEAK = 0.9
+    /** About 9 dB below the old 0.9, so it is kind in earbuds. */
+    const val PEAK = 0.32
 
     /** One mono 16-bit bell strike of [durationMs] (default decays below 1% of its start at the end), peak at [peak] of full scale. */
     fun bell(
@@ -36,7 +37,7 @@ object BellSynth {
         return normalise(mix, peak)
     }
 
-    /** "Ding-ding": two strikes [STRIKE_GAP_MS] apart, the second a fifth higher, mixed and normalised together. */
+    /** "Ding-ding": two strikes [STRIKE_GAP_MS] apart, the second a fourth higher, mixed and normalised together. */
     fun ding(sampleRate: Int): ShortArray {
         val gap = (sampleRate.toLong() * STRIKE_GAP_MS / 1000).toInt()
         val n = (sampleRate.toLong() * DECAY_MS / 1000).toInt()

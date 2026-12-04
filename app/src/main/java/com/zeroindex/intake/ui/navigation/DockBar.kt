@@ -36,6 +36,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import com.zeroindex.intake.ui.motion.LocalReduceMotion
 import com.zeroindex.intake.ui.motion.Motion
 import com.zeroindex.intake.ui.theme.IconSize
@@ -56,6 +60,32 @@ internal fun dockColors(): DockColors {
     val c = MaterialTheme.intake
     return DockColors(container = c.dock, selected = c.accentOnDark, unselected = c.dockInactive)
 }
+
+/** Dock fill over a blurred backdrop: the dock colour at this alpha, so the frosted content shows through. */
+private const val FrostedAlpha = 0.72f
+
+/** Fill where blur is not available (below API 31): still translucent, but denser so the icons stay legible. */
+private const val FallbackAlpha = 0.92f
+
+/**
+ * The dock surface: the `dock` colour, or, with a [hazeState] (the screen content is its source), a frosted version of it. The
+ * blur needs API 31; below that Haze draws [FallbackAlpha] of the same colour, so the look degrades to a plain translucent pill.
+ */
+internal fun Modifier.dockSurface(container: Color, hazeState: HazeState?): Modifier =
+    if (hazeState == null) {
+        background(container, IntakeShape.Pill)
+    } else {
+        clip(IntakeShape.Pill).hazeEffect(
+            state = hazeState,
+            style = HazeStyle(
+                backgroundColor = container,
+                tint = HazeTint(container.copy(alpha = FrostedAlpha)),
+                blurRadius = 24.dp,
+                noiseFactor = 0.04f,
+                fallbackTint = HazeTint(container.copy(alpha = FallbackAlpha)),
+            ),
+        )
+    }
 
 /** The dock's shadow (`0 14 36 rgba(0,0,0,.22)`), the only strong shadow in the app. */
 internal fun Modifier.dockShadow(): Modifier = shadow(
@@ -174,11 +204,12 @@ fun DockBar(
     fabIndex: Int = tabs.size / 2,
     vertical: Boolean = false,
     compact: Boolean = false,
+    hazeState: HazeState? = null,
 ) {
     val colors = dockColors()
     val shell = modifier
         .dockShadow()
-        .background(colors.container, IntakeShape.Pill)
+        .dockSurface(colors.container, hazeState)
     val item: @Composable (Int, Modifier) -> Unit = { index, base ->
         val tab = tabs[index]
         DockItem(
