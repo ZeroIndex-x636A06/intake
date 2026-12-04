@@ -150,8 +150,7 @@ fun HydrationAdvanced(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Eyebrow("Measure my sweat rate", modifier = Modifier.weight(1f))
             InfoTip(
-                "Weigh yourself before and after a session, with the same clothes and after drying off. Each kilogram lost is about " +
-                    "a litre of fluid. Add what you drank during it, divide by the hours, and that is your hourly sweat rate.",
+                "Weigh yourself before and after a session, with the same clothes and after drying off, and note what you drank during it.",
             )
         }
         Text(

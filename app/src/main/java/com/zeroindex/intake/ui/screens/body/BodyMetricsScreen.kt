@@ -76,15 +76,6 @@ fun BodyMetricsScreen(
             .padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
     ) {
-        Text(
-            // SPEC §3.5: entered in the display unit, stored in kilograms.
-            text = "Entered in ${weightUnit.label} and ${lengthUnit.label}; stored in " +
-                "kilograms and centimetres so the unit setting can change later without " +
-                "touching your history.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
         IntakeCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Num(weight, { weight = it }, "Weight (${weightUnit.label})", Modifier.fillMaxWidth())

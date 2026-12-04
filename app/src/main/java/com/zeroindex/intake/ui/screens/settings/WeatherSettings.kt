@@ -142,8 +142,7 @@ fun WeatherSettingsSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 InfoTip(
                     com.zeroindex.intake.domain.units.UnitText.volumeInUnit(
-                        "Uses the day's forecast high (and humidity when it is hot): 25 to 30 °C adds 250 ml, 30 to 35 °C 500 ml, " +
-                            "above 35 °C 750 ml, and a humid day a little more, up to 1 litre. Cooler days add nothing.",
+                        "Adds water on hot and humid days. Cooler days add nothing.",
                         volumeUnit,
                     ),
                     label = "How weather changes the target",
@@ -164,8 +163,7 @@ fun WeatherSettingsSection(
         if (settings.locationMode == WeatherLocationMode.APPROXIMATE) {
             Text(
                 DistanceText.inUnit(
-                    "Uses the coarse permission only. The app takes one fix when Today opens and the forecast is a day old, " +
-                        "rounds it to about 10 km, and sends only that.",
+                    "Uses approximate location only. Only a location rounded to about 10 km is sent.",
                     lengthUnit,
                 ),
                 style = MaterialTheme.typography.bodySmall,
@@ -182,7 +180,7 @@ fun WeatherSettingsSection(
         } else {
             Text(
                 DistanceText.inUnit(
-                    "Type a city or ZIP code. Only that text is sent, once, to find coordinates; the app keeps them rounded to about 10 km.",
+                    "Type a city or ZIP code. Only that text is sent, to find your location.",
                     lengthUnit,
                 ),
                 style = MaterialTheme.typography.bodySmall,
@@ -233,7 +231,7 @@ fun WeatherSettingsSection(
             SandNote(body = "No location yet, so there is no weather adjustment.")
         }
         Text(
-            "Weather data by Open-Meteo.com (CC BY 4.0). If you are offline the target simply has no weather line.",
+            "Weather data by Open-Meteo.com (CC BY 4.0).",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),

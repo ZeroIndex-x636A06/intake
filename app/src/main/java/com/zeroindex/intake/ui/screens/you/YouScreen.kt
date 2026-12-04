@@ -195,7 +195,7 @@ fun YouScreen(
             IntakeCard {
                 Text("Profile photo", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Shown in the circle at the top right. Cropped to a square from the middle and kept on this phone only.",
+                    "Shown in the circle at the top right. Kept on this phone only.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

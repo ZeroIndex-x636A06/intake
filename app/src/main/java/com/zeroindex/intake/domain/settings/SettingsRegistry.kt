@@ -18,7 +18,7 @@ enum class SettingsGroup(val id: String, val title: String, val blurb: String) {
     REMINDERS("reminders", "Reminders", "When Intake may nudge you. Nothing is sent anywhere."),
     SYNC("sync", "Sync and export", "Your own server and your own files."),
     AI("ai", "AI (optional)", "Optional. Intake works with no network, no account and no AI. AI runs only when you ask."),
-    KEYS("keys", "API keys", "Keys live in the encrypted key store on this phone. Keys never go in a link or a log."),
+    KEYS("keys", "API keys", "Keys stay on this phone, encrypted, and are sent only to the service they belong to."),
     ABOUT("about", "About and help", "Help, credits and the privacy statement."),
     ;
 

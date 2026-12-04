@@ -122,7 +122,7 @@ fun SyncSection(viewModel: SyncViewModel = hiltViewModel()) {
             } else {
                 Text(sync.serverUrl.orEmpty(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "Last sync ${ago(sync.lastSyncAt)}. Syncs on its own every half hour with a network, and shortly after you log something.",
+                    "Last sync ${ago(sync.lastSyncAt)}. Syncs on its own when you are online.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -2,6 +2,8 @@
 
 Last updated 2026-12-01 by the coordinating session. If you are a new agent, read this first, then `CLAUDE.md`,
 `RESUME.md` (top sections) and the last two passes in `docs/QA-LOG.md`.
+How the app works under the hood (units, targets, hydration, sync, AI plumbing) is in `docs/DEV-GUIDE.md`; screen copy
+should not explain internals, so put such explanations there.
 
 ## 1. Where things stand
 
