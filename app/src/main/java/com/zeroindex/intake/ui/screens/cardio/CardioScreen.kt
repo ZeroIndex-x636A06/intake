@@ -44,6 +44,7 @@ import com.zeroindex.intake.data.db.entity.CardioSessionEntity
 import com.zeroindex.intake.data.cardio.figures
 import com.zeroindex.intake.domain.cardio.CardioFigures
 import com.zeroindex.intake.domain.cardio.CardioFormat
+import com.zeroindex.intake.domain.cardio.CardioStart
 import com.zeroindex.intake.domain.cardio.CardioType
 import com.zeroindex.intake.domain.cardio.DistanceUnit
 import com.zeroindex.intake.ui.components.AccentButton
@@ -55,7 +56,6 @@ import com.zeroindex.intake.ui.components.rememberAppDatePickerState
 import com.zeroindex.intake.ui.theme.IntakeSpacing
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
@@ -173,12 +173,12 @@ private fun CardioForm(
 ) {
     val figures = remember(row?.id) { row?.figures() }
     // A finished timer opens at the time it ran for; a new entry opens at "now", which the person then moves back.
-    val startZoned = remember(row?.id) { Instant.ofEpochMilli(figures?.startedAt ?: (nowMillis - 30 * 60_000L)).atZone(zone) }
+    val startZoned = remember(row?.id) { figures?.startedAt?.let { Instant.ofEpochMilli(it).atZone(zone) } ?: CardioStart.defaultStart(nowMillis, zone) }
     var date by remember { mutableStateOf(startZoned.toLocalDate()) }
     val timeState = rememberTimePickerState(
         initialHour = startZoned.hour,
         initialMinute = startZoned.minute,
-        is24Hour = DateFormat.is24HourFormat(LocalContext.current),
+        is24Hour = LocalContext.current.let { c -> remember(c) { DateFormat.is24HourFormat(c) } },
     )
     val initialSec = figures?.durationSec ?: 0L
     var hours by remember { mutableStateOf(if (initialSec >= 3600) (initialSec / 3600).toString() else "") }
@@ -194,11 +194,11 @@ private fun CardioForm(
     var confirmDelete by remember { mutableStateOf(false) }
 
     val durationSec = (hours.toLongOrNull() ?: 0) * 3600 + (minutes.toLongOrNull() ?: 0) * 60 + (seconds.toLongOrNull() ?: 0)
-    val startMs = date.atTime(LocalTime.of(timeState.hour, timeState.minute)).atZone(zone).toInstant().toEpochMilli()
+    val startMs = CardioStart.toMillis(date, timeState.hour, timeState.minute, zone)
     val distanceM = CardioFormat.parseDistance(distance, unit)
     val problem = when {
         durationSec <= 0 -> "Enter how long it took."
-        startMs + durationSec * 1000 > nowMillis + 60_000 -> "That would end in the future. Move the start earlier."
+        CardioStart.endsInFuture(startMs, durationSec, nowMillis) -> "That would end in the future. Move the start earlier."
         distance.isNotBlank() && distanceM == null -> "The distance is not a number."
         else -> null
     }
