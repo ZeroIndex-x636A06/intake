@@ -868,20 +868,25 @@ private fun PlansStep(viewModel: OnboardingViewModel) {
 // ---------------------------------------------------------------------------------------- Health
 
 @Composable
-private fun HealthStep() {
+private fun HealthStep(healthViewModel: com.zeroindex.intake.ui.screens.health.HealthConnectViewModel = hiltViewModel()) {
+    val health by healthViewModel.state.collectAsStateWithLifecycle()
+    val available = health.sync.availability == com.zeroindex.intake.data.health.HealthAvailability.AVAILABLE
     StepHeading(
         "Connect Health Connect?",
         "Optional. Steps, sleep and weight from your watch or scale, read on this phone only. Skip it if you do not use it.",
     )
-    IntakeCard {
-        // Shows "Allow all" only when Health Connect is on this phone; Android then asks for the permissions.
-        HealthControl("hcOpen")
+    if (available) {
+        IntakeCard {
+            // "Allow all": Android then asks for the permissions.
+            HealthControl("hcOpen")
+        }
+    } else {
+        Text(
+            "Health Connect isn't available on this phone. You can set it up later in Settings.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    Text(
-        "If no button shows, Health Connect is not available here. You can set it up later in Settings.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 // ---------------------------------------------------------------------------------------- Targets

@@ -8,4 +8,10 @@ package com.zeroindex.intake.domain.motion
 object RestBubbleDock {
     /** 0 while floating, negative (up) once the end slot is above [floatingTop]. */
     fun offset(slotTop: Int, floatingTop: Int): Int = minOf(0, slotTop - floatingTop)
+
+    /** Opacity of the bubble fill where there is no blur (below API 31): nearly opaque so text behind it cannot show through. */
+    const val FALLBACK_ALPHA = 0.96f
+
+    /** Top of the floating bubble: [viewport] tall list, bubble [bubbleHeight] tall, [margin] kept free under it. */
+    fun floatingTop(viewport: Int, bubbleHeight: Int, margin: Int): Int = viewport - bubbleHeight - margin
 }

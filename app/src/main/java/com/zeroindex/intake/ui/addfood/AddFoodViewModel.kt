@@ -674,7 +674,12 @@ class AddFoodViewModel @Inject constructor(
      * again first (the stored verdict can be stale); anything the person avoids stages it behind the warning sheet.
      * A row that says "ingredients not listed" is logged like any other: the chip on the row was the warning.
      */
-    fun logMenuItem(row: MenuRow, slot: MealSlot, at: Long) = viewModelScope.launch {
+    fun logMenuItem(row: MenuRow, slot: MealSlot, at: Long) {
+        if (!acceptQuickTap(row.hit.item.id)) return
+        viewModelScope.launch { logMenuItemNow(row, slot, at) }
+    }
+
+    private suspend fun logMenuItemNow(row: MenuRow, slot: MealSlot, at: Long) {
         when (val outcome = menuLogRepository.log(row.hit.item.id, slot, at)) {
             null -> messages.post(AppMessage("That menu item is no longer saved"))
             is MenuLogOutcome.NeedsConfirmation -> pendingLog.value = PendingLog(null, outcome.name, null, outcome.macros, outcome.scan, outcome.servingGrams, isMenuItem = true)
@@ -723,8 +728,15 @@ class AddFoodViewModel @Inject constructor(
     }
 
     /** The "+" on a result row: logs the food's own serving (after the allergen check) and stays on the screen. */
-    fun quickAddDefault(food: FoodEntity, slot: MealSlot, at: Long) =
+    fun quickAddDefault(food: FoodEntity, slot: MealSlot, at: Long) {
+        // A fast double tap on the "+" must not write two identical entries: ignore a repeat for the same food at once.
+        if (!acceptQuickTap(food.id)) return
         requestLogFood(food, food.servingSizeGrams.coerceAtLeast(1.0), slot, at) { }
+    }
+
+    private val quickTapGuard = com.zeroindex.intake.domain.log.TapGuard(QUICK_TAP_WINDOW_MS)
+
+    private fun acceptQuickTap(key: String): Boolean = quickTapGuard.accept(key, System.currentTimeMillis())
 
     /**
      * Creates a food by hand. The numbers the user types are for the serving
@@ -775,6 +787,7 @@ class AddFoodViewModel @Inject constructor(
 
     private companion object {
         const val OFF_DEBOUNCE_MS = 600L
+        const val QUICK_TAP_WINDOW_MS = 800L
         const val FIRST_SCAN_ROWS = 24
     }
 }

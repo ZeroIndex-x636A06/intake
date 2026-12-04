@@ -384,7 +384,7 @@ fun ActiveWorkoutScreen(
                         0
                     } else {
                         val viewport = info.viewportEndOffset - info.viewportStartOffset
-                        val floatingTop = viewport - bubbleHeightPx - with(density) { bubbleMargin.roundToPx() }
+                        val floatingTop = RestBubbleDock.floatingTop(viewport, bubbleHeightPx, with(density) { bubbleMargin.roundToPx() })
                         RestBubbleDock.offset(slotTop = slot.offset - info.viewportStartOffset, floatingTop = floatingTop)
                     }
                 }
@@ -417,8 +417,10 @@ fun ActiveWorkoutScreen(
                     modifier = Modifier
                         .padding(bottom = bubbleMargin)
                         .onSizeChanged { size ->
-                            // The slot is as tall as the bubble itself, without the margin that sits under it.
-                            val h = size.height - with(density) { bubbleMargin.roundToPx() }
+                            // onSizeChanged sits after the bottom padding in this chain, so size is already the bubble itself,
+                            // without the margin under it. (Subtracting the margin again left the slot too short and the bubble
+                            // overlapped "Add exercise" by exactly the margin.)
+                            val h = size.height
                             if (h > 0 && h != bubbleHeightPx) bubbleHeightPx = h
                         },
                 )
@@ -746,7 +748,7 @@ private fun RestStrip(
                     tint = HazeTint(hero.copy(alpha = 0.74f)),
                     blurRadius = 24.dp,
                     noiseFactor = 0.04f,
-                    fallbackTint = HazeTint(hero.copy(alpha = 0.94f)),
+                    fallbackTint = HazeTint(hero.copy(alpha = RestBubbleDock.FALLBACK_ALPHA)),
                 ),
             ),
     ) {

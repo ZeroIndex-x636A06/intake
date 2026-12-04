@@ -64,8 +64,8 @@ internal fun dockColors(): DockColors {
 /** Dock fill over a blurred backdrop: the dock colour at this alpha, so the frosted content shows through. */
 private const val FrostedAlpha = 0.72f
 
-/** Fill where blur is not available (below API 31): still translucent, but denser so the icons stay legible. */
-private const val FallbackAlpha = 0.92f
+/** Fill where blur is not available (below API 31): nearly opaque, so text scrolling behind it does not show through. */
+private const val FallbackAlpha = 0.96f
 
 /**
  * The dock surface: the `dock` colour, or, with a [hazeState] (the screen content is its source), a frosted version of it. The
