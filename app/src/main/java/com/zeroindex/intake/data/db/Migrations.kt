@@ -424,9 +424,6 @@ internal val MIGRATION_8_9 = object : Migration(8, 9) {
 /**
  * 9 -> 10 (log food, drinks and units): the amount and unit a recipe ingredient was entered in ("2 tbsp"), kept for display
  * while `quantityGrams` stays the grams the nutrition maths reads. Existing rows keep null and read as grams. Purely additive.
- *
- * NOTE for a merge: another branch may also add a version-10 migration (photos). If so, renumber one of the two (this one
- * becomes 10 -> 11 or the other does) and put both statement lists in one `MIGRATION_9_10`; they touch different tables.
  */
 internal val MIGRATION_9_10_STATEMENTS: List<String> = listOf(
     "ALTER TABLE `recipe_ingredient` ADD COLUMN `enteredAmount` REAL",
