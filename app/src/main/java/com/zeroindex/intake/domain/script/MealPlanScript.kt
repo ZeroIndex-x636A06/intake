@@ -1,5 +1,6 @@
 package com.zeroindex.intake.domain.script
 
+import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.domain.plan.CookSteps
 import com.zeroindex.intake.domain.plan.PlanFile
 import com.zeroindex.intake.domain.plan.PlanFileEatOut
@@ -22,6 +23,17 @@ data class MealPlanDoc(
     val file: PlanFile,
 ) {
     fun toPlanFile(): PlanFile = file
+
+    /**
+     * Source line of each ingredient, by [ingredientKey], so a later check (the food lookup) can point at the line. Not part
+     * of the document's equality: two plans that read the same are equal wherever their lines sit.
+     */
+    var ingredientLines: Map<String, Int> = emptyMap()
+        internal set
+
+    companion object {
+        fun ingredientKey(weekNumber: Int, recipeName: String, index: Int) = "$weekNumber|$recipeName|$index"
+    }
 
     /**
      * Weeks that have no "Shopping:" items. Their list is generated from the
@@ -60,6 +72,7 @@ object MealPlanScript {
         "time" to "time", "totaltime" to "time", "serve" to "serve", "servetitle" to "servetitle",
         "servingtitle" to "servetitle", "ingredients" to "ingredients", "steps" to "steps",
         "variations" to "variations", "shopping" to "shopping", "notes" to "notes", "note" to "notes",
+        "at" to "at", "mealtime" to "at", "timeofday" to "at", "meal" to "meal", "slot" to "meal", "mealslot" to "meal",
     )
     private val RECIPE_LABELS = mapOf(
         "servings" to "servings", "serves" to "servings", "yield" to "servings", "time" to "time",
@@ -76,6 +89,7 @@ object MealPlanScript {
         "pantry" to "Pantry", "watch" to "Watch for", "shopping" to "Shopping", "protein" to "Protein",
         "servings" to "Servings", "time" to "Time", "serve" to "Serve", "servetitle" to "Serve title",
         "ingredients" to "Ingredients", "steps" to "Steps", "variations" to "Variations", "notes" to "Notes",
+        "at" to "At", "meal" to "Meal",
     )
 
     private val CATEGORY_WORDS = mapOf(
@@ -129,6 +143,8 @@ object MealPlanScript {
 
     private class WeekB(val number: Int, val dish: String, val line: Int) {
         var protein = ""
+        var mealMinute: Int? = null
+        var mealSlot: MealSlot? = null
         var serveTitle = ""
         val serve = ArrayList<String>()
         val notes = ArrayList<String>()
@@ -167,6 +183,7 @@ object MealPlanScript {
         val eatOutNotes = ArrayList<String>()
         val options = ArrayList<PlanFileEatOut>()
         val aboutHeading = ArrayList<String>()
+        val ingLines = HashMap<String, Int>()
 
         var scope = Scope.HEADER
         var sec: Sec? = null
@@ -222,7 +239,7 @@ object MealPlanScript {
                 shoppingItems = shopping.toList(),
                 eatOutOptions = options.toList(),
             )
-            return MealPlanDoc(name, avoid.toList(), file)
+            return MealPlanDoc(name, avoid.toList(), file).also { it.ingredientLines = ingLines.toMap() }
         }
 
         fun title(line: SrcLine): Boolean {
@@ -421,7 +438,7 @@ object MealPlanScript {
             flushItems()
             val v = lab.value
             when (canon) {
-                "avoid", "starts", "repeat", "protein", "servings", "time", "servetitle" -> {
+                "avoid", "starts", "repeat", "protein", "servings", "time", "servetitle", "at", "meal" -> {
                     sec = null
                     if (v.isEmpty()) {
                         sink.report(DiagnosticCode.EMPTY_VALUE, line.no, lab.valueCol, "\"${lab.raw}:\" needs a value after the colon.")
@@ -457,6 +474,7 @@ object MealPlanScript {
                             }
                         }
                         "protein" -> week?.protein = v
+                        "at", "meal" -> placement(v, line, lab, canon)
                         "servetitle" -> week?.serveTitle = v
                         "servings" -> servings(v, line, lab)
                         "time" -> time(v, line, lab)
@@ -553,6 +571,34 @@ object MealPlanScript {
             recipe?.servings = n
         }
 
+        /** `At:` / `Meal:` / `Slot:`: when (and in which meal) the week's main dish is planned. */
+        fun placement(v: String, line: SrcLine, lab: Label, canon: String) {
+            val w = week ?: return
+            when (val p = MealPlacement.parse(v)) {
+                is MealPlacement.Parsed.Bad -> sink.report(
+                    if (canon == "meal" && v.none { it.isDigit() }) DiagnosticCode.BAD_MEAL_SLOT else DiagnosticCode.BAD_MEAL_TIME,
+                    line.no, lab.valueCol, p.reason,
+                )
+                is MealPlacement.Parsed.Ok -> {
+                    val m = p.placement
+                    if (m.minuteOfDay != null) {
+                        if (w.mealMinute != null) {
+                            sink.report(DiagnosticCode.DUPLICATE_KEY, line.no, lab.keyCol, "The time of day for week ${w.number} is already set; give it once.")
+                            return
+                        }
+                        w.mealMinute = m.minuteOfDay
+                    }
+                    if (m.slot != null) {
+                        if (w.mealSlot != null) {
+                            sink.report(DiagnosticCode.DUPLICATE_KEY, line.no, lab.keyCol, "The meal for week ${w.number} is already set; give it once.")
+                            return
+                        }
+                        w.mealSlot = m.slot
+                    }
+                }
+            }
+        }
+
         fun time(v: String, line: SrcLine, lab: Label) {
             val seconds = CookSteps.durations(v).firstOrNull()?.seconds
                 ?: v.trim().takeIf { Regex("""\d{1,4}""").matches(it) }?.toInt()?.times(60)
@@ -596,7 +642,10 @@ object MealPlanScript {
         fun flushIng() {
             val b = ing ?: return
             ing = null
-            recipe?.ingredients?.plusAssign(b.build())
+            recipe?.let { r ->
+                week?.let { w -> ingLines[MealPlanDoc.ingredientKey(w.number, r.name, r.ingredients.size)] = b.line }
+                r.ingredients += b.build()
+            }
             val hasAny = b.kcal != null || b.protein != null || b.carbs != null || b.fat != null
             if (hasAny && (b.kcal == null || b.protein == null || b.carbs == null || b.fat == null)) {
                 sink.report(
@@ -878,6 +927,8 @@ object MealPlanScript {
                 servingTitle = w.serveTitle,
                 variations = w.variations.toList(),
                 recipes = recipes,
+                mealTime = w.mealMinute?.let { MealPlacement.format(it) }.orEmpty(),
+                mealSlot = w.mealSlot?.name.orEmpty(),
             )
         }
     }
@@ -909,6 +960,8 @@ object MealPlanScript {
         file.weeks.forEach { w ->
             append("\n## Week ${w.weekNumber}: ${w.mainDishName}\n")
             if (w.proteinType.isNotBlank()) append("Protein: ${w.proteinType}\n")
+            MealPlacement.slotOfName(w.mealSlot)?.let { append("Meal: ${it.name.lowercase()}\n") }
+            MealPlacement.parseStored(w.mealTime)?.let { append("At: ${MealPlacement.format(it)}\n") }
             val main = w.recipes.firstOrNull { it.role.uppercase() == "MAIN" }
             if (main != null) recipeBody(main, withExtras = true)
             if (w.servingTitle.isNotBlank()) append("Serve title: ${w.servingTitle}\n")

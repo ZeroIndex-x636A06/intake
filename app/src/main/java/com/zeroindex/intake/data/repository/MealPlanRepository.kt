@@ -101,6 +101,8 @@ sealed interface PlanImportPreview {
         val eatOut: Int,
         /** Script warnings (empty for a JSON file). Shown with the allergen hits before the user confirms. */
         val warnings: List<Diagnostic> = emptyList(),
+        /** Ingredients whose nutrition the local food lookup filled in ("Chicken breast: from My foods"), for the preview. */
+        val filled: List<String> = emptyList(),
     ) : PlanImportPreview
     data class Invalid(val errors: List<String>) : PlanImportPreview
     /** A script with errors: nothing is imported. [diagnostics] holds errors and warnings. */
@@ -125,6 +127,7 @@ class MealPlanRepository @Inject constructor(
     private val foodLog: FoodLogRepository,
     private val settings: SettingsRepository,
     private val clock: Clock,
+    private val scriptLookup: com.zeroindex.intake.data.plan.ScriptFoodLookup,
 ) {
     // ---- plans and the schedule ---------------------------------------------------------------
 
@@ -626,14 +629,54 @@ class MealPlanRepository @Inject constructor(
         if (result.errors.isNotEmpty()) return PlanImportPreview.ScriptErrors(result.diagnostics)
         return when (val doc = result.document) {
             is ScriptDocument.MealPlan -> {
-                val file = doc.doc.file
+                // Figure-less ingredients are looked up locally (my foods, then the bundled database); never online, never AI.
+                val lookup = scriptLookup.fill(doc.doc.file)
+                val file = lookup.file
                 val batch = buildBatch(file)
-                PlanImportPreview.Ready(batch, file.weeks.size, batch.recipes.size, batch.eatOutOptions.size, result.warnings)
+                PlanImportPreview.Ready(
+                    batch, file.weeks.size, batch.recipes.size, batch.eatOutOptions.size,
+                    warningsAfterLookup(doc.doc, lookup, result.warnings),
+                    lookup.filled.map { "${it.name}: ${it.matched?.name} (${it.matched?.source?.label})" },
+                )
             }
             is ScriptDocument.Program ->
                 PlanImportPreview.Invalid(listOf("This is a workout program. Import it from the Train tab instead."))
             null -> PlanImportPreview.Invalid(listOf("This file could not be read."))
         }
+    }
+
+    /**
+     * The script's own warnings, with the lookup's added: "No match for 'X'" and "matched but no weight" for each ingredient
+     * that stayed unfilled. The parser's "some ingredients lack figures" warning is redone on the filled file, because the
+     * lookup may have completed the recipe.
+     */
+    private fun warningsAfterLookup(
+        doc: com.zeroindex.intake.domain.script.MealPlanDoc,
+        lookup: com.zeroindex.intake.domain.script.IngredientLookup.Result,
+        parsed: List<Diagnostic>,
+    ): List<Diagnostic> {
+        if (lookup.notes.isEmpty()) return parsed
+        val kept = parsed.filter { it.code != com.zeroindex.intake.domain.script.DiagnosticCode.INCOMPLETE_MACROS }
+        val added = lookup.warnings.map { n ->
+            Diagnostic(
+                com.zeroindex.intake.domain.script.Severity.WARNING,
+                doc.ingredientLines[com.zeroindex.intake.domain.script.MealPlanDoc.ingredientKey(n.weekNumber, n.recipeName, n.index)] ?: 1,
+                1,
+                if (n.outcome == com.zeroindex.intake.domain.script.IngredientLookup.Outcome.NO_MATCH) {
+                    com.zeroindex.intake.domain.script.DiagnosticCode.NO_FOOD_MATCH
+                } else {
+                    com.zeroindex.intake.domain.script.DiagnosticCode.FOOD_NO_WEIGHT
+                },
+                n.message,
+            )
+        }
+        val macros = com.zeroindex.intake.domain.script.IngredientLookup.incompleteMacros(lookup.file).map { (_, _, message) ->
+            Diagnostic(
+                com.zeroindex.intake.domain.script.Severity.WARNING, 1, 1,
+                com.zeroindex.intake.domain.script.DiagnosticCode.INCOMPLETE_MACROS, message,
+            )
+        }
+        return (kept + added + macros).sortedWith(compareBy({ it.line }, { it.column }))
     }
 
     /**

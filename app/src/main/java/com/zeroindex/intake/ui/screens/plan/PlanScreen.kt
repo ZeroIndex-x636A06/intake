@@ -619,6 +619,18 @@ private fun DishCard(content: WeekContent, onEditProtein: () -> Unit, onChange: 
             Stat(main?.recipe?.servings?.toString() ?: "–", "Servings", Modifier.weight(1f))
             Stat(main?.recipe?.totalTimeMinutes?.takeIf { it > 0 }?.let { "$it min" } ?: "–", "Total", Modifier.weight(1f))
         }
+        // The meal and time the plan names for this dish (script "Meal:" / "At:"); nothing when it names neither.
+        val plannedSlot = com.zeroindex.intake.domain.script.MealPlacement.slotOfName(content.extras.mealSlot)
+        val plannedMinute = com.zeroindex.intake.domain.script.MealPlacement.parseStored(content.extras.mealTime)
+        if (plannedSlot != null || plannedMinute != null) {
+            val clockText = plannedMinute?.let { com.zeroindex.intake.domain.script.MealPlacement.display(it) }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Planned for " + listOfNotNull(plannedSlot?.label, clockText).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (content.extras.serving.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             Eyebrow(content.extras.servingTitle.ifBlank { "How to serve it" })

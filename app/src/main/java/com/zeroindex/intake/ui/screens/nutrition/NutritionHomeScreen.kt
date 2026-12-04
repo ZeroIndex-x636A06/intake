@@ -509,7 +509,7 @@ private fun MealsCard(
 private fun PlannedLine(next: NextMealUi, actions: NutritionActions, onLogIt: (NextMealUi) -> Unit) {
     val complete = next.content.macros.isComplete
     Text(
-        "Planned: ${next.content.recipe.name}",
+        "Planned${next.timeLabel()?.let { " $it" }.orEmpty()}: ${next.content.recipe.name}",
         style = MaterialTheme.typography.bodyMedium,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,

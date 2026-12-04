@@ -308,6 +308,13 @@ fun ImportPreviewDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         ScriptWarnings(preview.warnings)
+                        if (preview.filled.isNotEmpty()) {
+                            SandNote(
+                                title = "Nutrition filled in for ${preview.filled.size} ingredient${if (preview.filled.size == 1) "" else "s"}",
+                                body = preview.filled.take(8).joinToString("\n") { "\u2022 $it" } +
+                                    if (preview.filled.size > 8) "\n\u2026and ${preview.filled.size - 8} more" else "",
+                            )
+                        }
                         if (b.ingredientsWithoutNutrition > 0) {
                             SandNote("${b.ingredientsWithoutNutrition} ingredients have no grams or nutrition, so those recipes' macros will show as incomplete.")
                         }

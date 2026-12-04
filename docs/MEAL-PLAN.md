@@ -56,6 +56,8 @@ Unknown keys are ignored.
     "servingTitle": "The bowls",      // heading for "serving"
     "serving": "how to serve it",
     "variations": ["one-line weeknight idea"],   // plain text, shown in "Other ways to eat it"
+    "mealTime": "18:30",              // optional, 24 h "HH:mm": when the main dish is planned for
+    "mealSlot": "DINNER",             // optional: BREAKFAST, LUNCH, DINNER or SNACK; wins over mealTime; both empty = nearest meal to the clock
     "recipes": [{
       "name": "text",
       "role": "MAIN",                 // MAIN (at most one per week) or VARIATION
@@ -121,7 +123,7 @@ category outside the five; eat-out entries without a venue or order wording; fil
 | File content | Stored as |
 |---|---|
 | Week | `plan_week` (id derived from week number) |
-| Week `serving`, `servingTitle`, `variations`, `notes` | JSON inside `plan_week.notes` (plain text notes still read as a note) |
+| Week `serving`, `servingTitle`, `variations`, `notes`, `mealTime`, `mealSlot` | JSON inside `plan_week.notes` (plain text notes still read as a note) |
 | Plan-wide fields | JSON inside the `notes` of a `plan_week` row with `weekNumber` 0, which the week strip never shows |
 | Recipe, ingredients, link | `recipe`, `recipe_ingredient`, `plan_week_recipe` |
 | Shopping items and `pantry` | `shopping_list_item`, one per week |
