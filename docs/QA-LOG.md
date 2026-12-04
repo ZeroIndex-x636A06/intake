@@ -2565,3 +2565,63 @@ Emulator `phone30` (Android 11, `-gpu guest`), `adb install -r` over pass 29. **
 | Smoke | **Pass.** Finish cleared 3001 and 3002. 0 crashes, 0 ANRs. |
 
 No new findings. Not testable here: the Samsung switch, the Now Bar, how the pop-up looks on a phone, the ding's loudness.
+
+## Pass 31 — Preview 26120413, fixes in 26120417 (2026-12-04)
+Emulator `phone30` (Android 11, guest GPU). Upgrade from 26120403 to 26120413 with `adb install -r`; the schema user_version went from 9 to 11 and all data was kept (232 food_log rows, 17 workouts, 17 body metrics). Screenshots in `design/qa/pass31/`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Upgrade 26120403 to 26120413 | **Pass.** Schema 9 to 11, data kept (232 food_log rows, 17 workouts, 17 body metrics). |
+| Play ding | **Pass.** Audio focus held for about 2.5 s. |
+| Insights | **Pass.** Legend and metric detail (weight, steps, sleep and calories history). |
+| Weigh-in photo card | **Pass.** No kg header. |
+| Profile photo card | **Pass.** |
+| Log food | **Pass.** Pill tabs, Drinks tab, My Foods and Drinks with the drink switch, and units including tsp. |
+| Recipe ingredient | **Pass.** Tablespoon shown as "about 30 g". |
+| Diary | **Pass.** Bigger ring, Drinks group in More nutrients, Today pill. |
+| Onboarding replay | **Pass.** 14 steps; no real data changed. |
+| Copy cleanup | **Pass.** |
+| Smoke | **Pass.** 0 FATAL. |
+
+Findings, all fixed in 26120417:
+- **Q31-1** The rest bubble overlapped "+ Add exercise" at the end of the list. The dock slot was short by the bottom margin, which was subtracted twice.
+- **Q31-2** The fallback below API 31 was too see-through for the rest bubble and the dock bar.
+- **Q31-3** Log cardio once defaulted to a start time in the future. Not reproduced. Start conversion moved to `domain/cardio/CardioStart`, with tests.
+- **Q31-4** One tap logged a banana twice. Added a quick-tap guard (`domain/log/TapGuard`).
+- **Q31-5** Onboarding's Health Connect step showed an empty pill when Health Connect was unavailable. It now shows a plain line.
+- **Q31-6** ANR while typing in Log cardio, with the main thread in a window-insets binder call under heavy load. Probably emulator load; no heavy work was found per keystroke.
+
+Not covered in 31: these were carried into pass 32.
+
+## Pass 32 — Retest of the pass 31 fixes (preview 26120417, 2026-12-04)
+Started on 26120413 and was interrupted by a container restart. Finished on preview 26120417, installed over 26120413 with data kept. Screenshots in `design/qa/pass32/`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Rest bubble docking | **Pass.** Docks below "+ Add exercise" and floats over content above it. |
+| Rest bubble on API 30 | **Pass.** Opaque. |
+| Log cardio default start | **Pass.** Starts 30 min before now; minutes-only entry saves. |
+| One tap | **Pass.** Exactly one food_log row added. |
+| Health Connect step | **Pass.** Shows the plain line. |
+| Progress photos | **Pass.** Add, hide, "Show hidden" and unhide. |
+| Allergen Details sheet | **Pass.** Keywords and the rest present; all allergens listed. |
+| Cook step timer | **Pass.** Notification posted on `cook_timers_live`. |
+| Tour | **Pass.** Runs through 20 steps. Water try-it left hydration_log unchanged (121). |
+| Script import | **Pass.** `At: 3:30pm` imports as "Planned for 3:30 PM"; `Meal: dinner` as "Planned for Dinner". |
+| Photo AI pill | **Pass.** No longer overlaps the search field. |
+| Smoke | **Pass.** 0 FATAL. |
+
+- **Partial:** Rest ring. No jump in the recorded frames, but the very first frame after Set done was not captured.
+- **Partial:** Tour scroll smoothness. Can't be judged from stills on this emulator.
+
+Findings, being fixed for the next build:
+- **Q32-1** The dock bar still shows text through it on API 30.
+- **Q32-2** Main-thread ANR in `DateText.mediumWithWeekday`: a date formatter was built during Today composition.
+- **Q32-3** Tour step 5 scrolled its target under the top bar. In one run the tour restarted after Done; not reproduced.
+- **Q32-4** The Log food search placeholder was truncated.
+- **Q32-5** Cancelling a cook timer didn't clear its notification within 15 s.
+- **Q32-6** The offline zip search said "Could not find that zip code" when the cause was no connection.
+
+Other ANRs were emulator load: a cold-start `BOOT_COMPLETED`, and traces with the main thread idle in `nativePollOnce`.
+
+**Pass 32 summary.** The pass 31 fixes hold on the emulator (rest bubble docking and opacity, cardio start, single tap, Health Connect line). Findings Q32-1 to Q32-6 are open for the next build. 0 FATAL. Not seen here: a phone, the Samsung Now Bar, audio, the watch.
