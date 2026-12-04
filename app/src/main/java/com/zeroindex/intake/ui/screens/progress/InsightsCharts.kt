@@ -355,8 +355,8 @@ fun CaloriesBarChart(
     }
 }
 
-/** What the marks in [CaloriesBarChart] and [JumpOverlayChart] mean. Each entry is a dot, a dashed rule, or a rule. */
-enum class LegendMark { Dot, DotOutlined, Dashed, Line }
+/** What the marks in the Insights charts mean. Each entry is a dot, a ringed dot (today), a dashed rule, or a rule. */
+enum class LegendMark { Dot, DotOutlined, Dashed, Line, Ring }
 
 data class InsightsLegendEntry(val label: String, val color: Color, val mark: LegendMark = LegendMark.Dot)
 
@@ -376,6 +376,9 @@ fun InsightsLegend(entries: List<InsightsLegendEntry>, modifier: Modifier = Modi
                     LegendMark.DotOutlined -> Box(
                         Modifier.size(8.dp).background(entry.color, CircleShape)
                             .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+                    )
+                    LegendMark.Ring -> Box(
+                        Modifier.size(12.dp).border(1.5.dp, entry.color, CircleShape).padding(2.dp).background(entry.color, CircleShape),
                     )
                     LegendMark.Line -> Box(Modifier.width(14.dp).height(2.dp).background(entry.color))
                     LegendMark.Dashed -> Canvas(Modifier.width(14.dp).height(2.dp)) {

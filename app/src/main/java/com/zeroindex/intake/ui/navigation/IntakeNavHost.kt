@@ -53,6 +53,7 @@ import com.zeroindex.intake.ui.screens.plan.RecipeDetailScreen
 import com.zeroindex.intake.ui.screens.plan.RecipeHunterScreen
 import com.zeroindex.intake.ui.screens.profile.ProfileScreen
 import com.zeroindex.intake.ui.screens.profile.YourPlanScreen
+import com.zeroindex.intake.ui.screens.progress.MetricDetailScreen
 import com.zeroindex.intake.ui.screens.progress.ProgressScreen
 import com.zeroindex.intake.ui.screens.progress.TrainingStatsScreen
 import com.zeroindex.intake.ui.screens.recipe.RecipeEditorScreen
@@ -438,8 +439,12 @@ fun IntakeNavHost(
                         onOpenTrainingStats = { navController.navigate(Route.TrainingStats) },
                         onOpenCheckIn = { navController.navigate(Route.WeeklyCheckIn) },
                         onOpenPhotos = { navController.navigate(Route.ProgressPhotos) },
+                        onOpenMetric = { navController.navigate(Route.MetricDetail(it.routeKey)) },
                     )
                 }
+            }
+            composable<Route.MetricDetail> {
+                PushedScreen("History", back) { pad -> MetricDetailScreen(pad) }
             }
             composable<Route.TrainingStats> {
                 PushedScreen("Training stats", back) { pad ->
