@@ -41,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import com.zeroindex.intake.data.photos.ProgressPhotoRepository
 import com.zeroindex.intake.data.repository.BodyRepository
 import com.zeroindex.intake.data.repository.HydrationRepository
@@ -102,8 +103,22 @@ class YouViewModel @Inject constructor(
     targets: TargetRepository,
     hydration: HydrationRepository,
     private val photos: ProgressPhotoRepository,
+    private val profilePhoto: com.zeroindex.intake.data.photos.ProfilePhotoRepository,
     private val clock: Clock,
 ) : ViewModel() {
+    val profilePhotoVersion: StateFlow<Long?> = profilePhoto.version
+    fun profilePhotoFile(): File? = profilePhoto.file()
+    val profilePhotoMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    fun captureFile(): File = photos.newCaptureFile()
+
+    fun setProfilePhoto(uri: android.net.Uri) {
+        viewModelScope.launch {
+            profilePhotoMessage.value = if (profilePhoto.set(uri)) null else "That file could not be read as an image."
+        }
+    }
+
+    fun removeProfilePhoto() { viewModelScope.launch { profilePhoto.remove(); profilePhotoMessage.value = null } }
+
     val state: StateFlow<YouUiState> = combine(
         settings.settings, body.observeLatest(), targets.observeTargetFor(clock.today()),
         hydration.observeDay(clock.today()), photos.observe(),
@@ -142,6 +157,10 @@ fun YouScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val s = state.settings
     val p = s.profile
+    val photoVersion by viewModel.profilePhotoVersion.collectAsStateWithLifecycle()
+    val photoMessage by viewModel.profilePhotoMessage.collectAsStateWithLifecycle()
+    val photoFile = remember(photoVersion) { viewModel.profilePhotoFile() }
+    val source = com.zeroindex.intake.ui.screens.photos.rememberPhotoSource(viewModel::captureFile, viewModel::setProfilePhoto)
     val year = LocalDate.now().year
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -155,7 +174,7 @@ fun YouScreen(
         item(key = "header") {
             IntakeCard(Modifier.clickable(onClickLabel = "Open Profile & goals", onClick = onEditProfile)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AvatarDisc(s.displayName, large = true)
+                    AvatarDisc(s.displayName, large = true, photo = photoFile, photoVersion = photoVersion)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(s.displayName.ifBlank { "You" }, style = MaterialTheme.typography.titleLarge)
@@ -169,6 +188,24 @@ fun YouScreen(
                     }
                     RowChevron()
                 }
+            }
+        }
+
+        item(key = "profile-photo") {
+            IntakeCard {
+                Text("Profile photo", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Shown in the circle at the top right. Cropped to a square from the middle and kept on this phone only.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton(onClick = source.takePhoto, modifier = Modifier.weight(1f)) { Text(if (photoFile == null) "Camera" else "Retake") }
+                    SoftButton(onClick = source.pickFromGallery, modifier = Modifier.weight(1f)) { Text(if (photoFile == null) "Gallery" else "Change") }
+                }
+                if (photoFile != null) {
+                    androidx.compose.material3.TextButton(onClick = viewModel::removeProfilePhoto) { Text("Remove photo") }
+                }
+                photoMessage?.let { com.zeroindex.intake.ui.components.SandNote(it) }
             }
         }
 

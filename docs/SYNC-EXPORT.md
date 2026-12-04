@@ -30,6 +30,7 @@ Backups, exports and sync carry table rows and settings, never files. That inclu
   The JSON format cannot carry image files, so they are **not in the JSON export**. If you turn on *Include progress
   photos in the export* (off by default) a second button, *Save photo files (zip)*, writes the image files into a zip.
   The images are never synced or uploaded. On another device a synced photo row shows a placeholder.
+  The **profile photo** (a centre-cropped square in app-private `files/profile/avatar.jpg`) is not in the database or the sync; it is added to the same zip as `profile-photo.jpg` under the same switch.
 
 ## Settings travel with exports
 

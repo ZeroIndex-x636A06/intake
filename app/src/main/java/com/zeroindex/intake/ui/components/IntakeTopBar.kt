@@ -47,6 +47,8 @@ fun IntakeTopBar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     avatarInitial: String? = null,
+    avatarPhoto: java.io.File? = null,
+    avatarPhotoVersion: Long? = null,
     onAvatar: (() -> Unit)? = null,
     onSearch: (() -> Unit)? = null,
     titleContent: (@Composable () -> Unit)? = null,
@@ -97,7 +99,7 @@ fun IntakeTopBar(
         }
         actions()
         if (avatarInitial != null && onAvatar != null) {
-            AvatarButton(initial = avatarInitial, onClick = onAvatar)
+            AvatarButton(initial = avatarInitial, onClick = onAvatar, photo = avatarPhoto, photoVersion = avatarPhotoVersion)
         }
     }
     if (centerTitle) {
@@ -115,7 +117,7 @@ fun IntakeTopBar(
 
 /** The avatar (`.avatar`): the user's initial on a 44 dp lime disc, the 44 dp touch target itself. Opens You. */
 @Composable
-fun AvatarButton(initial: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun AvatarButton(initial: String, onClick: () -> Unit, modifier: Modifier = Modifier, photo: java.io.File? = null, photoVersion: Long? = null) {
     Box(
         modifier = modifier
             .padding(end = 8.dp)
@@ -128,6 +130,6 @@ fun AvatarButton(initial: String, onClick: () -> Unit, modifier: Modifier = Modi
             },
         contentAlignment = Alignment.Center,
     ) {
-        AvatarDisc(initial)
+        AvatarDisc(initial, photo = photo, photoVersion = photoVersion)
     }
 }

@@ -40,6 +40,7 @@ class AppFlowViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     private val training: com.zeroindex.intake.data.repository.TrainingRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    private val profilePhoto: com.zeroindex.intake.data.photos.ProfilePhotoRepository,
 ) : ViewModel() {
 
     /**
@@ -61,6 +62,11 @@ class AppFlowViewModel @Inject constructor(
     val avatarInitial: StateFlow<String> = settingsRepository.settings
         .map { it.displayName.trim().take(1).uppercase().ifEmpty { "Y" } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "Y")
+
+    /** The profile photo's version (modified time); null when none is set, which keeps the initial-letter avatar. */
+    val avatarPhotoVersion: StateFlow<Long?> = profilePhoto.version
+
+    fun avatarPhotoFile(): java.io.File? = profilePhoto.file()
 
     /** Null while it is being worked out (a few milliseconds), then fixed for the rest of the launch. */
     val gate = MutableStateFlow<GateDecision?>(null)

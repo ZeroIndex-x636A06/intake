@@ -90,6 +90,7 @@ import com.zeroindex.intake.domain.photos.PhotoCompare
 import com.zeroindex.intake.domain.photos.PhotoDay
 import com.zeroindex.intake.domain.photos.PhotoMeta
 import com.zeroindex.intake.domain.photos.PhotoTimeline
+import com.zeroindex.intake.domain.photos.PhotoVisibility
 import com.zeroindex.intake.domain.time.Clock
 import com.zeroindex.intake.ui.components.ChoiceChip
 import com.zeroindex.intake.ui.components.IntakeCard
@@ -127,6 +128,7 @@ data class PhotosUiState(
     val metrics: List<BodyMetricEntity> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val newestAt: Long? = null,
+    val hidden: List<PhotoMeta> = emptyList(),
 )
 
 @HiltViewModel
@@ -136,8 +138,9 @@ class ProgressPhotosViewModel @Inject constructor(
     settings: SettingsRepository,
     private val clock: Clock,
 ) : ViewModel() {
-    val state: StateFlow<PhotosUiState> = combine(repository.observe(), body.observeAll(), settings.settings) { photos, metrics, s ->
-        PhotosUiState(PhotoTimeline.group(photos, clock.zone()), metrics, s, photos.maxOfOrNull { it.takenAt })
+    val state: StateFlow<PhotosUiState> = combine(repository.observeIncludingHidden(), body.observeAll(), settings.settings) { everything, metrics, s ->
+        val photos = PhotoVisibility.visible(everything)
+        PhotosUiState(PhotoTimeline.group(photos, clock.zone()), metrics, s, photos.maxOfOrNull { it.takenAt }, PhotoVisibility.hidden(everything))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhotosUiState())
 
     val message = MutableStateFlow<String?>(null)
@@ -157,6 +160,7 @@ class ProgressPhotosViewModel @Inject constructor(
     }
 
     fun hide(meta: PhotoMeta) { viewModelScope.launch { repository.hide(meta.id) } }
+    fun unhide(meta: PhotoMeta) { viewModelScope.launch { repository.unhide(meta.id) } }
     fun clearMessage() { message.value = null }
 }
 
@@ -207,6 +211,7 @@ fun ProgressPhotosScreen(
     var pickingDate by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<PhotoDay?>(null) }
     var pendingCapture by remember { mutableStateOf<File?>(null) }
+    var showHidden by remember { mutableStateOf(false) }
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) viewModel.add(uri, angle, date) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -282,6 +287,26 @@ fun ProgressPhotosScreen(
                             color = Color.White,
                             modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 2.dp),
                         )
+                    }
+                }
+            }
+        }
+        PhotoVisibility.toggleLabel(state.hidden.size, showHidden)?.let { label ->
+            item(key = "hidden-toggle") {
+                LineButton(onClick = { showHidden = !showHidden }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+            }
+        }
+        if (showHidden) {
+            items(state.hidden.size, key = { "hidden-${state.hidden[it].id}" }) { i ->
+                val p = state.hidden[i]
+                IntakeCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PhotoImage(viewModel.fileOf(p), Modifier.size(width = 60.dp, height = 80.dp).clip(IntakeShape.Thumb), targetPx = 300)
+                        Column(Modifier.weight(1f)) {
+                            Text(dayLabel(Instant.ofEpochMilli(p.takenAt).atZone(viewModel.zone()).toLocalDate().toEpochDay()), style = MaterialTheme.typography.titleSmall)
+                            Text("${p.angle.label} · hidden", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { viewModel.unhide(p) }) { Text("Unhide") }
                     }
                 }
             }

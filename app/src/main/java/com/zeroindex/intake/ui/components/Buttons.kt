@@ -28,6 +28,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zeroindex.intake.ui.theme.IconSize
 import com.zeroindex.intake.ui.theme.IntakeShape
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import com.zeroindex.intake.ui.theme.IntakeSpacing
 import com.zeroindex.intake.ui.theme.SpaceGrotesk
 import com.zeroindex.intake.ui.theme.intake
@@ -183,7 +186,30 @@ fun IconCircleButton(
 
 /** `.avatar`: a lime disc with the user's initial in Space Grotesk. 44 dp, 64 dp (and 26 sp) on You. */
 @Composable
-fun AvatarDisc(initial: String, modifier: Modifier = Modifier, large: Boolean = false) {
+fun AvatarDisc(initial: String, modifier: Modifier = Modifier, large: Boolean = false, photo: java.io.File? = null, photoVersion: Long? = null) {
+    // The profile photo (a stored centre-cropped square) is clipped to the disc; until it has decoded, or if it
+    // cannot be read, the initial letter shows.
+    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, photo, photoVersion) {
+        value = if (photo == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(photo.path, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 256) sample *= 2
+                android.graphics.BitmapFactory.decodeFile(photo.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            }.getOrNull()
+        }
+    }
+    val image = bitmap
+    if (image != null) {
+        androidx.compose.foundation.Image(
+            bitmap = image.asImageBitmap(),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = modifier.size(if (large) 64.dp else IntakeSpacing.TouchTarget).clip(IntakeShape.Pill),
+        )
+        return
+    }
     Surface(
         shape = IntakeShape.Pill,
         color = MaterialTheme.intake.accent,
