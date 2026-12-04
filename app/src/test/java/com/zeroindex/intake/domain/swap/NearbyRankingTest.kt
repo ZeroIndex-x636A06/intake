@@ -135,7 +135,7 @@ class NearbyRankingTest {
     }
 
     @Test
-    fun `healthier order puts the healthiest first and a blocked one last however healthy`() {
+    fun `healthier order puts the healthiest first and every flagged one (contains or may contain) last however healthy`() {
         val sorted = NearbyRanking.orderHealthier(
             listOf(
                 opt("meh", 500.0, 20.0, score = 0.4),
@@ -144,7 +144,7 @@ class NearbyRankingTest {
                 opt("may-contain", 500.0, 45.0, SwapAllergen.MAY_CONTAIN, score = 0.7),
             ),
         )
-        assertThat(sorted.map { it.key }).containsExactly("best", "may-contain", "meh", "blocked-best").inOrder()
+        assertThat(sorted.map { it.key }).containsExactly("best", "meh", "blocked-best", "may-contain").inOrder()
     }
 
     @Test

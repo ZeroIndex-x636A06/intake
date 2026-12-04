@@ -121,6 +121,7 @@ class TaskRunners @Inject constructor(
     private val download: VideoDownloadRunner,
     private val transcript: TranscriptRunner,
     private val workoutAi: VideoWorkoutAiRunner,
+    private val nearby: NearbySearchTaskRunner,
 ) {
     fun forKind(kind: TaskKind): TaskRunner = when (kind) {
         TaskKind.MENU_IMPORT -> menu
@@ -130,5 +131,6 @@ class TaskRunners @Inject constructor(
         TaskKind.VIDEO_DOWNLOAD -> download
         TaskKind.TRANSCRIPT -> transcript
         TaskKind.VIDEO_WORKOUT_AI -> workoutAi
+        TaskKind.NEARBY_SEARCH -> nearby
     }
 }

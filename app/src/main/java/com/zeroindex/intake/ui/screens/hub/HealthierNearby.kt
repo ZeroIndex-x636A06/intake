@@ -43,6 +43,7 @@ import com.zeroindex.intake.domain.nearby.PipelineState
 import com.zeroindex.intake.domain.nearby.SearchStage
 import com.zeroindex.intake.domain.nearby.TravelRadius
 import com.zeroindex.intake.domain.swap.NearbyMode
+import com.zeroindex.intake.domain.swap.NearbyPicks
 import com.zeroindex.intake.domain.swap.NearbyRanking
 import com.zeroindex.intake.domain.time.Clock
 import com.zeroindex.intake.ui.AppMessage
@@ -51,9 +52,10 @@ import com.zeroindex.intake.ui.components.EmptyState
 import com.zeroindex.intake.ui.components.SandNote
 import com.zeroindex.intake.ui.components.SectionLine
 import com.zeroindex.intake.ui.screens.swap.NearbyCard
-import com.zeroindex.intake.ui.screens.swap.NearbySearchHost
 import com.zeroindex.intake.ui.screens.swap.NearbyState
 import com.zeroindex.intake.ui.screens.swap.OptionCard
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.TextButton
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -100,7 +102,8 @@ class HealthierNearbyViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val messages: AppMessages,
     private val clock: Clock,
-    runner: com.zeroindex.intake.data.nearby.NearbySearchRunner,
+    private val tasks: com.zeroindex.intake.data.task.BackgroundTaskManager,
+    private val results: com.zeroindex.intake.data.task.NearbyResults,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HealthierUiState(zone = clock.zone()))
@@ -110,30 +113,78 @@ class HealthierNearbyViewModel @Inject constructor(
     val lengthUnit: StateFlow<com.zeroindex.intake.domain.units.LengthUnit> = settings.settings.map { it.lengthUnit }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.zeroindex.intake.domain.units.LengthUnit.INCHES)
 
-    private val foundLock = kotlinx.coroutines.sync.Mutex()
+    /** The search runs as a background task (notification, survives leaving the screen); this screen only reads its results. */
+    private var currentTask: com.zeroindex.intake.domain.task.BackgroundTask? = null
 
-    /** Each restaurant's picks join the list, ranked with everything already there, as soon as its menu is in. */
-    private val host = NearbySearchHost(
-        scope = viewModelScope, runner = runner, clock = clock, mode = NearbyMode.HEALTHIER,
-        planned = { null },
-        read = { _state.value.nearby },
-        write = { f -> _state.update { it.copy(nearby = f(it.nearby)) } },
-        onEntries = { entries ->
-            foundLock.withLock {
-                val merged = NearbyRanking.mergeMore(_state.value.found, entries) { it.option.key }
-                val ranked = repo.healthierRank(merged)
-                _state.update { it.copy(found = ranked) }
+    init {
+        viewModelScope.launch { results.state.collect { applySnapshot(it) } }
+        viewModelScope.launch {
+            tasks.observe(com.zeroindex.intake.domain.task.TaskKind.NEARBY_SEARCH, com.zeroindex.intake.data.task.NearbySearchTaskRunner.KEY).collect { currentTask = it }
+        }
+    }
+
+    /** Takes what the search has so far. A search that is already running or finished when the screen opens opens the block too. */
+    private fun applySnapshot(s: com.zeroindex.intake.data.task.NearbyRunSnapshot) {
+        val p = s.pipeline
+        if (p.stage != SearchStage.IDLE && !_state.value.open) open()
+        _state.update { st ->
+            if (p.stage == SearchStage.IDLE) {
+                st.copy(found = s.found)
+            } else {
+                st.copy(
+                    found = s.found,
+                    nearby = st.nearby.copy(
+                        pipeline = p,
+                        foundAt = s.finishedAt,
+                        resultCount = p.picks,
+                        costUsd = p.costUsd,
+                        aiPending = if (p.stage == SearchStage.DONE) s.missing.size else 0,
+                        offerAiFallback = p.stage == SearchStage.FAILED && st.nearby.hasKey,
+                        error = if (p.stage == SearchStage.FAILED) p.error else st.nearby.error,
+                    ),
+                )
             }
-        },
-        afterRun = {},
-    )
+        }
+    }
+
+    private fun startTask(request: com.zeroindex.intake.data.nearby.NearbyRequest) {
+        results.begin(request)
+        tasks.start(
+            com.zeroindex.intake.domain.task.TaskKind.NEARBY_SEARCH,
+            com.zeroindex.intake.data.task.NearbySearchTaskRunner.KEY,
+            com.zeroindex.intake.domain.nearby.NearbyTaskText.TITLE,
+            com.zeroindex.intake.data.task.NearbySearchTaskRunner.params(request),
+            replace = true,
+        )
+    }
+
+    private fun startSearch(area: SearchArea.Coordinates) {
+        if (results.state.value.running) return
+        val now = _state.value.nearby
+        startTask(com.zeroindex.intake.data.nearby.NearbyRequest(area, now.budget, NearbyMode.HEALTHIER, now.useAi && now.hasKey, null))
+    }
 
     fun setUseAi(on: Boolean) = _state.update { it.copy(nearby = it.nearby.copy(useAi = on)) }
 
-    fun stopSearch() = host.stop()
+    fun stopSearch() {
+        currentTask?.takeIf { it.isRunning }?.let { tasks.cancel(it.id) }
+        results.stopped(clock.nowMillis())
+    }
 
-    /** The card's "Look up the rest with AI" button: batched AI calls for the restaurants still without a menu. */
-    fun lookUpRest() = host.lookUpRest()
+    /** The card's "Look up the rest with AI" button: batched AI calls for the restaurants still without a menu. Only runs from a tap. */
+    fun lookUpRest() {
+        val snap = results.state.value
+        val request = snap.request ?: return
+        if (snap.running || snap.missing.isEmpty() || !_state.value.nearby.hasKey) return
+        results.onEvent(com.zeroindex.intake.domain.nearby.PipelineEvent.Resume(snap.missing.map { it.osmId }.toSet(), com.zeroindex.intake.data.nearby.NearbySearchRunner.AI_WAITING))
+        tasks.start(
+            com.zeroindex.intake.domain.task.TaskKind.NEARBY_SEARCH,
+            com.zeroindex.intake.data.task.NearbySearchTaskRunner.KEY,
+            com.zeroindex.intake.domain.nearby.NearbyTaskText.TITLE,
+            com.zeroindex.intake.data.task.NearbySearchTaskRunner.params(request.copy(useAi = true)) + (com.zeroindex.intake.data.task.NearbySearchTaskRunner.P_CONTINUE to "1"),
+            replace = true,
+        )
+    }
 
     /** The map service failed and the person tapped "Search with AI instead". */
     fun searchWithAi() {
@@ -166,7 +217,7 @@ class HealthierNearbyViewModel @Inject constructor(
 
     /** One location fix, rounded to about a kilometre, used for this search only. */
     fun searchNearby() {
-        if (host.running) return
+        if (results.state.value.running) return
         _state.update { it.copy(notice = null, nearby = it.nearby.copy(error = null, status = null)) }
         viewModelScope.launch {
             _state.update { it.copy(nearby = it.nearby.copy(pipeline = PipelineState(stage = SearchStage.LOCATING))) }
@@ -175,7 +226,7 @@ class HealthierNearbyViewModel @Inject constructor(
                 _state.update { it.copy(nearby = it.nearby.copy(pipeline = PipelineState(), error = "Could not get a location fix. Try a zip code instead.")) }
                 return@launch
             }
-            host.start(area)
+            startSearch(area)
         }
     }
 
@@ -185,7 +236,7 @@ class HealthierNearbyViewModel @Inject constructor(
      */
     fun searchPostalCode(code: String) {
         val trimmed = code.trim()
-        if (trimmed.length < 3 || host.running) return
+        if (trimmed.length < 3 || results.state.value.running) return
         _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, status = "Looking up that zip code…", error = null)) }
         viewModelScope.launch {
             val place = weather.geocode(trimmed).firstOrNull()
@@ -196,7 +247,7 @@ class HealthierNearbyViewModel @Inject constructor(
                 return@launch
             }
             _state.update { it.copy(nearby = it.nearby.copy(searching = false, status = null)) }
-            host.start(SearchArea.Coordinates(place.lat, place.lon))
+            startSearch(SearchArea.Coordinates(place.lat, place.lon))
         }
     }
 
@@ -206,12 +257,12 @@ class HealthierNearbyViewModel @Inject constructor(
         val shown = _state.value.found.mapNotNull { (it.source as? SwapSource.Found)?.option }.map { NearbyRanking.excludeLine(it.restaurant, it.order) }
         runCatching { finder.search(area, radius, NearbyMode.HEALTHIER, planned = null, exclude = shown) }
             .onSuccess { (options, cost) ->
-                val merged = NearbyRanking.mergeMore(_state.value.found, repo.healthierFound(options)) { it.option.key }
-                val ranked = repo.healthierRank(merged)
+                results.addEntries(repo.healthierFound(options))
+                val ranked = results.state.value.found
                 _state.update {
                     it.copy(
                         found = ranked,
-                        nearby = it.nearby.copy(searching = false, status = null, foundAt = clock.nowMillis(), costUsd = (it.nearby.costUsd ?: 0.0) + cost, resultCount = ranked.size),
+                        nearby = it.nearby.copy(searching = false, status = null, foundAt = clock.nowMillis(), costUsd = (it.nearby.costUsd ?: 0.0) + cost, resultCount = ranked.count { e -> !NearbyPicks.isFlagged(e.option) }),
                     )
                 }
             }
@@ -275,6 +326,7 @@ fun rememberHealthierBlock(
 ): LazyListScope.() -> Unit {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var locationDenied by remember { mutableStateOf(false) }
+    var flaggedOpen by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.refreshPermissions()
         locationDenied = !granted
@@ -332,18 +384,27 @@ fun rememberHealthierBlock(
                     onOpenRadiusSetting = onOpenRadiusSetting,
                 )
             }
+            // Saved options and imported menus show here only for a restaurant that is actually in range: the map search tells
+            // which ones those are. Before a search nothing is known to be nearby, so nothing is listed.
+            val searched = state.nearby.pipeline.placeNames.isNotEmpty() || state.found.isNotEmpty()
+            val nearbyNames = state.nearby.pipeline.placeNames + state.found.mapNotNull { (it.source as? SwapSource.Found)?.option?.restaurant }
+            val (localSafe, localFlagged) = NearbyPicks.split(
+                NearbyPicks.savedNearby(state.local, ::restaurantOf, nearbyNames),
+            ) { it.option }
+            val (foundSafe, foundFlagged) = NearbyPicks.split(state.found) { it.option }
+            val flaggedAll = localFlagged + foundFlagged
             if (state.loading) {
                 item(key = "healthier-loading") { Text("Reading your menus…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else if (state.local.isEmpty()) {
+            } else if (!searched) {
                 item(key = "healthier-empty") {
                     EmptyState(
-                        title = "No imported menus yet",
-                        body = "Import a restaurant menu and its healthier items show up here with no signal. Or search nearby below.",
+                        title = "Search to see options near you",
+                        body = "Your saved options and imported menus show here for the restaurants that are within reach of where you are. Use the search above.",
                     )
                 }
-            } else {
-                item(key = "healthier-local-head") { Text("From your menus and saved options", style = MaterialTheme.typography.titleMedium) }
-                items(state.local, key = { "hl-" + it.option.key }) { e ->
+            } else if (localSafe.isNotEmpty()) {
+                item(key = "healthier-local-head") { Text("Your saved options nearby", style = MaterialTheme.typography.titleMedium) }
+                items(localSafe, key = { "hl-" + it.option.key }) { e ->
                     OptionCard(
                         e.option, planned = null, choosing = state.choosing, saved = e.option.key in state.savedKeys, saveable = false,
                         onChoose = { viewModel.log(e.option.key) }, onSave = {}, chooseLabel = "Log",
@@ -351,9 +412,9 @@ fun rememberHealthierBlock(
                     )
                 }
             }
-            if (state.found.isNotEmpty()) {
+            if (foundSafe.isNotEmpty()) {
                 item(key = "healthier-found-head") { Text("Found nearby", style = MaterialTheme.typography.titleMedium) }
-                items(state.found, key = { "hf-" + it.option.key }) { e ->
+                items(foundSafe, key = { "hf-" + it.option.key }) { e ->
                     OptionCard(
                         e.option, planned = null, choosing = state.choosing, saved = e.option.key in state.savedKeys, saveable = true,
                         onChoose = { viewModel.log(e.option.key) }, onSave = { viewModel.saveForOffline(e.option.key) }, chooseLabel = "Log",
@@ -361,6 +422,37 @@ fun rememberHealthierBlock(
                     )
                 }
             }
+            if (flaggedAll.isNotEmpty()) {
+                item(key = "healthier-flagged-head") {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Contains your allergens", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${flaggedAll.size} ${if (flaggedAll.size == 1) "item" else "items"} shown. Not picks: you can still choose one after a warning, and the warning stays on the entry.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { flaggedOpen = !flaggedOpen }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(if (flaggedOpen) "Hide these items" else "Show these items")
+                        }
+                    }
+                }
+                if (flaggedOpen) {
+                    items(flaggedAll, key = { "hx-" + it.option.key }) { e ->
+                        OptionCard(
+                            e.option, planned = null, choosing = state.choosing, saved = e.option.key in state.savedKeys, saveable = false,
+                            onChoose = { viewModel.log(e.option.key) }, onSave = {}, chooseLabel = "Log",
+                            onOverride = { viewModel.requestOverride(e.option.key) },
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+/** The restaurant an entry is from, for telling whether it is nearby. */
+private fun restaurantOf(e: SwapEntry): String = when (val src = e.source) {
+    is SwapSource.EatOut -> src.option.venueName
+    is SwapSource.Found -> src.option.restaurant
+    else -> ""
 }

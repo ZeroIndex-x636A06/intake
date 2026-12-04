@@ -13,6 +13,7 @@ import com.zeroindex.intake.domain.nearby.RowPhase
 import com.zeroindex.intake.domain.nearby.TravelBudget
 import com.zeroindex.intake.domain.nutrition.Macros
 import com.zeroindex.intake.domain.swap.NearbyMode
+import com.zeroindex.intake.domain.swap.NearbyPicks
 import com.zeroindex.intake.domain.swap.NearbyRanking
 import javax.inject.Inject
 import kotlin.coroutines.coroutineContext
@@ -64,7 +65,7 @@ class NearbySearchRunner @Inject constructor(
             return NearbyRunResult(emptyList())
         }
         val rows = NearbyPipeline.initialRows(places)
-        onEvent(PipelineEvent.Restaurants(rows))
+        onEvent(PipelineEvent.Restaurants(rows, places.flatMap { listOfNotNull(it.displayName, it.name) }.distinct()))
         val work = places.take(NearbyPipeline.MAX_RESTAURANTS)
         val gate = Semaphore(NearbyPipeline.CONCURRENCY)
         val missing = java.util.Collections.synchronizedList(ArrayList<NearbyPlace>())
@@ -176,8 +177,13 @@ class NearbySearchRunner @Inject constructor(
             val options = finder.menuOptionsOfSource(menu.sourceId, place.distanceMiles)
             val entries = options.map(repo::foundEntry)
             val shown = pick(entries, request)
-            if (shown.isNotEmpty()) onEntries(shown)
-            onEvent(PipelineEvent.Menu(key, menu.origin, shown.count { !it.option.blocked }))
+            if (shown.entries.isNotEmpty()) onEntries(shown.entries)
+            onEvent(
+                PipelineEvent.Menu(
+                    key, menu.origin, shown.picks,
+                    items = shown.items, flagged = shown.flagged, safeOther = shown.safeOther, flaggedAllergens = shown.flaggedAllergens,
+                ),
+            )
             return true
         } catch (e: CancellationException) {
             throw e
@@ -187,17 +193,34 @@ class NearbySearchRunner @Inject constructor(
         }
     }
 
-    /** The best few of one restaurant's items, by the mode's own ranking, choosable ones first. */
-    private suspend fun pick(entries: List<SwapEntry>, request: NearbyRequest): List<SwapEntry> {
-        if (entries.isEmpty()) return emptyList()
+    /** What one restaurant's menu gave: the entries to show, and the counts the summary and the row words are made from. */
+    private class Shown(
+        val entries: List<SwapEntry>,
+        val picks: Int,
+        val items: Int,
+        val flagged: Int,
+        val safeOther: Int,
+        val flaggedAllergens: List<String>,
+    )
+
+    /**
+     * One restaurant's items. Healthier mode: the safe items that stand out come first as picks, and a few flagged items
+     * follow so the "Contains your allergens" group has something to show; the counts cover every item read.
+     */
+    private suspend fun pick(entries: List<SwapEntry>, request: NearbyRequest): Shown {
+        if (entries.isEmpty()) return Shown(emptyList(), 0, 0, 0, 0, emptyList())
         return when (request.mode) {
-            NearbyMode.HEALTHIER -> repo.healthierRank(entries).take(PER_RESTAURANT)
+            NearbyMode.HEALTHIER -> {
+                val sel = NearbyPicks.select(repo.healthierScore(entries), { it.option })
+                Shown(sel.picks + sel.flagged, sel.picks.size, sel.itemsRead, sel.flaggedTotal, sel.safeOther, sel.flaggedAllergens)
+            }
             NearbyMode.SWAP_VS_PLANNED -> {
                 val planned = request.planned ?: Macros(kcal = 600.0)
-                entries.sortedWith(
+                val top = entries.sortedWith(
                     compareBy<SwapEntry> { it.option.blocked }
                         .thenByDescending { NearbyRanking.closeness(it.option.macros, planned) },
                 ).take(PER_RESTAURANT)
+                Shown(top, top.count { !it.option.blocked }, entries.size, entries.count { it.option.blocked }, 0, emptyList())
             }
         }
     }

@@ -48,8 +48,12 @@ object TaskNotificationText {
         return "${(f * PERCENT_MAX).toInt()}%"
     }
 
-    fun done(task: BackgroundTask): NotificationSpec =
-        NotificationSpec(title = task.title, text = task.summary ?: "Done", ongoing = false)
+    fun done(task: BackgroundTask): NotificationSpec = NotificationSpec(
+        // "Searching nearby restaurants…" is the running title; once it has finished it says so.
+        title = if (task.kind == TaskKind.NEARBY_SEARCH) "Nearby search finished" else task.title,
+        text = task.summary ?: "Done",
+        ongoing = false,
+    )
 
     fun failed(task: BackgroundTask): NotificationSpec = NotificationSpec(
         title = "${task.kind.label} failed",

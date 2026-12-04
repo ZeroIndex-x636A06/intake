@@ -21,7 +21,10 @@ enum class TaskKind(
     BACKUP_APPLY("backup_apply", "Importing backup", resumable = false),
     VIDEO_DOWNLOAD("video_download", "Video download", resumable = true),
     TRANSCRIPT("transcript", "Video captions", resumable = true),
-    VIDEO_WORKOUT_AI("video_workout_ai", "Workout draft", resumable = false);
+    VIDEO_WORKOUT_AI("video_workout_ai", "Workout draft", resumable = false),
+
+    /** "Find healthier options nearby": the map search and every restaurant's menu. May call AI only when the person turned it on, so never repeated by itself. */
+    NEARBY_SEARCH("nearby_search", "Nearby search", resumable = false);
 
     companion object {
         fun fromKey(key: String?): TaskKind? = entries.firstOrNull { it.key == key }
@@ -107,6 +110,7 @@ sealed interface TaskOutcome {
 object TaskLink {
     const val MENU_SOURCES = "menu"
     const val BACKUP = "backup"
+    const val NEARBY = "nearby"
     private const val MENU_REVIEW = "menu-review:"
     private const val MAKE_WORKOUT = "make-workout:"
     private const val VIDEO = "video:"
@@ -116,6 +120,7 @@ object TaskLink {
         data object MenuSources : Destination
         data class MenuReview(val sourceId: String) : Destination
         data object Backup : Destination
+        data object Nearby : Destination
         data class Video(val videoId: String) : Destination
         data class Workout(val sessionId: String) : Destination
         data class MakeWorkout(val videoId: String) : Destination
@@ -131,6 +136,7 @@ object TaskLink {
         link == MENU_SOURCES -> Destination.MenuSources
         link.startsWith(MENU_REVIEW) -> link.removePrefix(MENU_REVIEW).takeIf { it.isNotBlank() }?.let(Destination::MenuReview)
         link == BACKUP -> Destination.Backup
+        link == NEARBY -> Destination.Nearby
         link.startsWith(WORKOUT) -> link.removePrefix(WORKOUT).takeIf { it.isNotBlank() }?.let(Destination::Workout)
         link.startsWith(VIDEO) -> link.removePrefix(VIDEO).takeIf { it.isNotBlank() }?.let(Destination::Video)
         link.startsWith(MAKE_WORKOUT) -> link.removePrefix(MAKE_WORKOUT).takeIf { it.isNotBlank() }?.let(Destination::MakeWorkout)
@@ -143,5 +149,6 @@ object TaskLink {
         TaskKind.BACKUP_EXPORT, TaskKind.BACKUP_READ, TaskKind.BACKUP_APPLY -> BACKUP
         TaskKind.VIDEO_DOWNLOAD -> video(key)
         TaskKind.TRANSCRIPT, TaskKind.VIDEO_WORKOUT_AI -> makeWorkout(key)
+        TaskKind.NEARBY_SEARCH -> NEARBY
     }
 }
