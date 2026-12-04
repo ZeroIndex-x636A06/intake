@@ -335,8 +335,9 @@ internal fun OptionCard(
                 AllergenChip(o.allergen, label = if (o.allergen == com.zeroindex.intake.domain.swap.SwapAllergen.CLEAR) "Fits your allergens" else o.allergenReason)
             }
             if (blocked) {
+                // The chip above already names what it contains; this line says only what choosing does, so no term is said twice.
                 Text(
-                    "${SwapSections.blockedReason(o)}. You can still choose it after a warning; the warning stays on the entry.",
+                    "You can still choose it after a warning; the warning stays on the entry.",
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurfaceVariant,
                 )
@@ -522,12 +523,9 @@ internal fun NearbyCard(
                     if (!nearby.hasKey) TextButton(onClick = onOpenAiSettings) { Text("Open AI settings") }
                 }
             }
-            if (pipeline.stage == SearchStage.DONE && pipeline.rows.isNotEmpty() && pipeline.picks == 0 && !nearby.searching) {
-                EmptyState(
-                    title = "No picks from these restaurants",
-                    body = "${pipeline.withoutMenu} of ${pipeline.rows.size} had no menu that could be read without AI. " +
-                        "Turn on the AI switch above, or import a menu in Menu import. Saved options above still work.",
-                )
+            if (!nearby.searching) {
+                // The reason comes from the counts, so it can never contradict the summary line above it.
+                NearbyPipeline.emptyReason(pipeline)?.let { EmptyState(title = it.title, body = it.body) }
             }
             if (nearby.foundAt != null && nearby.error == null && !nearby.searching && pipeline.stage == SearchStage.IDLE && nearby.resultCount == 0) {
                 EmptyState(title = "Nothing found", body = "No option within ${nearby.budget.label} fit. Saved options above still work.")

@@ -23,6 +23,8 @@ import com.zeroindex.intake.ui.addfood.recipeRowAllergenOf
 import com.zeroindex.intake.domain.swap.SwapKind
 import com.zeroindex.intake.domain.swap.SwapMath
 import com.zeroindex.intake.domain.swap.SwapOption
+import com.zeroindex.intake.domain.swap.SwapReason
+import com.zeroindex.intake.domain.swap.NearbyPicks
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -161,7 +163,7 @@ class SwapRepository @Inject constructor(
                 key = "eatout:${o.id}", title = o.whatToOrder, subtitle = "Saved eat-out · ${o.venueName} · works offline",
                 kind = SwapKind.SAVED_EAT_OUT,
                 macros = Macros(o.estimatedKcal.toDouble(), o.estimatedProtein.toDouble(), o.estimatedCarbs.toDouble(), o.estimatedFat.toDouble()),
-                estimate = true, allergen = verdict, allergenReason = reasonFor(verdict, terms) ?: "Check with the restaurant",
+                estimate = true, allergen = verdict, allergenReason = SwapReason.of(verdict, live) ?: reasonFor(verdict, terms) ?: "Check with the restaurant",
                 matchedAllergens = live.contains.map { it.allergen }.distinct(), evidence = live.contains.map { it.reason }.distinct().ifEmpty { terms },
             ),
             SwapSource.EatOut(o),
@@ -179,7 +181,7 @@ class SwapRepository @Inject constructor(
                 key = o.key, title = o.order, subtitle = listOfNotNull(o.restaurant, o.distanceMiles?.let { "%.1f mi".format(java.util.Locale.US, it) }).joinToString(" · "),
                 kind = SwapKind.NEARBY, macros = o.macros, estimate = true,
                 allergen = if (unknown) SwapAllergen.CHECK_LABEL else verdict,
-                allergenReason = if (unknown) "Check with the restaurant" else reasonFor(verdict, terms),
+                allergenReason = if (unknown) "Check with the restaurant" else SwapReason.of(verdict, o.scan) ?: reasonFor(verdict, terms),
                 matchedAllergens = o.scan.contains.map { it.allergen }.distinct(), evidence = o.scan.contains.map { it.reason }.distinct(),
             ),
             SwapSource.Found(o),
@@ -195,7 +197,7 @@ class SwapRepository @Inject constructor(
         val unknown = o.nameOnly && scanVerdict == SwapAllergen.CLEAR
         val verdict = if (unknown) SwapAllergen.CHECK_LABEL else scanVerdict
         val terms = (o.scan.contains + o.scan.mayContain + o.scan.checkLabel).map { it.matchedTerm }.distinct()
-        val reason = if (unknown) "Ingredients not listed: check with the restaurant" else reasonFor(verdict, terms)
+        val reason = if (unknown) "Ingredients not listed: check with the restaurant" else SwapReason.of(verdict, o.scan) ?: reasonFor(verdict, terms)
         return SwapEntry(
             SwapOption(
                 key = o.key, title = o.order, subtitle = "Imported menu · ${o.restaurant} · works offline",
@@ -229,8 +231,19 @@ class SwapRepository @Inject constructor(
      * first. Values a source did not give stay unknown; they are never counted as zero.
      */
     suspend fun healthierRank(entries: List<SwapEntry>): List<SwapEntry> {
+        val scored = healthierScore(entries)
+        // An option that stands out for nothing is not a healthier pick. A flagged one stays, so its warning is still seen,
+        // but it is ordered after every safe one.
+        val kept = scored.filter { NearbyPicks.isFlagged(it.option) || it.option.reason != null }
+        val order = NearbyRanking.orderHealthier(kept.map { it.option }).map { it.key }
+        val byKey = kept.associateBy { it.option.key }
+        return order.mapNotNull(byKey::get)
+    }
+
+    /** Every entry with its healthier score and reason set (the reason is null when nothing about it stands out). Nothing is dropped. */
+    suspend fun healthierScore(entries: List<SwapEntry>): List<SwapEntry> {
         val left = finder.remaining()
-        val scored = entries.map { e ->
+        return entries.map { e ->
             val n = when (val src = e.source) {
                 is SwapSource.Found -> src.option.nutrition
                 else -> MealNutrition(e.option.macros.kcal, e.option.macros.protein)
@@ -238,11 +251,6 @@ class SwapRepository @Inject constructor(
             val h = NearbyRanking.healthier(n, left.kcalRemaining, left.proteinRemaining)
             e.copy(option = e.option.copy(score = h.score, reason = h.reason.takeIf { h.standout }))
         }
-        // An option that stands out for nothing is not a healthier pick. A blocked one stays, so its warning is still seen.
-        val kept = scored.filter { it.option.blocked || it.option.reason != null }
-        val order = NearbyRanking.orderHealthier(kept.map { it.option }).map { it.key }
-        val byKey = kept.associateBy { it.option.key }
-        return order.mapNotNull(byKey::get)
     }
 
     /**

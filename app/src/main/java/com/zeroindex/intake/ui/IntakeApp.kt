@@ -157,6 +157,8 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
                         messages.requestReview(destination.sourceId)
                         navController.navigate(Route.MenuSources) { launchSingleTop = true }
                     }
+                    is com.zeroindex.intake.domain.task.TaskLink.Destination.Nearby ->
+                        navController.navigate(Route.EatingOut) { launchSingleTop = true }
                     is com.zeroindex.intake.domain.task.TaskLink.Destination.Backup ->
                         navController.navigate(Route.SettingsGroup("sync")) { launchSingleTop = true }
                     is com.zeroindex.intake.domain.task.TaskLink.Destination.Video ->

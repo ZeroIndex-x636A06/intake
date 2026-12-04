@@ -132,10 +132,10 @@ object NearbyRanking {
         return existing + fresh.filter { key(it) !in seen }
     }
 
-    /** Options that can be chosen first, healthiest first; blocked ("contains") ones last, in the same order. */
+    /** Safe options first, healthiest first; flagged ("contains" / "may contain") ones last, in the same order. */
     fun orderHealthier(options: List<SwapOption>): List<SwapOption> =
         options.sortedWith(
-            compareBy<SwapOption> { it.blocked }
+            compareBy<SwapOption> { NearbyPicks.isFlagged(it) }
                 .thenByDescending { it.score ?: 0.0 }
                 .thenBy { it.title.lowercase() },
         )
