@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
 import com.zeroindex.intake.domain.ai.SavedHunt
 import com.zeroindex.intake.domain.ai.SavedHuntQuery
@@ -44,7 +46,6 @@ import com.zeroindex.intake.ui.components.FormRow
 import com.zeroindex.intake.ui.components.LabeledField
 import com.zeroindex.intake.ui.components.LoadingState
 import com.zeroindex.intake.ui.components.LockChip
-import com.zeroindex.intake.ui.components.PrivacyTag
 import com.zeroindex.intake.ui.components.ResultCard
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -104,6 +105,7 @@ fun RecipeHunterScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<HuntedRecipe?>(null) }
     var showRemoved by remember { mutableStateOf(false) }
+    var aiInfo by remember { mutableStateOf(false) }
     val pad = PaddingValues(
         top = contentPadding.calculateTopPadding(),
         bottom = contentPadding.calculateBottomPadding() + 24.dp,
@@ -133,32 +135,31 @@ fun RecipeHunterScreen(
                 if (q.avoidedAllergens.isEmpty()) "Find recipes that fit your macros." else
                     "Find recipes that fit your macros and your ${q.avoidedAllergens.joinToString(" and ")} allergy.",
             )
-            LineButton(onClick = onOpenImport, modifier = Modifier.fillMaxWidth()) {
-                Text("Have a link? Import it with no AI")
+            TextButton(onClick = onOpenImport, modifier = Modifier.heightIn(min = 40.dp)) {
+                Text("Have a link? Import it with no AI", style = MaterialTheme.typography.labelLarge)
             }
             IntakeCard {
                 FormRow(
                     left = { m ->
-                        Num("Protein per serving · at least (g)", q.minProteinPerServing, m) { v ->
+                        Num("Protein, min (g)", q.minProteinPerServing, m) { v ->
                             viewModel.updateQuery { it.copy(minProteinPerServing = v) }
                         }
                     },
                     right = { m ->
-                        Num("Calories · no more than", q.maxKcalPerServing, m) { v ->
+                        Num("Calories, max", q.maxKcalPerServing, m) { v ->
                             viewModel.updateQuery { it.copy(maxKcalPerServing = v) }
                         }
                     },
                 )
                 FormRow(
                     left = { m -> Num("Servings", q.servings, m) { v -> viewModel.updateQuery { it.copy(servings = v ?: 4) } } },
-                    right = { m -> Num("Max prep time · minutes", q.maxMinutes, m) { v -> viewModel.updateQuery { it.copy(maxMinutes = v) } } },
+                    right = { m -> Num("Prep time, max (min)", q.maxMinutes, m) { v -> viewModel.updateQuery { it.copy(maxMinutes = v) } } },
                 )
                 Spacer(Modifier.height(8.dp))
                 Eyebrow("Cuisine")
-                FlowRow(
-                    modifier = Modifier.padding(top = 5.dp),
+                Row(
+                    modifier = Modifier.padding(top = 5.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     CUISINES.forEach { c ->
                         ChoiceChip(
@@ -187,31 +188,43 @@ fun RecipeHunterScreen(
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 SwitchRow(
-                    title = "Use AI to read pages the phone can't",
-                    subtitle = "Off by default. Sends the text of a page this phone cannot read to OpenRouter to copy out its recipe, " +
-                        "about ${usd(RecipeHunter.ASSUMED_AI_READ_USD)} a page and at most ${RecipeHunter.MAX_AI_READS_PER_RUN} pages a search. " +
-                        "It counts in the cost and cap below. Those recipes are labelled “Read by AI” and still need a look at the original page.",
+                    title = "Let AI read pages the phone can't",
+                    subtitle = null,
                     on = q.aiReadPages,
                     onToggle = { viewModel.updateQuery { it.copy(aiReadPages = !it.aiReadPages) } },
                     onLabel = "On",
                     offLabel = "Off",
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                TextButton(onClick = { aiInfo = true }, modifier = Modifier.heightIn(min = 40.dp)) {
+                    Icon(IntakeIcons.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("How AI page reading works", style = MaterialTheme.typography.labelMedium)
+                }
                 Button(
                     onClick = viewModel::hunt,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp),
                 ) { Text("Search recipes") }
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PrivacyTag(if (q.aiReadPages) "Sends goals and some page text to OpenRouter" else "Sends goals to OpenRouter")
-                }
                 Text(
-                    "About ${usd(HuntPolicy().capUsd)} at most per search" +
-                        (if (q.aiReadPages) ", AI page reading included" else "") +
-                        ", and you see the running cost. Ingredients are checked on this phone.",
+                    "Up to ${usd(HuntPolicy().capUsd)} per search" + (if (q.aiReadPages) " with AI reading" else "") +
+                        ", sent to OpenRouter. Ingredients are checked on this phone.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 8.dp),
                 )
+            }
+            if (aiInfo) {
+                ModalBottomSheet(onDismissRequest = { aiInfo = false }, sheetState = rememberModalBottomSheetState()) {
+                    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("AI page reading", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Off by default. Sends the text of a page this phone cannot read to OpenRouter to copy out its recipe, " +
+                                "about ${usd(RecipeHunter.ASSUMED_AI_READ_USD)} a page and at most ${RecipeHunter.MAX_AI_READS_PER_RUN} pages a search. " +
+                                "It counts in the cost and cap. Those recipes are labelled \u201cRead by AI\u201d and still need a look at the original page.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
             }
             RecentSearches(state.recent, canRunAgain = true, onOpen = viewModel::openRecent, onRunAgain = viewModel::runAgain, onDelete = viewModel::deleteRecent)
         }

@@ -28,12 +28,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import com.zeroindex.intake.ui.components.GhostButton
 import com.zeroindex.intake.ui.components.IconCircleButton
 import com.zeroindex.intake.ui.theme.IconSize
 import com.zeroindex.intake.ui.theme.IntakeIcons
 import com.zeroindex.intake.ui.theme.IntakeShape
 import com.zeroindex.intake.ui.theme.IntakeSpacing
+import com.zeroindex.intake.ui.theme.intake
 import androidx.compose.ui.unit.dp
 import com.zeroindex.intake.domain.nutrition.NutritionDay
 import java.time.LocalDate
@@ -81,7 +81,17 @@ internal fun DaySwitcher(
             enabled = canGoNext,
         )
         if (!isToday) {
-            GhostButton(onClick = onToday) { Text("Today", style = MaterialTheme.typography.labelLarge) }
+            Surface(
+                onClick = onToday,
+                color = MaterialTheme.intake.soft,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = IntakeShape.Pill,
+                modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = "Jump to today" },
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Today", style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
     }
 }

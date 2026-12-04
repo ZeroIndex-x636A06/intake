@@ -19,7 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,7 +61,6 @@ import com.zeroindex.intake.ui.components.ListDivider
 import com.zeroindex.intake.ui.components.SandNote
 import com.zeroindex.intake.ui.components.SectionLine
 import com.zeroindex.intake.ui.components.heroMuted
-import com.zeroindex.intake.ui.motion.MoreDetail
 import com.zeroindex.intake.ui.theme.IconSize
 import com.zeroindex.intake.ui.theme.IntakeIcons
 import com.zeroindex.intake.ui.theme.intake
@@ -66,10 +70,8 @@ import kotlinx.coroutines.delay
  * The one Allergens screen (IA v5 3g and round 3, R3-3), in this order:
  *  1. status ("Dairy · strict") and the Avoid / Strict choice, on a dark hero;
  *  2. your allergens, with the switch for each;
- *  3. keywords (tap an allergen to manage its keywords);
- *  4. check-the-label foods;
- *  5. the hidden-ingredient reference, collapsed per allergen;
- *  6. recently flagged items.
+ *  3. a Details sheet (keywords, check-the-label words, hidden-ingredient reference);
+ *  4. recently flagged items. Every allergen is listed; search only filters.
  *
  * It merges the old My allergens and Allergen reference. The warning sheet inside Log food is unchanged, and a model or
  * an import can only raise a warning, never clear one. Allergens is the one stated exception to "settings live in
@@ -89,6 +91,7 @@ fun AllergensScreen(
     val ref by reference.uiState.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         if (message != null) {
@@ -168,7 +171,7 @@ fun AllergensScreen(
         }
         item(key = "find") {
             Column {
-                LabeledField(label = "Add an allergen", value = query, onValueChange = { query = it }, placeholder = "Search the list")
+                LabeledField(label = "Find an allergen", value = query, onValueChange = { query = it }, placeholder = "Filter the list")
                 LineButton(
                     onClick = { adding = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp),
@@ -179,7 +182,7 @@ fun AllergensScreen(
                 }
             }
         }
-        val shownOthers = others.take(if (query.isBlank()) 6 else 40)
+        val shownOthers = others
         if (shownOthers.isNotEmpty()) {
             item(key = "others") {
                 ListCard {
@@ -190,52 +193,10 @@ fun AllergensScreen(
                 }
             }
         }
-        if (query.isBlank() && others.size > 6) {
-            item(key = "more") { Text("Search to find the other ${others.size - 6}.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-
-        // 3. Keywords
-        item(key = "keywords-head") { SectionLine("Keywords", note = "Tap an allergen to see and edit the words that flag it") }
-        item(key = "keywords") {
-            val withKeywords = all.filter { it.avoided || it.isCustom }
-            IntakeCard {
-                if (withKeywords.isEmpty()) {
-                    Text("Turn on an allergen to see its keywords.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        withKeywords.forEach { a ->
-                            ChoiceChip("${a.displayName} · ${a.keywordCount}", selected = false, onClick = { onOpenAllergen(a.key) })
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Check the label
-        if (ref.checkLabelByReason.isNotEmpty()) {
-            item(key = "label-head") { SectionLine("Check the label", note = "Nothing is blocked, you are reminded to read the pack") }
-            item(key = "label") {
-                IntakeCard {
-                    ref.checkLabelByReason.forEach { (reason, terms) ->
-                        Text(reason, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-                        Text(terms.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-
-        // 5. Hidden-ingredient reference
-        item(key = "ref-head") { SectionLine("Hidden-ingredient reference", note = "Every term means it is present, whatever the front of the pack says") }
-        ref.aliasesByAllergen.forEach { (allergen, terms) ->
-            item(key = "ref-$allergen") {
-                MoreDetail(title = "${allergen.replaceFirstChar { it.uppercase() }} · ${terms.size} terms") {
-                    Text(
-                        terms.joinToString(", "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
+        // 3. Details: keywords, check-the-label words and the hidden-ingredient reference live in a sheet
+        item(key = "details") {
+            LineButton(onClick = { details = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Details: keywords, label words, hidden ingredients")
             }
         }
 
@@ -270,6 +231,10 @@ fun AllergensScreen(
         }
     }
 
+    if (details) {
+        AllergenDetailsSheet(all = all, ref = ref, onOpenAllergen = { details = false; onOpenAllergen(it) }, onDismiss = { details = false })
+    }
+
     if (adding) {
         AddAllergenDialog(
             initial = query.trim(),
@@ -279,6 +244,46 @@ fun AllergensScreen(
                 viewModel.createAllergen(name) { onOpenAllergen(it) }
             },
         )
+    }
+}
+
+/** The sheet behind "Details": the keyword count per allergen (tap to edit), the check-the-label words and the hidden-ingredient terms. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AllergenDetailsSheet(
+    all: List<AllergenListItem>,
+    ref: AllergenReferenceUiState,
+    onOpenAllergen: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Details", style = MaterialTheme.typography.titleLarge)
+            SectionLine("Keywords", note = "Tap an allergen to edit the words that flag it")
+            val withKeywords = all.filter { it.avoided || it.isCustom }
+            if (withKeywords.isEmpty()) {
+                Text("Turn on an allergen to see its keywords.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    withKeywords.forEach { a -> ChoiceChip("${a.displayName} · ${a.keywordCount}", selected = false, onClick = { onOpenAllergen(a.key) }) }
+                }
+            }
+            if (ref.checkLabelByReason.isNotEmpty()) {
+                SectionLine("Check the label", note = "You are reminded to read the pack")
+                ref.checkLabelByReason.forEach { (reason, terms) ->
+                    Text(reason, style = MaterialTheme.typography.labelLarge)
+                    Text(terms.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            SectionLine("Hidden ingredients", note = "Each term means it is present")
+            ref.aliasesByAllergen.forEach { (allergen, terms) ->
+                Text("${allergen.replaceFirstChar { it.uppercase() }} · ${terms.size} terms", style = MaterialTheme.typography.labelLarge)
+                Text(terms.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

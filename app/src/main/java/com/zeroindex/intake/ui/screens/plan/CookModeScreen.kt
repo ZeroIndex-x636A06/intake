@@ -28,6 +28,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -97,6 +98,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
@@ -108,7 +111,12 @@ class CookModeViewModel @Inject constructor(
     private val estimator: RecipeNutritionEstimator,
     private val foodLog: FoodLogRepository,
     private val messages: AppMessages,
+    settings: com.zeroindex.intake.data.settings.SettingsRepository,
 ) : ViewModel() {
+    /** The rest-end sound from Settings, played when a cook timer finishes. */
+    val restSound: StateFlow<com.zeroindex.intake.domain.training.RestSound> = settings.settings
+        .map { it.restEndSound }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.zeroindex.intake.domain.training.RestSound.DEFAULT)
     private val _ingredients = MutableStateFlow<List<IngredientView>>(emptyList())
     val ingredients: StateFlow<List<IngredientView>> = _ingredients.asStateFlow()
     private val _recipe = MutableStateFlow<RecipeEntity?>(null)
@@ -189,6 +197,7 @@ fun CookModeScreen(
     val recipe by viewModel.recipe.collectAsStateWithLifecycle()
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val ingredients by viewModel.ingredients.collectAsStateWithLifecycle()
+    val restSound by viewModel.restSound.collectAsStateWithLifecycle()
 
     // The screen stays on only while cook mode is showing.
     val view = LocalView.current
@@ -218,7 +227,7 @@ fun CookModeScreen(
                 BigButton("Close", onClose, Modifier.fillMaxWidth(), primary = true)
             }
         } else {
-            CookPager(recipe!!, steps, ingredients, onClose, onFinished = { finished = true })
+            CookPager(recipe!!, steps, ingredients, restSound, onClose, onFinished = { finished = true })
         }
     }
     }
@@ -261,6 +270,7 @@ private fun CookPager(
     recipe: RecipeEntity,
     steps: List<String>,
     ingredients: List<IngredientView>,
+    restSound: com.zeroindex.intake.domain.training.RestSound,
     onClose: () -> Unit,
     onFinished: () -> Unit,
 ) {
@@ -294,7 +304,7 @@ private fun CookPager(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsDenied = !granted
         // The timer runs either way; only the notification is lost.
-        waiting?.let { (id, label, seconds) -> CookTimerService.start(context, id, label, seconds) }
+        waiting?.let { (id, label, seconds) -> CookTimerService.start(context, id, label, seconds, restSound) }
         waiting = null
     }
     fun startTimer(id: String, label: String, seconds: Int) {
@@ -306,7 +316,7 @@ private fun CookPager(
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             if (needsAsk) notificationsDenied = true
-            CookTimerService.start(context, id, label, seconds)
+            CookTimerService.start(context, id, label, seconds, restSound)
         }
     }
 
@@ -474,15 +484,16 @@ private fun Checklist(
                     }
                 }
             }
-            // The list is cut off at its height: say so while there is more below, so no row looks like the last one.
-            if (listScroll.canScrollForward) {
-                Text(
-                    "More ingredients below",
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
+            // The list is cut off at its height: say so while there is more below, so no row looks like the last one. The hint's
+            // line is always reserved and only its text fades: removing it at the bottom shrank the card by a line, which
+            // pulled everything under the checklist upwards (the "pop" at the end of the list).
+            val hintAlpha = if (listScroll.canScrollForward) 1f else 0f
+            Text(
+                "More ingredients below",
+                fontSize = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = hintAlpha },
+            )
         }
     }
 }
