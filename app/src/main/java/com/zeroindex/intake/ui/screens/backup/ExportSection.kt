@@ -92,8 +92,7 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
                 TextButton(onClick = viewModel::cancelExport) { Text("Cancel export") }
             }
             Text(
-                "Everything, deleted rows included, as one file. Importing merges by last change and shows what will change " +
-                    "before anything is written. Last export: " + (lastExport?.let(::at) ?: "never") + ".",
+                "Everything in one file. Importing shows what will change before anything is written. Last export: " + (lastExport?.let(::at) ?: "never") + ".",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -135,7 +134,7 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
         // Outside the card, at the same inset as the other Settings switches, so its switch lines up with them.
         SettingRow(
             title = "Include progress photos in the export",
-            subtitle = "Off by default. The JSON file carries only each photo's date and angle. With this on you can also save " +
+            subtitle = "Off by default. With this on you can also save " +
                 "the photo files as a zip. Photos are never synced or uploaded.",
         ) { IntakeSwitch(checked = includePhotos, onCheckedChange = viewModel::setIncludePhotos) }
         if (includePhotos) {

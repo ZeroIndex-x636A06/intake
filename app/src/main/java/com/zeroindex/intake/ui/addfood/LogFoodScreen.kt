@@ -513,8 +513,7 @@ private fun SearchTab(
     if (creating) {
         CreateFoodForm(
             heading = "Create a food or drink",
-            note = "Enter the numbers for one serving as they appear on the label. They are " +
-                "stored per 100 g (per 100 ml for a drink) so any portion works later.",
+            note = "Enter the numbers for one serving as they appear on the label.",
             initialName = field.text.toString().trim(),
             portionUnit = state.portionUnit,
             initialDrink = state.queryMatchesDrinks && state.localResults.isEmpty() && state.refResults.isEmpty(),
@@ -851,8 +850,7 @@ private fun MyFoodsTab(
         CreateFoodForm(
             heading = "New food or drink",
             initialDrink = startWithDrinkForm,
-            note = "Enter the numbers for one serving as they appear on the label. They are " +
-                "stored per 100 g (per 100 ml for a drink) so any portion works later.",
+            note = "Enter the numbers for one serving as they appear on the label.",
             portionUnit = state.portionUnit,
             onCancel = { creating = false; onFormClosed() },
             onCreate = { form ->
@@ -899,7 +897,7 @@ private fun MyFoodsTab(
                     EmptyState(
                         title = if (needle.isEmpty()) "Nothing here yet" else "No match",
                         body = if (needle.isEmpty()) {
-                            "Every food you search for, scan or create is kept here, and the ones you star. A drink that is in no database, such as a creamer, is made here too. Enter your regular 40 or so once and the food database stops being the problem."
+                            "Foods you search for, scan or create appear here, and the ones you star."
                         } else {
                             "None of your foods or drinks match \"$filter\"."
                         },
@@ -1013,7 +1011,7 @@ private fun BarcodeTab(
         CreateFoodForm(
             heading = "Add this product",
             note = (if (pendingManual.isNotBlank()) "Barcode $pendingManual. " else "") +
-                "The barcode is kept with it, so the next scan of this item resolves instantly.",
+                "Next time you scan this barcode it is found straight away.",
             portionUnit = state.portionUnit,
             onCancel = { manualFor = null },
             onCreate = { form ->

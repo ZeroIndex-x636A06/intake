@@ -665,7 +665,7 @@ private fun NoKeyCard(
         IntakeCard {
             Text("Videos use YouTube and your own free key", style = MaterialTheme.typography.titleLarge)
             Text(
-                "The key lets Intake search YouTube for you. It is stored encrypted on this phone and sent only to YouTube, and a free one allows about 100 searches a day. Intake downloads a video only if you turn on Offline downloads and direct playback in Settings > Videos (off by default); otherwise it plays through YouTube's own player.",
+                "The key lets Intake search YouTube for you. It is sent only to YouTube, and a free one allows about 100 searches a day. Intake downloads a video only if you turn on Offline downloads and direct playback in Settings > Videos (off by default); otherwise it plays through YouTube's own player.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),

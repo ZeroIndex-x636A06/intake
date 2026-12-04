@@ -196,8 +196,7 @@ fun FocusCard(
             }
             StatusPill(if (focus.onTrack) "On track" else "Next", tone = if (focus.onTrack) PillTone.Ok else PillTone.Wait)
             InfoTip(
-                text = "Intake picks one thing from fixed rules, in this order: a waiting check-in, a missing weigh-in, " +
-                    "protein far behind in the evening, today's workout, water behind, then your baseline week. No AI is used.",
+                text = "Picked from fixed rules based on what needs attention most today. No AI is used.",
                 label = "One thing to do today",
             )
         }

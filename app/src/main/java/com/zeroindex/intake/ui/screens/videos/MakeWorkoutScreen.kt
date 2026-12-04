@@ -169,8 +169,8 @@ fun MakeWorkoutScreen(
                         )
                         state.directOn -> {
                             Text(
-                                "Reads what the video says: Intake asks YouTube for the captions from this phone (using yt-dlp, no API key), finds the exercises, " +
-                                    "the sets, reps and times said, and the moment each one starts. The captions stay on this phone. Nothing goes to AI unless you tap Improve with AI below.",
+                                "Reads what the video says: Intake gets the captions from YouTube, finds the exercises, " +
+                                    "the sets, reps and times said, and when each one starts. The captions stay on this phone. Nothing goes to AI unless you tap Improve with AI below.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),

@@ -121,10 +121,10 @@ fun SettingControl(
             HEALTH_FAMILIES.any { id.startsWith(it) } -> HealthControl(id)
             else -> when (id) {
                 // ---- Appearance and units ----
-                "weightUnit" -> SettingRow("Weight", "Display unit. Stored in kg whatever you pick.", stackOnLargeFont = true) {
+                "weightUnit" -> SettingRow("Weight", "Display unit.", stackOnLargeFont = true) {
                     Segmented(WeightUnit.entries.map { it.label }, WeightUnit.entries.indexOf(s.weightUnit), { viewModel.setWeightUnit(WeightUnit.entries[it]) })
                 }
-                "lengthUnit" -> SettingRow("Length", "Display unit. Stored in cm whatever you pick.", stackOnLargeFont = true) {
+                "lengthUnit" -> SettingRow("Length", "Display unit.", stackOnLargeFont = true) {
                     Segmented(LengthUnit.entries.map { it.label }, LengthUnit.entries.indexOf(s.lengthUnit), { viewModel.setLengthUnit(LengthUnit.entries[it]) })
                 }
                 "volumeUnit" -> SettingRow("Drinks and water", "Display unit for drinks, water and quick sizes.", stackOnLargeFont = true) {
@@ -198,7 +198,7 @@ fun SettingControl(
                         }
                     }
                 }
-                "recalc" -> SettingRow("Recalculate from my data", "Runs the target maths again with today's weight trend.") {
+                "recalc" -> SettingRow("Recalculate from my data", "Works your targets out again from your latest data.") {
                     OutlinedButton(onClick = viewModel::recalculateTargetFromTdee, shape = IntakeShape.Chip) { Text("Recalculate now") }
                 }
                 "allowBelowFloor" -> SwitchSetting("Allow calories below the floor", "Normally never below 1.1 x calories at rest.", s.profile.allowBelowFloor) { v -> viewModel.updateProfile { it.copy(allowBelowFloor = v) } }
@@ -256,21 +256,21 @@ fun SettingControl(
                 "samsungNowBar" -> if (nowBarAvailable()) {
                     SwitchSetting(
                         "Show workout in the Now Bar",
-                        "Samsung only shows chosen apps there. With this on, Intake's workout appears in the Now Bar and status bar, but One UI labels it Gemini Intelligence.",
+                        "Shows your running workout in Samsung's Now Bar and status bar. Samsung labels it Gemini Intelligence.",
                         s.samsungNowBar, viewModel::setSamsungNowBar,
                     )
                 }
                 "keepAwake" -> SwitchSetting("Keep the screen on during a workout", "Stops the screen locking between sets while a workout is open.", s.keepScreenAwake, viewModel::setKeepScreenAwake)
                 "effortScale" -> ChipSetting(
                     "Rate effort on each set",
-                    "RIR is reps in reserve: 2 means 2 left in the tank. RPE is the 6 to 10 scale: 8 is the same set. Both are saved the same way. Off by default.",
+                    "RIR is reps in reserve: 2 means 2 left in the tank. RPE is the 6 to 10 scale: 8 is the same set. Off by default.",
                     com.zeroindex.intake.domain.training.EffortScale.entries, s.effortScale, { it.label },
                 ) { viewModel.setEffortScale(it) }
                 "barWeight" -> NumberSetting("Bar weight", "Used for the plate maths.", UnitConverter.round(s.weightUnit.fromKg(s.barWeightKg), 1), s.weightUnit.label, 0.0..60.0) { viewModel.setBarWeightKg(s.weightUnit.toKg(it)) }
                 "plates" -> PlatesRow(s.availablePlatesKg, s.weightUnit, viewModel::setPlates)
                 "oneRepMaxFormula" -> ChipSetting(
                     "Estimated 1RM formula",
-                    "Every estimated max in Intake uses this one: the log, records, the calculators and the progression percentages. ${s.oneRepMaxFormula.description}.",
+                    "Used for every estimated max. ${s.oneRepMaxFormula.description}.",
                     com.zeroindex.intake.domain.training.OneRepMaxFormula.entries.toList(),
                     s.oneRepMaxFormula,
                     { it.label },
@@ -399,7 +399,7 @@ fun SettingControl(
                     if (steps) com.zeroindex.intake.ui.screens.videos.KeySteps(Modifier.padding(bottom = 10.dp))
                     KeyField(
                     title = "YouTube Data API key", has = state.keys.hasYoutubeKey,
-                    hint = "Videos need internet and your own free key. It is sent only to YouTube. The free quota allows about 100 searches a day; results are kept on this phone to save it.",
+                    hint = "Videos need internet and your own free key. It is sent only to YouTube. The free quota allows about 100 searches a day.",
                     onSave = viewModel::setYoutubeKey, onTest = viewModel::testYoutubeKey,
                     result = when (val t = state.youtubeTest) {
                         is KeyTestResult.Ok -> t.detail
@@ -680,7 +680,7 @@ private fun WeekdayRow(isoWeekday: Int?, onSet: (Int?) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text("Check-in day", style = MaterialTheme.typography.titleSmall)
         Text(
-            "The weekday the weekly check-in is made. Tap the chosen day again to clear it; with no day chosen it uses the day your baseline started, else Monday.",
+            "The weekday the weekly check-in is made. Tap the chosen day again to clear it.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
@@ -718,7 +718,7 @@ private fun OffLogin(savedUser: String?, hasCredentials: Boolean, onSave: (Strin
             ) { Text("Remove") }
         }
         Text(
-            "Stored encrypted on this phone. Sent only to openfoodfacts.org, in the request body over HTTPS, when you confirm a contribution.",
+            "Kept encrypted on this phone. Sent only to openfoodfacts.org when you confirm a contribution.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
         )
