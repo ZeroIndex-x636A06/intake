@@ -1,5 +1,7 @@
 package com.zeroindex.intake.data.weather
 
+import com.zeroindex.intake.domain.nearby.ZipLookup
+import com.zeroindex.intake.domain.nearby.ZipLookupOutcome
 import com.zeroindex.intake.data.remote.Connectivity
 import com.zeroindex.intake.data.remote.openmeteo.GeoPlace
 import com.zeroindex.intake.data.remote.openmeteo.OpenMeteo
@@ -84,6 +86,15 @@ class WeatherRepository @Inject constructor(
         if (query.isBlank() || !connectivity.isOnline()) return emptyList()
         val body = get(OpenMeteo.geocodingUrl(query)) ?: return emptyList()
         return runCatching { OpenMeteo.parseGeocoding(body, CoarseCoordinates::round) }.getOrDefault(emptyList())
+    }
+
+    /** [geocode] plus why it found nothing: no connection (offline or no reply) or a real not-found. */
+    suspend fun geocodeWithOutcome(query: String): Pair<ZipLookupOutcome, List<GeoPlace>> {
+        if (query.isBlank()) return ZipLookupOutcome.NOT_FOUND to emptyList()
+        if (!connectivity.isOnline()) return ZipLookupOutcome.NO_CONNECTION to emptyList()
+        val body = get(OpenMeteo.geocodingUrl(query))
+        val places = body?.let { runCatching { OpenMeteo.parseGeocoding(it, CoarseCoordinates::round) }.getOrDefault(emptyList()) }.orEmpty()
+        return ZipLookup.outcome(online = true, replied = body != null, placeCount = places.size) to places
     }
 
     private suspend fun fetchForecast(lat: Double, lon: Double): WeatherDay? {

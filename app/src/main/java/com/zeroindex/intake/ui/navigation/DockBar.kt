@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.navigation
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,15 +66,19 @@ internal fun dockColors(): DockColors {
 private const val FrostedAlpha = 0.72f
 
 /** Fill where blur is not available (below API 31): nearly opaque, so text scrolling behind it does not show through. */
-private const val FallbackAlpha = 0.96f
+private const val FallbackAlpha = 0.98f
 
 /**
  * The dock surface: the `dock` colour, or, with a [hazeState] (the screen content is its source), a frosted version of it. The
- * blur needs API 31; below that Haze draws [FallbackAlpha] of the same colour, so the look degrades to a plain translucent pill.
+ * blur needs API 31; below that Haze is skipped and the bar is [FallbackAlpha] of the same colour.
  */
 internal fun Modifier.dockSurface(container: Color, hazeState: HazeState?): Modifier =
     if (hazeState == null) {
         background(container, IntakeShape.Pill)
+    } else if (Build.VERSION.SDK_INT < 31) {
+        // Haze would use its RenderScript path here, which applies the frosted tint (not fallbackTint) and left text readable
+        // through the bar on API 30. Skip it: a plain nearly opaque fill.
+        background(container.copy(alpha = FallbackAlpha), IntakeShape.Pill)
     } else {
         clip(IntakeShape.Pill).hazeEffect(
             state = hazeState,

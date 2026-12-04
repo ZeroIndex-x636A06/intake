@@ -239,11 +239,12 @@ class HealthierNearbyViewModel @Inject constructor(
         if (trimmed.length < 3 || results.state.value.running) return
         _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, status = "Looking up that zip code…", error = null)) }
         viewModelScope.launch {
-            val place = weather.geocode(trimmed).firstOrNull()
+            val (outcome, places) = weather.geocodeWithOutcome(trimmed)
+            val place = places.firstOrNull()
             if (place == null) {
-                _state.update {
-                    it.copy(nearby = it.nearby.copy(searching = false, status = null, error = "Could not find that zip code. Check it, or allow location. The lookup needs a connection."))
-                }
+                val message = com.zeroindex.intake.domain.nearby.ZipLookup.message(outcome)
+                    ?: com.zeroindex.intake.domain.nearby.ZipLookup.message(com.zeroindex.intake.domain.nearby.ZipLookupOutcome.NOT_FOUND)
+                _state.update { it.copy(nearby = it.nearby.copy(searching = false, status = null, error = message)) }
                 return@launch
             }
             _state.update { it.copy(nearby = it.nearby.copy(searching = false, status = null)) }

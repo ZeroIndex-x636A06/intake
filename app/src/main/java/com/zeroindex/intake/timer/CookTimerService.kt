@@ -65,6 +65,7 @@ class CookTimerService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var ticker: Job? = null
+    private val ongoingLock = Any()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -177,14 +178,26 @@ class CookTimerService : Service() {
         runCatching { notificationManager().notify(DONE_BASE_ID + (timer.id.hashCode() and 0xffff), notification) }
     }
 
+    /**
+     * Posts the running-timers notification. Under [ongoingLock] and only while a timer is left: the ticker runs on another thread
+     * and could otherwise re-post the notification just after the last timer was cancelled and the service stopped, leaving it
+     * on screen with nothing running (QA 32).
+     */
     private fun refreshOngoing() {
-        runCatching { notificationManager().notify(ONGOING_ID, buildOngoing()) }
+        synchronized(ongoingLock) {
+            if (_timers.value.isEmpty()) return
+            runCatching { notificationManager().notify(ONGOING_ID, buildOngoing()) }
+        }
     }
 
     private fun shutDown(keepDoneNotifications: Boolean = true) {
         ticker?.cancel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        if (!keepDoneNotifications) notificationManager().cancelAll()
+        synchronized(ongoingLock) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            // Explicit as well: the notification must be gone now, not when the system gets round to the service stop.
+            runCatching { notificationManager().cancel(ONGOING_ID) }
+            if (!keepDoneNotifications) notificationManager().cancelAll()
+        }
         stopSelf()
     }
 

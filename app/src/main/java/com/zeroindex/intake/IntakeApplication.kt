@@ -71,6 +71,8 @@ class IntakeApplication : Application(), Configuration.Provider {
         // Warm the exercise photo index in the background, so the first exercise list or sheet does not parse it on
         // the main thread.
         Thread({ com.zeroindex.intake.ui.components.ExerciseImages.index(this) }, "exercise-index").start()
+        // Build the date formatters (ICU symbol load) off the main thread, so Today's heading does not (QA 32 ANR).
+        Thread({ runCatching { com.zeroindex.intake.domain.time.DateText.prewarm() } }, "date-warm").start()
         // Scheduling touches WorkManager's database and the credential store's encrypted prefs: off the main thread, so the
         // first frame is not waiting for it (a cold-start ANR on a slow device, Q17-4). All of it is idempotent.
         Thread({
