@@ -187,4 +187,15 @@ object DrinkRule {
 
     /** For a food row (on the phone, or already mapped from a source): the stored category decides. */
     fun isStoredDrink(drinkCategory: String?): Boolean = DrinkCategory.fromStored(drinkCategory) != null
+
+    /** A drink the person made or typed in ("My drink", or one created in My Foods and Drinks): [customDrink] is set, or [source] is the by-hand source. */
+    fun isUserMade(customDrink: String?, source: com.zeroindex.intake.domain.model.FoodSource): Boolean =
+        customDrink != null || source == com.zeroindex.intake.domain.model.FoodSource.MANUAL
+
+    /**
+     * Whether a food row on the phone appears in Log food's search: every food, and the drinks the person made themselves
+     * (a creamer typed in must be found by its name). Drinks from a database stay in the Drinks list and its search.
+     */
+    fun inFoodSearch(drinkCategory: String?, customDrink: String?, source: com.zeroindex.intake.domain.model.FoodSource): Boolean =
+        !isStoredDrink(drinkCategory) || isUserMade(customDrink, source)
 }

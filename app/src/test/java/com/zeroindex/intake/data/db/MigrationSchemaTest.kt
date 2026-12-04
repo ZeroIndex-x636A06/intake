@@ -610,7 +610,47 @@ class MigrationSchemaTest {
         // 8 -> 9 adds the serving count and weight behind a logged entry.
         statementsFrom(8, c).forEach { c.exec(it) }
         assertMatches(c, 9)
-        assertThat(IntakeDatabase.VERSION).isEqualTo(9)
+        // 9 -> 10 adds the amount and unit a recipe ingredient was entered in.
+        statementsFrom(9, c).forEach { c.exec(it) }
+        assertMatches(c, 10)
+        assertThat(IntakeDatabase.VERSION).isEqualTo(10)
+        c.close()
+    }
+
+    /** 9 -> 10: two nullable columns on `recipe_ingredient`; every existing ingredient is kept, in grams, with no entered unit. */
+    @Test
+    fun migrationNineToTenAddsTheEnteredAmountToRecipeIngredientsAndKeepsEveryRow() {
+        fun cols(v: Int) = entities(v).getValue("recipe_ingredient")["fields"]!!.jsonArray.map { it.jsonObject["columnName"]!!.jsonPrimitive.content }
+        assertThat(cols(9)).containsNoneOf("enteredAmount", "enteredUnit")
+        assertThat(cols(10)).containsAtLeast("enteredAmount", "enteredUnit")
+        assertThat(entities(10).keys).isEqualTo(entities(9).keys)
+
+        val c = createAt(9)
+        c.exec("INSERT INTO recipe (id, name, servings, instructions, totalTimeMinutes, createdAt, updatedAt) VALUES ('r1', 'Pancakes', 2, 'Cook.', 20, 1, 1)")
+        c.exec(
+            "INSERT INTO food (id, name, servingSizeGrams, servingLabel, kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g, " +
+                "fiberPer100g, sugarPer100g, sodiumPer100g, saturatedFatPer100g, source, allergenTags, isVerified, isFavorite, timesLogged, " +
+                "unlistedNutrients, createdAt, updatedAt) VALUES ('f1', 'Flour', 100, '100 g', 364, 10, 76, 1, 0, 0, 0, 0, 'MANUAL', '', 0, 0, 0, '', 1, 1)",
+        )
+        c.exec(
+            "INSERT INTO recipe_ingredient (id, recipeId, foodId, quantityGrams, displayOrder, groupLabel, createdAt, updatedAt) " +
+                "VALUES ('i1', 'r1', 'f1', 250.0, 0, NULL, 1, 1)",
+        )
+        statementsFrom(9, c).forEach { c.exec(it) }
+        assertMatches(c, 10)
+        val old = c.rows("SELECT * FROM recipe_ingredient WHERE id = 'i1'").single()
+        assertThat(old["quantityGrams"]).isEqualTo(250.0)
+        assertThat(old["enteredAmount"]).isNull()
+        assertThat(old["enteredUnit"]).isNull()
+        // A new row keeps what was typed beside the grams it works out to.
+        c.exec(
+            "INSERT INTO recipe_ingredient (id, recipeId, foodId, quantityGrams, displayOrder, enteredAmount, enteredUnit, createdAt, updatedAt) " +
+                "VALUES ('i2', 'r1', 'f1', 30.0, 1, 2.0, 'TABLESPOON', 2, 2)",
+        )
+        val fresh = c.rows("SELECT quantityGrams, enteredAmount, enteredUnit FROM recipe_ingredient WHERE id = 'i2'").single()
+        assertThat(fresh["quantityGrams"]).isEqualTo(30.0)
+        assertThat(fresh["enteredAmount"]).isEqualTo(2.0)
+        assertThat(fresh["enteredUnit"]).isEqualTo("TABLESPOON")
         c.close()
     }
 

@@ -421,8 +421,26 @@ internal val MIGRATION_8_9 = object : Migration(8, 9) {
     }
 }
 
+/**
+ * 9 -> 10 (log food, drinks and units): the amount and unit a recipe ingredient was entered in ("2 tbsp"), kept for display
+ * while `quantityGrams` stays the grams the nutrition maths reads. Existing rows keep null and read as grams. Purely additive.
+ *
+ * NOTE for a merge: another branch may also add a version-10 migration (photos). If so, renumber one of the two (this one
+ * becomes 10 -> 11 or the other does) and put both statement lists in one `MIGRATION_9_10`; they touch different tables.
+ */
+internal val MIGRATION_9_10_STATEMENTS: List<String> = listOf(
+    "ALTER TABLE `recipe_ingredient` ADD COLUMN `enteredAmount` REAL",
+    "ALTER TABLE `recipe_ingredient` ADD COLUMN `enteredUnit` TEXT",
+)
+
+internal val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_9_10_STATEMENTS.forEach(db::execSQL)
+    }
+}
+
 /** Every migration, in order. [IntakeDatabase] registers all of them. */
-internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+internal val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
 
 /** Statement lists by starting version, for `MigrationSchemaTest`. Version 3 is computed: see [migrateRepair_3_4]. */
 internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
@@ -433,4 +451,5 @@ internal val MIGRATION_STATEMENTS: Map<Int, List<String>> = mapOf(
     6 to MIGRATION_6_7_STATEMENTS,
     7 to MIGRATION_7_8_STATEMENTS,
     8 to MIGRATION_8_9_STATEMENTS,
+    9 to MIGRATION_9_10_STATEMENTS,
 )

@@ -1,5 +1,7 @@
 package com.zeroindex.intake.data.repository
 
+import com.zeroindex.intake.domain.units.MeasureConverter
+import com.zeroindex.intake.domain.units.MeasureUnit
 import androidx.room.withTransaction
 import com.zeroindex.intake.data.db.IntakeDatabase
 import com.zeroindex.intake.data.db.dao.FoodDao
@@ -98,6 +100,10 @@ class RecipeRepository @Inject constructor(
                     kcalPer100g = f.kcalPer100g, proteinPer100g = f.proteinPer100g,
                     carbsPer100g = f.carbsPer100g, fatPer100g = f.fatPer100g, allergenTags = f.allergenTags,
                     group = row.groupLabel,
+                    enteredAmount = row.enteredAmount, enteredUnit = row.enteredUnit,
+                    approximate = MeasureUnit.fromStored(row.enteredUnit)?.let {
+                        MeasureConverter.isApproximate(it, MeasureConverter.densityOfFood(f.servingLabel, f.servingSizeGrams, f.drinkCategory != null))
+                    } == true,
                 )
             }
         }
@@ -147,6 +153,7 @@ class RecipeRepository @Inject constructor(
                 rows += RecipeIngredientEntity(
                     recipeId = rid, foodId = foodId, quantityGrams = d.grams!!, displayOrder = index,
                     groupLabel = d.group?.trim()?.takeIf { it.isNotEmpty() },
+                    enteredAmount = d.enteredAmount?.takeIf { d.enteredUnit != null && it > 0.0 }, enteredUnit = d.enteredUnit,
                     createdAt = now, updatedAt = now,
                 )
             } else {

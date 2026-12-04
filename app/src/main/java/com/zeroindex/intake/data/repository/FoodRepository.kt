@@ -76,6 +76,10 @@ class FoodRepository @Inject constructor(
         isVerified: Boolean = false,
         /** Optional nutrients the person did not enter (see [FoodEntity.unlistedNutrients]). */
         unlistedNutrients: String = "",
+        /** A `DrinkCategory` name for a drink made by hand (nutrition per 100 ml, 1 ml counted as 1 g), else null. */
+        drinkCategory: String? = null,
+        caffeineMgPer100ml: Double? = null,
+        abvPercent: Double? = null,
     ): FoodEntity {
         val now = clock.nowMillis()
         val food = FoodEntity(
@@ -97,6 +101,9 @@ class FoodRepository @Inject constructor(
             allergenTags = allergenTags,
             isVerified = isVerified,
             unlistedNutrients = unlistedNutrients,
+            drinkCategory = drinkCategory,
+            caffeineMgPer100ml = caffeineMgPer100ml,
+            abvPercent = abvPercent,
             createdAt = now,
             updatedAt = now,
         )
