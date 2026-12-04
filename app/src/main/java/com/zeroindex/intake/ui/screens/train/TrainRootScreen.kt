@@ -44,6 +44,9 @@ fun TrainRootScreen(
     modifier: Modifier = Modifier,
 ) {
     var section by rememberSaveable { mutableIntStateOf(0) }
+    // The tour picks the section it is explaining.
+    val tourSection = com.zeroindex.intake.ui.onboarding.LocalTourState.current?.currentStep?.area?.trainSection
+    androidx.compose.runtime.LaunchedEffect(tourSection) { if (tourSection != null) section = tourSection }
     val listPadding = trainPadding(bottom = contentPadding.calculateBottomPadding() + 24.dp)
 
     Column(modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {

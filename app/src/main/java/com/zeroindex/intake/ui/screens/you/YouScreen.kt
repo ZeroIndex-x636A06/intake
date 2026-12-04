@@ -354,7 +354,7 @@ fun YouScreen(
             val helpFlow: com.zeroindex.intake.ui.onboarding.HelpFlowViewModel = hiltViewModel()
             var credits by remember { mutableStateOf(false) }
             ListCard {
-                HelpRow(IntakeIcons.Help, "Replay the tour", "A quick look around Today. Nothing is changed or deleted.") { helpFlow.replayTour(then = onReplayTour) }
+                HelpRow(IntakeIcons.Help, "Replay the tour", "A walk through every area with demo data. Nothing you try is saved.") { helpFlow.replayTour(then = onReplayTour) }
                 ListDivider()
                 HelpRow(IntakeIcons.Code, "Script docs", "Meal plan and program scripts, with the full reference. Works offline.", onOpenScriptDocs)
                 ListDivider()

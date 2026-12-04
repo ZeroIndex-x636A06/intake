@@ -14,26 +14,26 @@ class OnboardingFlowTest {
     @Test
     fun stepsRunInTheBriefsOrder() {
         assertEquals(
-            listOf("welcome", "units", "about_you", "goal", "equipment", "allergens", "how_to_start", "plans", "extras", "done"),
+            listOf("welcome", "name", "units", "about_you", "activity", "goal", "equipment", "allergens", "health", "targets", "how_to_start", "plans", "extras", "done"),
             OnboardingFlow.steps.map { it.key },
         )
     }
 
     @Test
     fun nextAndBackWalkTheListAndStopAtTheEnds() {
-        assertEquals(OnboardingStep.UNITS, OnboardingFlow.next(OnboardingStep.WELCOME))
+        assertEquals(OnboardingStep.NAME, OnboardingFlow.next(OnboardingStep.WELCOME))
         assertEquals(OnboardingStep.DONE, OnboardingFlow.next(OnboardingStep.EXTRAS))
         assertEquals(OnboardingStep.DONE, OnboardingFlow.next(OnboardingStep.DONE))
-        assertEquals(OnboardingStep.ABOUT_YOU, OnboardingFlow.back(OnboardingStep.GOAL))
+        assertEquals(OnboardingStep.ACTIVITY, OnboardingFlow.back(OnboardingStep.GOAL))
         assertEquals(OnboardingStep.WELCOME, OnboardingFlow.back(OnboardingStep.WELCOME))
     }
 
     @Test
     fun skipMovesOnOnlyFromQuestionSteps() {
-        assertEquals(OnboardingStep.GOAL, OnboardingFlow.skip(OnboardingStep.ABOUT_YOU))
+        assertEquals(OnboardingStep.ACTIVITY, OnboardingFlow.skip(OnboardingStep.ABOUT_YOU))
         assertEquals(OnboardingStep.WELCOME, OnboardingFlow.skip(OnboardingStep.WELCOME))
         assertEquals(OnboardingStep.DONE, OnboardingFlow.skip(OnboardingStep.DONE))
-        assertTrue(OnboardingFlow.canSkip(OnboardingStep.ALLERGENS))
+        assertFalse(OnboardingFlow.canSkip(OnboardingStep.ALLERGENS))
         assertFalse(OnboardingFlow.canGoBack(OnboardingStep.WELCOME))
         assertTrue(OnboardingFlow.canGoBack(OnboardingStep.UNITS))
     }
@@ -53,8 +53,8 @@ class OnboardingFlowTest {
 
     @Test
     fun positionIsOneBased() {
-        assertEquals(1 to 10, OnboardingFlow.position(OnboardingStep.WELCOME))
-        assertEquals(10 to 10, OnboardingFlow.position(OnboardingStep.DONE))
+        assertEquals(1 to 14, OnboardingFlow.position(OnboardingStep.WELCOME))
+        assertEquals(14 to 14, OnboardingFlow.position(OnboardingStep.DONE))
     }
 
     @Test

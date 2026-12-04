@@ -42,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeroindex.intake.domain.onboarding.GateDecision
 import com.zeroindex.intake.domain.onboarding.PendingDestination
 import com.zeroindex.intake.domain.onboarding.TourIds
+import com.zeroindex.intake.domain.onboarding.TourArea
+import com.zeroindex.intake.domain.onboarding.TourTab
 import com.zeroindex.intake.ui.onboarding.AppFlowViewModel
 import com.zeroindex.intake.ui.onboarding.LocalTourState
 import com.zeroindex.intake.ui.onboarding.TourOverlay
@@ -211,9 +213,17 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
 
     // The Today tour starts once, when it is due and Today is showing with its targets laid out.
     val onToday = currentDestination?.hasRoute(Route.Today::class) == true
-    DisposableEffect(tour) {
-        tour.onFinished = { flow.tourFinished() }
-        onDispose { tour.onFinished = null }
+    DisposableEffect(tour, navController) {
+        tour.onFinished = {
+            flow.tourFinished()
+            // Whether it ran to the end or was skipped, the person lands back on Today.
+            tourNavigate(navController, TourArea.TODAY)
+        }
+        tour.navigator = { area -> tourNavigate(navController, area) }
+        onDispose {
+            tour.onFinished = null
+            tour.navigator = null
+        }
     }
     LaunchedEffect(prefs.tourPending, onToday) {
         if (prefs.loaded && prefs.tourPending && prefs.done && onToday && !tour.running) {
@@ -419,6 +429,39 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
             )
             TourOverlay(tour)
             FullscreenLayer(fullscreenHost)
+        }
+    }
+}
+
+/**
+ * The tour walks every area. Pop any screen the last step pushed, switch to the step's tab, then open its pushed screen
+ * (Log food, Drinks, Eating out, You, Settings). Food and Train segments are chosen by the tabs themselves from the tour state.
+ * Nothing here starts a workout or writes anything: it only navigates.
+ */
+private fun tourNavigate(navController: NavHostController, area: TourArea) {
+    var guard = 0
+    while (tabRootOf(navController.currentDestination) == null && navController.previousBackStackEntry != null && guard++ < 8) {
+        navController.popBackStack()
+    }
+    val tab = when (area.tab) {
+        TourTab.TODAY -> TopLevelDestination.TODAY
+        TourTab.FOOD -> TopLevelDestination.NUTRITION
+        TourTab.TRAIN -> TopLevelDestination.TRAIN
+        TourTab.INSIGHTS -> TopLevelDestination.PROGRESS
+        null -> null
+    }
+    if (tab != null) {
+        val current = tabRootOf(navController.currentDestination)
+        selectTab(navController, tab, current, atRoot = current != null)
+    }
+    if (area.pushed) {
+        when (area) {
+            TourArea.LOG_FOOD -> navController.navigate(Route.LogFood())
+            TourArea.DRINKS -> navController.navigate(Route.Drinks)
+            TourArea.EATING_OUT -> navController.navigate(Route.EatingOut)
+            TourArea.YOU -> navController.navigate(Route.You)
+            TourArea.SETTINGS -> navController.navigate(Route.Settings)
+            else -> Unit
         }
     }
 }

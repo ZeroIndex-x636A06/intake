@@ -59,6 +59,8 @@ data class OnboardingPrefs(
     /** The Today tour is due: set when the flow finishes or "Replay the tour" is tapped. */
     val tourPending: Boolean = false,
     val tipsSeen: Set<TipKey> = emptySet(),
+    /** The person said "none" on the allergen step (choosing some allergens also counts as a decision, see the screen). */
+    val allergensNone: Boolean = false,
 ) {
     val step: OnboardingStep get() = OnboardingFlow.resume(stepKey)
 }
@@ -80,6 +82,7 @@ class OnboardingRepository @Inject constructor(
         val pending = stringPreferencesKey("onboarding_pending_destination")
         val tourPending = booleanPreferencesKey("tour_pending")
         val tipsSeen = stringPreferencesKey("tips_seen")
+        val allergensNone = booleanPreferencesKey("onboarding_allergens_none")
     }
 
     val prefs: Flow<OnboardingPrefs> = context.onboardingStore.data.map { p ->
@@ -93,6 +96,7 @@ class OnboardingRepository @Inject constructor(
             pending = PendingDestination.fromKey(p[Keys.pending]),
             tourPending = p[Keys.tourPending] ?: false,
             tipsSeen = TipsSeen.parse(p[Keys.tipsSeen]),
+            allergensNone = p[Keys.allergensNone] ?: false,
         )
     }.distinctUntilChanged()
 
@@ -170,6 +174,9 @@ class OnboardingRepository @Inject constructor(
         it.remove(Keys.startChoice)
         it.remove(Keys.pending)
     }.let { }
+
+    /** The allergen step's "None of these" choice. Choosing an allergen clears it. */
+    suspend fun setAllergensNone(none: Boolean) = context.onboardingStore.edit { it[Keys.allergensNone] = none }.let { }
 
     suspend fun setTourPending(pending: Boolean) = context.onboardingStore.edit { it[Keys.tourPending] = pending }.let { }
 

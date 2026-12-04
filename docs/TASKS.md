@@ -214,6 +214,12 @@ Each task links to the section of `docs/SPEC-v3.md` that defines it.
   backup or sync). Not seen on a device; no live OpenRouter calls.
 - Onboarding and Today tour: nine-step welcome flow, auto-skip for installs with data, Today coach marks, first-visit
   tips per tab, Help replay rows (branch `agent/onboarding-tour`; see `RESUME.md`). No schema change. Not seen on a device.
+- Tour and onboarding rework (branch `agent/tour-onboarding`, no schema change, not seen on a device): the tour now walks
+  every area (Today, Food Diary/Plan/Recipes/Library/Log food/Drinks/Eating out, Train Workout/Exercises/Videos/during a
+  workout, Insights, You, Settings) with Back, Next and Skip tour on every step and one smooth scroll to each target; it
+  runs against an in-memory demo day (`TourSandbox`) and never writes to the real data; welcome flow gained Name,
+  Activity (activity, experience, days), Health Connect and a "Your numbers" confirmation, and Allergens needs an answer
+  ("None of these" or a pick); Settings > About has "Run setup again". Open: scroll-to-target on the two-column layout.
 - Coach engine, "One thing to do today" card, and settings/profile in backup and export (branch `agent/coach-engine`).
   Rules and thresholds in `docs/COACH.md`; backup keys in `docs/BACKUP.md`. New table `coach_suggestion` in
   `migrateCoach_2_3`. Not seen on a device.

@@ -1,23 +1,102 @@
 package com.zeroindex.intake.domain.onboarding
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TourPlanTest {
 
-    private val all = TourSteps.today
+    private val full = TourSteps.full
+    private val today = TourSteps.today
+
+    // --- Order and coverage ----------------------------------------------------------------
 
     @Test
-    fun theTourHasBetweenFourAndSixSteps() {
-        assertTrue(all.size in 4..6)
+    fun theTourVisitsTheTabsInPillOrderWithoutBouncing() {
+        assertEquals(
+            listOf(TourTab.TODAY, TourTab.FOOD, TourTab.TRAIN, TourTab.INSIGHTS),
+            TourPlan.tabsVisited(full),
+        )
     }
 
     @Test
-    fun missingTargetsAreSkippedAndTheOrderIsKept() {
-        // No workout card and no coach card on screen.
-        val shown = TourPlan.filter(all, setOf(TourIds.RING, TourIds.ADD_FOOD, TourIds.WATER, TourIds.PILL))
+    fun everyMainAreaIsCovered() {
+        val covered = TourPlan.areas(full)
+        TourArea.entries.forEach { assertTrue("$it has no step", it in covered) }
+    }
+
+    @Test
+    fun foodStepsCoverDiaryPlanRecipesLibraryLogFoodDrinksAndEatingOut() {
+        val food = full.map { it.area }.filter { it.tab == TourTab.FOOD }
+        assertEquals(
+            listOf(
+                TourArea.FOOD_DIARY, TourArea.FOOD_PLAN, TourArea.FOOD_RECIPES, TourArea.FOOD_LIBRARY,
+                TourArea.LOG_FOOD, TourArea.DRINKS, TourArea.EATING_OUT,
+            ),
+            food,
+        )
+    }
+
+    @Test
+    fun trainStepsCoverWorkoutExercisesVideosAndTheActiveWorkout() {
+        val train = full.map { it.area }.filter { it.tab == TourTab.TRAIN }
+        assertEquals(
+            listOf(TourArea.TRAIN_WORKOUT, TourArea.TRAIN_EXERCISES, TourArea.TRAIN_VIDEOS, TourArea.TRAIN_ACTIVE),
+            train,
+        )
+    }
+
+    @Test
+    fun theTourEndsWithYouAndSettings() {
+        assertEquals(listOf(TourArea.YOU, TourArea.SETTINGS), full.takeLast(2).map { it.area })
+    }
+
+    @Test
+    fun everyStepHasATitleAndText() {
+        full.forEach {
+            assertTrue(it.title.isNotBlank())
+            assertTrue(it.text.isNotBlank())
+        }
+    }
+
+    @Test
+    fun theTourStartsOnTodayWhereTheTourIsStarted() {
+        assertEquals(TourArea.TODAY, full.first().area)
+        assertTrue(today.isNotEmpty() && today.all { it.area == TourArea.TODAY })
+        assertEquals(full.take(today.size), today)
+    }
+
+    @Test
+    fun eachTryItIsOfferedOnceInTheRightPlace() {
+        val tries = full.filter { it.tryIt != null }
+        assertEquals(setOf(TryIt.WATER, TryIt.FOOD, TryIt.SET, TryIt.WEIGH_IN), tries.mapNotNull { it.tryIt }.toSet())
+        assertEquals(tries.size, tries.map { it.tryIt }.toSet().size)
+        assertEquals(TourArea.LOG_FOOD, tries.first { it.tryIt == TryIt.FOOD }.area)
+        assertEquals(TourArea.TRAIN_ACTIVE, tries.first { it.tryIt == TryIt.SET }.area)
+        assertEquals(TourArea.INSIGHTS, tries.first { it.tryIt == TryIt.WEIGH_IN }.area)
+    }
+
+    @Test
+    fun theActiveWorkoutStepNeverNavigatesToARealSession() {
+        // The area is explained on the Workout section: no pushed route, so no session can be started by the tour.
+        assertFalse(TourArea.TRAIN_ACTIVE.pushed)
+        assertEquals(TourArea.TRAIN_WORKOUT.trainSection, TourArea.TRAIN_ACTIVE.trainSection)
+    }
+
+    @Test
+    fun segmentsAreOnlyOnTheTabsThatHaveThem() {
+        TourArea.entries.filter { it.foodSegment != null }.forEach { assertEquals(TourTab.FOOD, it.tab) }
+        TourArea.entries.filter { it.trainSection != null }.forEach { assertEquals(TourTab.TRAIN, it.tab) }
+        assertEquals(listOf(0, 1, 2, 3), TourArea.entries.mapNotNull { it.foodSegment })
+    }
+
+    // --- Today filtering -------------------------------------------------------------------
+
+    @Test
+    fun missingTodayTargetsAreSkippedAndTheOrderIsKept() {
+        val shown = TourPlan.filter(today, setOf(TourIds.RING, TourIds.ADD_FOOD, TourIds.WATER, TourIds.PILL))
         assertEquals(
             listOf(TourIds.RING, TourIds.ADD_FOOD, TourIds.WATER, TourIds.PILL),
             shown.map { it.targetId },
@@ -26,21 +105,26 @@ class TourPlanTest {
 
     @Test
     fun theCoachStepAppearsOnlyWhenItsCardIsThere() {
-        val without = TourPlan.filter(all, setOf(TourIds.RING, TourIds.PILL))
+        val without = TourPlan.filter(today, setOf(TourIds.RING, TourIds.PILL))
         assertTrue(without.none { it.targetId == TourIds.COACH })
-        val with = TourPlan.filter(all, setOf(TourIds.RING, TourIds.PILL, TourIds.COACH))
-        assertEquals(TourIds.COACH, with.last().targetId)
+        val with = TourPlan.filter(today, setOf(TourIds.RING, TourIds.PILL, TourIds.COACH))
+        assertTrue(with.any { it.targetId == TourIds.COACH })
     }
 
     @Test
-    fun noTargetsMeansNoSteps() {
-        assertTrue(TourPlan.filter(all, emptySet()).isEmpty())
+    fun stepsOnOtherScreensStayWhateverTodayHasOnScreen() {
+        val shown = TourPlan.filter(full, emptySet())
+        assertTrue(shown.none { it.area == TourArea.TODAY })
+        assertEquals(full.filter { it.area != TourArea.TODAY }, shown)
     }
 
     @Test
-    fun unknownTargetsAreIgnored() {
-        assertEquals(1, TourPlan.filter(all, setOf(TourIds.PILL, "something-else")).size)
+    fun filteringNeverReordersOrAddsSteps() {
+        val shown = TourPlan.filter(full, setOf(TourIds.RING, TourIds.PILL, "something-else"))
+        assertEquals(full.filter { it in shown }, shown)
     }
+
+    // --- Stepping --------------------------------------------------------------------------
 
     @Test
     fun advanceEndsAfterTheLastStep() {
@@ -59,5 +143,55 @@ class TourPlanTest {
     @Test
     fun labelIsOneBased() {
         assertEquals("1 of 5", TourPlan.label(0, 5))
+    }
+
+    @Test
+    fun navigationIsNeededOnlyWhenTheAreaChanges() {
+        assertTrue(TourPlan.needsNavigation(null, TourArea.TODAY))
+        assertTrue(TourPlan.needsNavigation(TourArea.TODAY, TourArea.FOOD_DIARY))
+        assertFalse(TourPlan.needsNavigation(TourArea.TODAY, TourArea.TODAY))
+        assertFalse(TourPlan.needsNavigation(TourArea.FOOD_PLAN, TourArea.FOOD_PLAN))
+    }
+
+    // --- One smooth scroll -----------------------------------------------------------------
+
+    @Test
+    fun aCardFullyInsideTheBandDoesNotMove() {
+        assertEquals(0f, TourScrollMap.shiftToCentre(300f, 500f, 100f, 900f), 0.001f)
+    }
+
+    @Test
+    fun aCardBelowTheBandIsCentredWithOneShift() {
+        // Band 100..900 has its middle at 500; the card's middle is 1100.
+        assertEquals(600f, TourScrollMap.shiftToCentre(1000f, 1200f, 100f, 900f), 0.001f)
+    }
+
+    @Test
+    fun aCardAboveTheBandIsCentredWithOneNegativeShift() {
+        assertEquals(-900f, TourScrollMap.shiftToCentre(-500f, -300f, 100f, 900f), 0.001f)
+    }
+
+    @Test
+    fun aCardTallerThanTheBandIsAlignedToItsTop() {
+        assertEquals(250f, TourScrollMap.shiftToCentre(350f, 1500f, 100f, 900f), 0.001f)
+    }
+
+    @Test
+    fun todayTargetsMapToTheirListItems() {
+        assertEquals("calories", TourScrollMap.todayKey(TourIds.RING, false))
+        assertEquals("calories", TourScrollMap.todayKey(TourIds.ADD_FOOD, true))
+        assertEquals("water", TourScrollMap.todayKey(TourIds.WATER, false))
+        assertEquals("next-up", TourScrollMap.todayKey(TourIds.COACH, false))
+        assertEquals("baseline", TourScrollMap.todayKey(TourIds.WORKOUT, true))
+        assertEquals("next-up", TourScrollMap.todayKey(TourIds.WORKOUT, false))
+        assertNull(TourScrollMap.todayKey(TourIds.PILL, false))
+    }
+
+    @Test
+    fun indexLookupFindsTheItemOrNothing() {
+        val keys = listOf("day-strip", "calories", "next-up", "water")
+        assertEquals(3, TourScrollMap.indexOf(keys, "water"))
+        assertNull(TourScrollMap.indexOf(keys, "baseline"))
+        assertNull(TourScrollMap.indexOf(keys, null))
     }
 }
