@@ -2524,3 +2524,17 @@ Emulator `phone30` (Android 11), `adb install -r` over pass 26's data. The user 
 | +30 s | **Pass.** Total 180, 1:12 left 108/180, 1:04 116/180: the bar grows, never runs backwards. |
 | Rest tone | **Pass on the emulator; loudness needs the phone.** Rest end: `requestAudioFocus` (req=3, transient may-duck), three tones (three AudioTrack stops about 0.5 s apart, the new Beep pattern on the alarm stream at full volume), `abandonAudioFocus`; 3002 "Rest · Barbell Bench Press done" posted silent. |
 | Discard, smoke | **Pass.** Discard cleared 3001 and 3002. 0 FATAL, 0 ANR. |
+
+## Pass 28 — Now Bar switch and priority workout notification (tip c7d5acf, preview 26120400)
+Emulator `phone30` (Android 11), `adb install -r` over pass 27's data (26120322 → 26120400). **Seen on the emulator, not on a phone; the emulator is not a Samsung and has no audio output.**
+
+| Check | Result |
+| --- | --- |
+| Upgrade | **Pass.** Opens on Today, data intact. |
+| New channel | **Pass.** `workout_live` "Workout in progress", importance 4, sound null, vibration off. 3001 posts on it with flags 0x6a (ongoing, only-alert-once, no-clear, foreground service). The old "timers" channel (importance 2) remains and carries only 3002. |
+| Pops up once | **Pass.** New workout: SystemUI `mHeadsUpShowing` true once, about 7 s after 3001 first appeared, then false for the next two minutes of updates (screenshot missed it, the emulator is slow). |
+| No re-alert on rest | **Pass.** Logged set 1; 3001 updated in place ("Rest · 2:13", bar 17/150 and filling). Sampled from Home every ~16 s through the rest: heads-up false every time. Rest end: audio focus requested and released 4.9 s later (the ding), 3002 posted silent on "timers", no heads-up. |
+| Now Bar switch hidden | **Pass.** Settings > Training on the emulator (manufacturer "unknown") shows the rest sound (Ding) and flash rows, no "Show workout in the Now Bar". Workout screen diagnostic line: "Samsung bypass: off". |
+| Discard, smoke | **Pass.** Both discards cleared 3001 and 3002. 0 crashes. 1 ANR (input dispatch timeout on a swipe during a uiautomator dump; main thread idle in `MessageQueue.nativePollOnce` in the trace): emulator artifact, as in earlier passes. |
+
+Not testable here: the Samsung switch itself (on and off), the Now Bar, the Gemini Intelligence label, how the heads-up looks and how long it stays on a phone, and the ding's loudness.

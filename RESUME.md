@@ -3,6 +3,12 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## Rest ding, Samsung Now Bar switch, priority workout notification (preview 26120400, QA pass 28)
+
+- **Ding** (`domain/training/BellSynth.kt`, `timer/RestSoundPlayer.kt`): synthesised two-strike bell, the default rest sound; alarm stream; Settings has a Play button. Loudness not heard (the emulator has no audio).
+- **Now Bar switch** (`samsung_now_bar`, Settings > Training): shown only when `BuildConfig.SAMSUNG_NOW_BAR_BYPASS` and the phone is a Samsung; gates the `android.ongoingActivityNoti.automation` extras (`LivePromotion.addSamsungExtras`). Public edition: set the build flag false. Not seen on a Samsung.
+- **Priority channel** `workout_live` (High, silent, no vibration) for 3001; `setOnlyAlertOnce` keeps updates quiet. On the emulator it popped up once and never again through a rest. Not seen on a phone.
+
 ## QA passes 24–25 and fixes (branch `claude/optimistic-noether-fullk5`, no schema change, preview 26120317)
 
 Pass 24 ran the phone test list on the emulator, including a real schema 8 → 9 upgrade (26113019 source → tip, figures identical). Fixed (all retested in pass 25, clean on the emulator):
