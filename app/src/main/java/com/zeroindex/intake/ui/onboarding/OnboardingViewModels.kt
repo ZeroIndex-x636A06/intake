@@ -10,7 +10,7 @@ import com.zeroindex.intake.data.settings.AppSettings
 import com.zeroindex.intake.data.settings.FoodDataPrefs
 import com.zeroindex.intake.data.settings.FoodDataSettings
 import com.zeroindex.intake.data.settings.SettingsRepository
-import com.zeroindex.intake.domain.goals.GoalBuilder
+import com.zeroindex.intake.domain.onboarding.OnboardingTargets
 import com.zeroindex.intake.domain.onboarding.GateDecision
 import com.zeroindex.intake.domain.onboarding.OnboardingFlow
 import com.zeroindex.intake.domain.onboarding.OnboardingStep
@@ -165,6 +165,11 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setVolumeUnit(unit) }
     }
 
+    /** The allergen step: "None of these" (true) or a chosen allergen (false). */
+    fun setAllergensNone(none: Boolean) {
+        viewModelScope.launch { repository.setAllergensNone(none) }
+    }
+
     fun choosePending(destination: PendingDestination?) {
         viewModelScope.launch { repository.setPending(destination) }
     }
@@ -190,9 +195,9 @@ class OnboardingViewModel @Inject constructor(
                 estimate.value = EstimateResult.NeedsBasics
                 return@launch
             }
-            val plan = GoalBuilder.build(inputs)
+            val plan = OnboardingTargets.build(inputs) ?: return@launch
             profileRepository.cancelBaseline()
-            val summary = "${plan.calories.kcal} kcal, ${plan.macros.proteinG} g protein: ${plan.calories.why}"
+            val summary = OnboardingTargets.summary(plan)
             profileRepository.applyPlan(plan, null, summary)
             repository.setStartChoice(StartChoice.ESTIMATE)
             estimate.value = EstimateResult.Applied(plan.calories.kcal, plan.macros.proteinG)

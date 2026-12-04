@@ -46,6 +46,7 @@ import com.zeroindex.intake.domain.coach.FocusTarget
 import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.domain.motion.MotionRules
 import com.zeroindex.intake.domain.onboarding.TourIds
+import com.zeroindex.intake.domain.onboarding.TourScrollMap
 import com.zeroindex.intake.domain.settings.ExportReminderRule
 import com.zeroindex.intake.ui.screens.plan.PlanAllergenSheet
 import com.zeroindex.intake.ui.adaptive.LocalWindowSizeClass
@@ -291,7 +292,19 @@ private fun TodayContent(
         }
     } else {
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        TourScrollHook(listState)
+        // The tour scrolls straight to a card in one animation: map each target to its lazy item's index.
+        val tourKeys = buildList {
+            add("day-strip")
+            if (state.isToday) {
+                if (extras.baseline != null) add("baseline")
+                if (extras.exportDue) add("export-reminder")
+            }
+            add("calories")
+            if (s.todayCardNext && state.isToday) add("next-up")
+            if (s.todayCardWater && state.hydration != null) add("water")
+        }
+        val hasBaseline = extras.baseline != null
+        TourScrollHook(listState, itemIndexOf = { id -> TourScrollMap.indexOf(tourKeys, TourScrollMap.todayKey(id, hasBaseline)) })
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxWidth().then(swipeToChangeDay),

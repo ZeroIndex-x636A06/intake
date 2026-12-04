@@ -4,6 +4,12 @@ package com.zeroindex.intake.ui.onboarding
 
 import com.zeroindex.intake.domain.units.KcalFormat
 import com.zeroindex.intake.domain.training.generator.EquipmentPreset
+import com.zeroindex.intake.domain.training.generator.Experience
+import com.zeroindex.intake.domain.goals.ActivityLevel
+import com.zeroindex.intake.domain.onboarding.OnboardingTargets
+import com.zeroindex.intake.domain.onboarding.OnboardingValidation
+import com.zeroindex.intake.domain.onboarding.TargetsPreview
+import com.zeroindex.intake.ui.screens.health.HealthControl
 import com.zeroindex.intake.ui.components.EquipmentChecklist
 import android.Manifest
 import android.content.pm.PackageManager
@@ -128,8 +134,12 @@ fun OnboardingScreen(
     onSetUp: (group: String) -> Unit = {},
     viewModel: OnboardingViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
+    allergenViewModel: MyAllergensViewModel = hiltViewModel(),
 ) {
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val allergenOverview by allergenViewModel.overview.collectAsStateWithLifecycle()
+    // The one required decision: some allergens chosen, or "None of these" tapped.
+    val allergensDecided = prefs.allergensNone || allergenOverview?.items.orEmpty().any { it.avoided }
     val reduce = LocalReduceMotion.current
     val background = MaterialTheme.colorScheme.background
     if (!prefs.loaded) {
@@ -196,11 +206,19 @@ fun OnboardingScreen(
             ) {
                 when (s) {
                     OnboardingStep.WELCOME -> WelcomeStep()
+                    OnboardingStep.NAME -> NameStep(profileViewModel)
                     OnboardingStep.UNITS -> UnitsStep(viewModel)
                     OnboardingStep.ABOUT_YOU -> AboutYouStep(profileViewModel)
+                    OnboardingStep.ACTIVITY -> ActivityStep(profileViewModel)
                     OnboardingStep.GOAL -> GoalStep(profileViewModel) { viewModel.goTo(OnboardingStep.ABOUT_YOU) }
                     OnboardingStep.EQUIPMENT -> EquipmentStep(profileViewModel)
-                    OnboardingStep.ALLERGENS -> AllergensStep()
+                    OnboardingStep.ALLERGENS -> AllergensStep(
+                        viewModel = allergenViewModel,
+                        none = prefs.allergensNone,
+                        onNone = { viewModel.setAllergensNone(it) },
+                    )
+                    OnboardingStep.HEALTH -> HealthStep()
+                    OnboardingStep.TARGETS -> TargetsStep(profileViewModel) { viewModel.goTo(OnboardingStep.ABOUT_YOU) }
                     OnboardingStep.HOW_TO_START -> HowToStartStep(viewModel) { viewModel.goTo(OnboardingStep.ABOUT_YOU) }
                     OnboardingStep.PLANS -> PlansStep(viewModel)
                     // The flow stays open (on this saved step) under the Settings page, so Back returns here (QA Q8-7).
@@ -213,6 +231,7 @@ fun OnboardingScreen(
         BottomBar(
             step = step,
             replay = prefs.replay,
+            canContinue = OnboardingFlow.canContinue(step, allergensDecided),
             onBack = { viewModel.back(step) },
             onSkip = { viewModel.skip(step) },
             onNext = {
@@ -256,6 +275,7 @@ private fun ProgressDots(step: OnboardingStep, modifier: Modifier = Modifier) {
 private fun BottomBar(
     step: OnboardingStep,
     replay: Boolean,
+    canContinue: Boolean,
     onBack: () -> Unit,
     onSkip: () -> Unit,
     onNext: () -> Unit,
@@ -281,6 +301,7 @@ private fun BottomBar(
         } else {
             Button(
                 onClick = onNext,
+                enabled = canContinue,
                 shape = IntakeShape.Button,
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
             ) {
@@ -428,9 +449,8 @@ private fun AboutYouStep(viewModel: ProfileViewModel) {
                 placeholder = "1990",
                 modifier = Modifier.weight(1f),
                 onCommit = { text ->
-                    val year = text.trim().toIntOrNull()
-                    val now = viewModel.currentYear
-                    if (year != null && year in (now - 100)..(now - 10)) viewModel.update { it.copy(birthYear = year) }
+                    val year = OnboardingValidation.birthYear(text, viewModel.currentYear)
+                    if (year != null) viewModel.update { it.copy(birthYear = year) }
                 },
             )
             val lengthUnit = settings.lengthUnit
@@ -440,8 +460,8 @@ private fun AboutYouStep(viewModel: ProfileViewModel) {
                 placeholder = if (lengthUnit == LengthUnit.INCHES) "70" else "178",
                 modifier = Modifier.weight(1f),
                 onCommit = { text ->
-                    val cm = text.trim().toDoubleOrNull()?.let(lengthUnit::toCm)
-                    if (cm != null && cm in 100.0..250.0) viewModel.update { it.copy(heightCm = cm) }
+                    val cm = OnboardingValidation.heightCm(text, lengthUnit)
+                    if (cm != null) viewModel.update { it.copy(heightCm = cm) }
                 },
             )
         }
@@ -456,10 +476,10 @@ private fun AboutYouStep(viewModel: ProfileViewModel) {
             placeholder = "Leave empty if unsure",
             supporting = "With this, your calories at rest use your lean mass.",
             onCommit = { text ->
-                val v = text.trim().toDoubleOrNull()
+                val v = OnboardingValidation.bodyFat(text)
                 when {
                     text.isBlank() -> viewModel.update { it.copy(bodyFatPercent = null) }
-                    v != null && v in 3.0..60.0 -> viewModel.update { it.copy(bodyFatPercent = v) }
+                    v != null -> viewModel.update { it.copy(bodyFatPercent = v) }
                 }
             },
         )
@@ -491,8 +511,7 @@ private fun WeightField(weightKg: Double?, unit: WeightUnit, onLog: (Double) -> 
     }
 
     fun flush() {
-        val kg = text.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let(currentUnit::toKg) ?: return
-        if (kg !in 20.0..450.0) return
+        val kg = OnboardingValidation.weightKg(text, currentUnit) ?: return
         val known = currentKg
         if (known != null && abs(kg - known) <= 0.01) return
         val last = lastLoggedKg
@@ -587,6 +606,62 @@ private fun GoalStep(viewModel: ProfileViewModel, onNeedAbout: () -> Unit) {
     }
 }
 
+// ------------------------------------------------------------------------------------------ Name
+
+@Composable
+private fun NameStep(viewModel: ProfileViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    StepHeading("What should we call you?", "Shown on your profile circle. It stays on this phone, and you can leave it empty.")
+    IntakeCard {
+        CommitField(
+            label = "Name (optional)",
+            saved = state.settings.displayName,
+            keyboardType = KeyboardType.Text,
+            placeholder = "Your first name",
+            onCommit = { text -> viewModel.setDisplayName(OnboardingValidation.name(text).orEmpty()) },
+        )
+    }
+}
+
+// -------------------------------------------------------------------------------------- Activity
+
+@Composable
+private fun ActivityStep(viewModel: ProfileViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val profile = state.profile
+    StepHeading(
+        "How active are you?",
+        "Your day outside the gym, and how long you have been lifting. These set your starting calories and your first program.",
+    )
+    Text("A usual day", style = MaterialTheme.typography.titleSmall)
+    ActivityLevel.entries.forEach { level ->
+        OptionTile(
+            title = level.label,
+            description = level.blurb,
+            selected = profile.activity == level,
+            onClick = { viewModel.update { it.copy(activity = level) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Text("Training experience", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+    ChipGroup(Experience.entries, profile.experience, { it.label }, { e -> viewModel.update { it.copy(experience = e) } })
+    Text(
+        profile.experience.blurb,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text("Training days a week", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+    ChipGroup(
+        (1..7).toList(), profile.trainingDaysPerWeek, { it.toString() },
+        { d -> viewModel.update { it.copy(trainingDaysPerWeek = OnboardingValidation.trainingDays(d)) } },
+    )
+    Text(
+        "Health Connect steps, if you connect it, replace the day choice with your real average.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
 // ------------------------------------------------------------------------------------ Equipment
 
 /** The simple choice first (three quick picks); "Advanced: pick each item" opens the grouped checklist. */
@@ -635,7 +710,7 @@ private fun EquipmentStep(viewModel: ProfileViewModel) {
 // ------------------------------------------------------------------------------------- 5 Allergens
 
 @Composable
-private fun AllergensStep(viewModel: MyAllergensViewModel = hiltViewModel()) {
+private fun AllergensStep(viewModel: MyAllergensViewModel, none: Boolean, onNone: (Boolean) -> Unit) {
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
     StepHeading(
@@ -645,7 +720,11 @@ private fun AllergensStep(viewModel: MyAllergensViewModel = hiltViewModel()) {
     val items = overview?.items.orEmpty()
     val avoided = items.count { it.avoided }
     Text(
-        if (avoided == 0) "Nothing selected yet. Tap the ones you avoid." else "You avoid $avoided.",
+        when {
+            avoided > 0 -> "You avoid $avoided."
+            none -> "No allergens. You can add some later in Settings."
+            else -> "Choose the ones you avoid, or tap \"None of these\". This step needs an answer."
+        },
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -658,11 +737,24 @@ private fun AllergensStep(viewModel: MyAllergensViewModel = hiltViewModel()) {
             ChoiceChip(
                 label = item.displayName,
                 selected = item.avoided,
-                onClick = { viewModel.setAvoided(item.key, !item.avoided) },
+                onClick = {
+                    viewModel.setAvoided(item.key, !item.avoided)
+                    if (!item.avoided) onNone(false)
+                },
                 modifier = Modifier.semantics { selected = item.avoided },
             )
         }
         ChoiceChip(label = "+ Add your own", selected = false, onClick = { adding = true })
+        ChoiceChip(
+            label = "None of these",
+            selected = none && avoided == 0,
+            onClick = {
+                // "None" means nothing is avoided: clear any pick, then record the decision.
+                items.filter { it.avoided }.forEach { viewModel.setAvoided(it.key, false) }
+                onNone(true)
+            },
+            modifier = Modifier.semantics { selected = none && avoided == 0 },
+        )
     }
     if (adding) {
         AddOwnDialog(
@@ -771,6 +863,51 @@ private fun PlansStep(viewModel: OnboardingViewModel) {
         onClick = { viewModel.choosePending(null) },
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+// ---------------------------------------------------------------------------------------- Health
+
+@Composable
+private fun HealthStep() {
+    StepHeading(
+        "Connect Health Connect?",
+        "Optional. Steps, sleep and weight from your watch or scale, read on this phone only. Skip it if you do not use it.",
+    )
+    IntakeCard {
+        // Shows "Allow all" only when Health Connect is on this phone; Android then asks for the permissions.
+        HealthControl("hcOpen")
+    }
+    Text(
+        "If no button shows, Health Connect is not available here. You can set it up later in Settings.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+// ---------------------------------------------------------------------------------------- Targets
+
+@Composable
+private fun TargetsStep(viewModel: ProfileViewModel, onChangeAnswers: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    StepHeading("Your numbers", "Worked out on this phone from your answers. Check them, then choose how to start on the next step.")
+    when (val preview = OnboardingTargets.preview(state.profile, state.preview, state.latestWeightKg != null)) {
+        is TargetsPreview.Ready -> {
+            AccentNote(
+                lead = "${KcalFormat.format(preview.kcal)} kcal a day",
+                body = "Protein ${preview.proteinG} g, carbs ${preview.carbsG} g, fat ${preview.fatG} g. ${preview.why}",
+            )
+            Text(
+                "This is a day-one estimate. After a week of logging, Intake uses your real numbers instead. Nothing is applied until you choose on the next step.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onChangeAnswers, modifier = Modifier.heightIn(min = 48.dp)) { Text("Change my answers") }
+        }
+        is TargetsPreview.NeedsAnswers -> {
+            SandNote("To work out your numbers, add: ${preview.missing.joinToString(", ")}. You can also skip this and let Intake learn from a week of logging.")
+            TextButton(onClick = onChangeAnswers, modifier = Modifier.heightIn(min = 48.dp)) { Text("Go to About you") }
+        }
+    }
 }
 
 // --------------------------------------------------------------------------------------- 8 Extras

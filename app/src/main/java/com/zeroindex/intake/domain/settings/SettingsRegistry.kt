@@ -201,7 +201,7 @@ object SettingsRegistry {
         SettingSpec(105, "key.usda", SettingsGroup.KEYS, ControlKind.SECRET, "USDA FoodData Central key", advanced = false, isNew = false),
         SettingSpec(106, "key.youtube", SettingsGroup.KEYS, ControlKind.SECRET, "YouTube Data API key", advanced = false, isNew = true),
         SettingSpec(107, "tour", SettingsGroup.ABOUT, ControlKind.ACTION, "Replay the tour", advanced = false, isNew = false),
-        SettingSpec(108, "welcome", SettingsGroup.ABOUT, ControlKind.ACTION, "Show the welcome again", advanced = false, isNew = false),
+        SettingSpec(108, "welcome", SettingsGroup.ABOUT, ControlKind.ACTION, "Run setup again", advanced = false, isNew = false),
         SettingSpec(109, "tips", SettingsGroup.ABOUT, ControlKind.ACTION, "Show screen tips again", advanced = false, isNew = false),
         SettingSpec(110, "scripts", SettingsGroup.ABOUT, ControlKind.ACTION, "Script language help", advanced = false, isNew = false),
         SettingSpec(111, "privacy", SettingsGroup.ABOUT, ControlKind.ACTION, "What leaves this phone", advanced = false, isNew = false),

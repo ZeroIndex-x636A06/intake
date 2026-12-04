@@ -411,8 +411,8 @@ fun SettingControl(
                 }
 
                 // ---- About and help ----
-                "tour" -> AboutAction("Replay the tour", "A quick look around Today, one step at a time. Nothing is changed or deleted.", "Replay") { flow -> flow.replayTour(then = nav.goToToday) }
-                "welcome" -> AboutAction("Show the welcome again", "Run the setup questions again. Your answers are filled in and nothing is deleted.", "Show") { flow -> flow.showWelcomeAgain(then = nav.openWelcome) }
+                "tour" -> AboutAction("Replay the tour", "A walk through every area with demo data. Nothing you try is saved, and your data is not touched.", "Replay") { flow -> flow.replayTour(then = nav.goToToday) }
+                "welcome" -> AboutAction("Run setup again", "Go through the setup questions again. Your answers are filled in and nothing is deleted.", "Run") { flow -> flow.showWelcomeAgain(then = nav.openWelcome) }
                 "tips" -> AboutAction("Show screen tips again", "Bring back the short tip at the top of Food, Train and Insights.", "Show") { flow -> flow.showTipsAgain(then = {}) }
                 "scripts" -> SettingRow("Script language help", "Meal plan and program scripts, with the full reference. Works offline.") {
                     OutlinedButton(onClick = { nav.openScriptReference("README", null) }, shape = IntakeShape.Chip) { Text("Open") }

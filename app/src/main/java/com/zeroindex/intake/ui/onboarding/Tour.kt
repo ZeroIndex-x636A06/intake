@@ -9,7 +9,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,9 +42,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -58,6 +61,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -65,34 +69,55 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.runtime.withFrameNanos
 import com.zeroindex.intake.domain.onboarding.BubblePlacement
+import com.zeroindex.intake.domain.onboarding.DemoDay
+import com.zeroindex.intake.domain.onboarding.DemoPresets
 import com.zeroindex.intake.domain.onboarding.PxRect
+import com.zeroindex.intake.domain.onboarding.TourArea
 import com.zeroindex.intake.domain.onboarding.TourIds
+import com.zeroindex.intake.domain.onboarding.TourLogActions
 import com.zeroindex.intake.domain.onboarding.TourPlan
+import com.zeroindex.intake.domain.onboarding.TourSandbox
+import com.zeroindex.intake.domain.onboarding.TourScrollMap
 import com.zeroindex.intake.domain.onboarding.TourStep
 import com.zeroindex.intake.domain.onboarding.TourSteps
+import com.zeroindex.intake.domain.onboarding.TryIt
 import com.zeroindex.intake.ui.motion.LocalReduceMotion
 import com.zeroindex.intake.ui.motion.Motion
 import com.zeroindex.intake.ui.theme.IntakeShape
 import com.zeroindex.intake.ui.theme.intake
+import kotlin.math.abs
 import kotlin.math.min
 
+/** What the tour needs from a scrolling list to bring one of its items on screen with a single animation. */
+interface TourScroller {
+    /** Scrolls by [dy] pixels in one animation (a jump when motion is reduced). Returns when it has finished. */
+    suspend fun scrollBy(dy: Float)
+
+    /** Scrolls so item [index] sits [offsetPx] from the top of the list, in one animation. */
+    suspend fun scrollToItem(index: Int, offsetPx: Int)
+
+    /** The index of the lazy item that holds target [id], or null when this list does not hold it. */
+    fun indexOf(id: String): Int?
+}
+
 /**
- * A reusable coach-mark tour. Screens mark the things worth pointing at with
- * [Modifier.tourTarget]; the [TourOverlay] dims everything else, cuts a rounded spotlight around
- * the current target and shows a bubble with Next and Skip.
+ * A reusable coach-mark tour. Screens mark the things worth pointing at with [Modifier.tourTarget]; the [TourOverlay]
+ * dims everything else, cuts a rounded spotlight around the current target (or shows a centred card for a step with no
+ * target) and shows a bubble with Back, Next and Skip tour.
  *
- * A target counts as "present" when it is composed (it has reported bounds) or when its screen says
- * so with [TourTargetsPresent], which is how a lazily composed item that is currently scrolled away
- * is still part of the tour. Steps whose target is missing are skipped, never shown empty.
+ * The tour walks the whole app: each step has a [TourArea], and [navigator] (set by the app shell) takes the person
+ * there. While it runs, nothing behind the dim layer takes a touch, and the "try it" buttons write only to a
+ * [TourSandbox], which is thrown away when the tour ends. Nothing here touches a repository.
+ *
+ * A Today target counts as "present" when it is composed (it has reported bounds) or when its screen says so with
+ * [TourTargetsPresent], which is how a lazily composed card that is scrolled away is still part of the tour.
  */
 @Stable
 class TourState {
     private val bounds = mutableStateMapOf<String, Rect>()
     private val declared = mutableStateMapOf<Any, Set<String>>()
+    private val sandbox = TourSandbox()
 
     var running by mutableStateOf(false)
         private set
@@ -101,11 +126,28 @@ class TourState {
     var index by mutableIntStateOf(0)
         private set
 
-    /** Scrolls the list that holds the targets by the given pixels; set by the screen that scrolls. */
-    var scroller: (suspend (Float) -> Unit)? = null
+    /** The demo day the "try it" panel shows. A new object after every demo write, so the panel recomposes. */
+    var demo by mutableStateOf(sandbox.day)
+        private set
+
+    val currentStep: TourStep? get() = if (running) steps.getOrNull(index) else null
+
+    /** Scrolls the list that holds the targets; set by the screen that scrolls. */
+    var scroller: TourScroller? = null
+
+    /** Takes the person to a step's screen (tab, segment host, or pushed screen); set by the app shell. */
+    var navigator: ((TourArea) -> Unit)? = null
 
     /** Called once when the tour ends, with true when it ran to the last step. */
     var onFinished: ((completed: Boolean) -> Unit)? = null
+
+    /** The "try it" actions: they change the demo day and nothing else. */
+    val demoActions: TourLogActions = object : TourLogActions {
+        override fun addDemoFood(name: String, kcal: Int, proteinG: Int) = sandbox.addDemoFood(name, kcal, proteinG).also { demo = sandbox.day }
+        override fun logWater(ml: Int) = sandbox.logWater(ml).also { demo = sandbox.day }
+        override fun logSet(exercise: String, kg: Double, reps: Int) = sandbox.logSet(exercise, kg, reps).also { demo = sandbox.day }
+        override fun logWeighIn(kg: Double) = sandbox.logWeighIn(kg).also { demo = sandbox.day }
+    }
 
     /** The id of every target that exists right now. */
     val available: Set<String>
@@ -129,10 +171,12 @@ class TourState {
         declared.remove(owner)
     }
 
-    /** Starts the Today tour with whichever steps have a target. False when nothing can be shown. */
-    fun start(all: List<TourStep> = TourSteps.today): Boolean {
+    /** Starts the tour with a fresh demo day. Today steps whose card is missing are dropped. False when nothing can be shown. */
+    fun start(all: List<TourStep> = TourSteps.full): Boolean {
         val shown = TourPlan.filter(all, available)
         if (shown.isEmpty()) return false
+        sandbox.discard()
+        demo = sandbox.day
         steps = shown
         index = 0
         running = true
@@ -155,6 +199,9 @@ class TourState {
         running = false
         steps = emptyList()
         index = 0
+        // Everything tried in the tour is thrown away.
+        sandbox.discard()
+        demo = sandbox.day
         onFinished?.invoke(completed)
     }
 
@@ -171,35 +218,35 @@ class TourState {
     }
 
     /**
-     * Scrolls until [id] sits between [topLimit] and [bottomLimit]. Returns false when the target
-     * never appears (so the step is skipped). Without a scroller, a target that exists is accepted
-     * where it is.
+     * Brings [id] into the band between [topLimit] and [bottomLimit] with one smooth scroll, centred in the band. A card
+     * that is already fully inside the band does not move. A card that is not composed yet is reached with one
+     * animated scroll to its item, followed by (at most) one short correction. Returns false when the target never shows.
      */
-    internal suspend fun bringIntoView(id: String, forward: Boolean, topLimit: Float, bottomLimit: Float): Boolean {
-        repeat(MAX_SCROLL_STEPS) {
-            val r = bounds[id]
-            if (r == null) {
-                val s = scroller ?: return id in declared.values.flatten().toSet()
-                s(if (forward) SEARCH_STEP_PX else -SEARCH_STEP_PX)
-                withFrameNanos { }
-            } else {
-                if (r.height > bottomLimit - topLimit) return true
-                val dy = when {
-                    r.bottom > bottomLimit -> r.bottom - bottomLimit + EDGE_PX
-                    r.top < topLimit -> r.top - topLimit - EDGE_PX
-                    else -> return true
-                }
-                val s = scroller ?: return true
-                // The scroller animates (or, with reduce motion, jumps) and returns when it has finished.
-                s(dy)
-                // Then wait for the target to stop moving before judging it again, so the highlight never lands on a
-                // position that is still changing.
-                val settled = settleOn(id)
-                // A scroll that moved nothing (end of the list) leaves the target where it was.
-                if (settled == r) return true
-            }
+    internal suspend fun bringIntoView(id: String, topLimit: Float, bottomLimit: Float): Boolean {
+        var r = bounds[id]
+        if (r == null) {
+            val list = scroller
+            val at = list?.indexOf(id)
+            if (list == null || at == null) return false
+            // Aim a quarter of the band down from the top; the correction below centres it exactly.
+            list.scrollToItem(at, -((bottomLimit - topLimit) * 0.25f).toInt())
+            r = waitForBounds(id) ?: return false
+        }
+        r = settleOn(id) ?: r
+        val shift = TourScrollMap.shiftToCentre(r.top, r.bottom, topLimit, bottomLimit)
+        if (abs(shift) > MIN_SHIFT_PX) {
+            scroller?.scrollBy(shift)
+            settleOn(id)
         }
         return bounds[id] != null
+    }
+
+    private suspend fun waitForBounds(id: String): Rect? {
+        repeat(MAX_SETTLE_FRAMES) {
+            bounds[id]?.let { return it }
+            withFrameNanos { }
+        }
+        return bounds[id]
     }
 
     /**
@@ -220,9 +267,9 @@ class TourState {
     }
 
     private companion object {
-        const val MAX_SCROLL_STEPS = 24
-        const val SEARCH_STEP_PX = 700f
-        const val EDGE_PX = 24f
+        /** A shift smaller than this is not worth an animation. */
+        const val MIN_SHIFT_PX = 8f
+
         /** Frames a target must hold still before the tour trusts its position. */
         const val SETTLE_FRAMES = 3
         const val MAX_SETTLE_FRAMES = 30
@@ -258,17 +305,36 @@ fun TourTargetsPresent(ids: Set<String>) {
     }
 }
 
-/** Lets the tour scroll this list to reach a target that is off screen. */
+/**
+ * Lets the tour scroll this list to reach a target, in one animation. [itemIndexOf] maps a target id to the index of the
+ * lazy item that holds it (null when this list does not hold it). With reduced motion the scroll is a jump.
+ */
 @Composable
-fun TourScrollHook(state: LazyListState, reduceMotion: Boolean = LocalReduceMotion.current) {
+fun TourScrollHook(
+    state: LazyListState,
+    itemIndexOf: (String) -> Int? = { null },
+    reduceMotion: Boolean = LocalReduceMotion.current,
+) {
     val tour = LocalTourState.current ?: return
+    val indexOf by androidx.compose.runtime.rememberUpdatedState(itemIndexOf)
     DisposableEffect(tour, state, reduceMotion) {
-        tour.scroller = { dy ->
-            if (reduceMotion) state.scrollBy(dy) else state.animateScrollBy(dy, Motion.standardTween(false, Motion.DurationLong))
+        val scroller = object : TourScroller {
+            override suspend fun scrollBy(dy: Float) {
+                if (reduceMotion) state.scrollBy(dy) else state.animateScrollBy(dy, Motion.standardTween(false, SCROLL_MILLIS))
+            }
+
+            override suspend fun scrollToItem(index: Int, offsetPx: Int) {
+                if (reduceMotion) state.scrollToItem(index, offsetPx) else state.animateScrollToItem(index, offsetPx)
+            }
+
+            override fun indexOf(id: String): Int? = indexOf.invoke(id)
         }
-        onDispose { tour.scroller = null }
+        tour.scroller = scroller
+        onDispose { if (tour.scroller === scroller) tour.scroller = null }
     }
 }
+
+private const val SCROLL_MILLIS = 450
 
 /** Shown over the whole app. Put it last in the root `Box`, so it draws above the pill. */
 @Composable
@@ -282,24 +348,47 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
     val bottomInset = WindowInsets.systemBars.getBottom(density).toFloat()
     val edge = with(density) { 12.dp.toPx() }
 
-    // The rectangle currently spotlighted, once the step's target is on screen.
+    // The rectangle currently spotlighted; null shows a centred card over the dimmed screen.
     var shown by remember { mutableStateOf<Rect?>(null) }
     var shownIndex by remember { mutableIntStateOf(-1) }
+    var shownArea by remember { mutableStateOf<TourArea?>(null) }
 
     val step = tour.steps.getOrNull(tour.index)
     LaunchedEffect(tour.running, tour.index, tour.steps, container) {
-        if (!tour.running || step == null || container == IntSize.Zero) return@LaunchedEffect
-        // The cards at the top of Today are searched for upwards, everything else downwards.
-        val forward = step.targetId != TourIds.RING && step.targetId != TourIds.COACH
+        if (!tour.running) {
+            shownArea = null
+            return@LaunchedEffect
+        }
+        if (step == null || container == IntSize.Zero) return@LaunchedEffect
+        // Go to the step's screen first, with the spotlight cleared so it never sits on the old screen's position.
+        if (TourPlan.needsNavigation(shownArea, step.area)) {
+            shown = null
+            shownIndex = -1
+            tour.navigator?.invoke(step.area)
+            kotlinx.coroutines.delay(if (reduce) NAV_SETTLE_REDUCED_MS else NAV_SETTLE_MS)
+            shownArea = step.area
+        }
+        val targetId = step.targetId
+        if (targetId == null) {
+            shown = null
+            shownIndex = tour.index
+            return@LaunchedEffect
+        }
         val pill = tour.boundsOf(TourIds.PILL)
         val bottomLimit = if (pill != null && pill.width > pill.height) pill.top - edge else container.height - bottomInset - edge
-        val ok = tour.bringIntoView(step.targetId, forward, topInset + edge, bottomLimit)
-        val r = tour.boundsOf(step.targetId)
-        if (ok && r != null) {
-            shown = r
-            shownIndex = tour.index
-        } else {
-            tour.dropCurrent()
+        val ok = tour.bringIntoView(targetId, topInset + edge, bottomLimit)
+        val r = tour.boundsOf(targetId)
+        when {
+            ok && r != null -> {
+                shown = r
+                shownIndex = tour.index
+            }
+            // Today's cards are optional: drop the step. Anywhere else, fall back to a centred card.
+            step.area == TourArea.TODAY -> tour.dropCurrent()
+            else -> {
+                shown = null
+                shownIndex = tour.index
+            }
         }
     }
 
@@ -311,22 +400,20 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize().onSizeChanged { container = it }) {
-            val target = shown
-            if (target != null) {
-                Scrim(target, reduce)
-                Bubble(
-                    tour = tour,
-                    target = target,
-                    ready = shownIndex == tour.index,
-                    topInset = topInset,
-                    bottomInset = bottomInset,
-                )
-            } else {
-                Scrim(null, reduce)
-            }
+            Scrim(shown, reduce)
+            Bubble(
+                tour = tour,
+                target = shown,
+                ready = shownIndex == tour.index,
+                topInset = topInset,
+                bottomInset = bottomInset,
+            )
         }
     }
 }
+
+private const val NAV_SETTLE_MS = 450L
+private const val NAV_SETTLE_REDUCED_MS = 150L
 
 @Composable
 private fun Scrim(target: Rect?, reduce: Boolean) {
@@ -345,8 +432,8 @@ private fun Scrim(target: Rect?, reduce: Boolean) {
         Modifier
             .fillMaxSize()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            // Taps on the dim area do nothing; the bubble's buttons are the way on. The scrim is
-            // decoration for a screen reader and holds no focus.
+            // Taps on the dim area do nothing, so nothing behind the tour can be changed while it runs; the bubble's
+            // buttons are the way on. The scrim is decoration for a screen reader and holds no focus.
             .pointerInput(Unit) { detectTapGestures { } }
             .clearAndSetSemantics { },
     ) {
@@ -374,7 +461,7 @@ private fun Scrim(target: Rect?, reduce: Boolean) {
 @Composable
 private fun Bubble(
     tour: TourState,
-    target: Rect,
+    target: Rect?,
     ready: Boolean,
     topInset: Float,
     bottomInset: Float,
@@ -394,19 +481,29 @@ private fun Bubble(
         val placeable = card.measure(
             Constraints(maxWidth = min(maxWidth, constraints.maxWidth - 2 * margin.toInt()).coerceAtLeast(0)),
         )
-        val spot = PxRect(target.left - 8f, target.top - 8f, target.right + 8f, target.bottom + 8f)
-        val at = BubblePlacement.place(
-            target = spot,
-            screenWidth = constraints.maxWidth.toFloat(),
-            screenHeight = constraints.maxHeight.toFloat(),
-            bubbleWidth = placeable.width.toFloat(),
-            bubbleHeight = placeable.height.toFloat(),
-            gap = gap,
-            margin = margin,
-            topInset = topInset,
-            bottomInset = bottomInset,
-        )
-        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(at.x.toInt(), at.y.toInt()) }
+        val x: Int
+        val y: Int
+        if (target == null) {
+            // A step with no target: the card sits in the middle of the screen over the dimmed area.
+            x = ((constraints.maxWidth - placeable.width) / 2).coerceAtLeast(0)
+            y = ((constraints.maxHeight - placeable.height) / 2).coerceAtLeast(topInset.toInt())
+        } else {
+            val spot = PxRect(target.left - 8f, target.top - 8f, target.right + 8f, target.bottom + 8f)
+            val at = BubblePlacement.place(
+                target = spot,
+                screenWidth = constraints.maxWidth.toFloat(),
+                screenHeight = constraints.maxHeight.toFloat(),
+                bubbleWidth = placeable.width.toFloat(),
+                bubbleHeight = placeable.height.toFloat(),
+                gap = gap,
+                margin = margin,
+                topInset = topInset,
+                bottomInset = bottomInset,
+            )
+            x = at.x.toInt()
+            y = at.y.toInt()
+        }
+        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(x, y) }
     }
 }
 
@@ -432,14 +529,17 @@ private fun BubbleCard(tour: TourState, ready: Boolean) {
             ) { s ->
                 Column {
                     Text(
-                        text = "Tour, ${TourPlan.label(tour.index, tour.steps.size)}",
+                        text = "Tour, ${TourPlan.label(tour.index, tour.steps.size)}. Demo: nothing is saved.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(4.dp))
+                    Text(text = s.title, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(2.dp))
                     Text(text = s.text, style = MaterialTheme.typography.bodyLarge)
                 }
             }
+            step.tryIt?.let { TryItPanel(it, tour.demo, tour.demoActions) }
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -457,6 +557,61 @@ private fun BubbleCard(tour: TourState, ready: Boolean) {
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(if (last) "Done" else "Next") }
             }
+        }
+    }
+}
+
+private class Panel(val label: String, val summary: String, val onClick: () -> Unit)
+
+/**
+ * A small playground inside the bubble. Every button writes to the tour's demo day only; the line under it says what the
+ * demo now holds. The person's real food log, water, workouts and weigh-ins are not read or written here.
+ */
+@Composable
+private fun TryItPanel(tryIt: TryIt, demo: DemoDay, actions: TourLogActions) {
+    Spacer(Modifier.height(10.dp))
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = IntakeShape.Tile,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val panel = when (tryIt) {
+                TryIt.WATER -> Panel(
+                    "Log ${DemoPresets.WATER_ML} ml of water",
+                    "Demo water: ${demo.waterMl} of ${demo.targetWaterMl} ml",
+                ) { actions.logWater(DemoPresets.WATER_ML) }
+                TryIt.FOOD -> {
+                    val food = DemoPresets.foods[(demo.foods.size) % DemoPresets.foods.size]
+                    Panel(
+                        "Log ${food.name} (${food.kcal} kcal)",
+                        "Demo food: ${demo.eatenKcal} of ${demo.targetKcal} kcal, ${demo.eatenProteinG} of ${demo.targetProteinG} g protein",
+                    ) { actions.addDemoFood(food.name, food.kcal, food.proteinG) }
+                }
+                TryIt.SET -> {
+                    val set = DemoPresets.set
+                    Panel(
+                        "Log a set: ${set.exercise} ${set.kg.toInt()} kg x ${set.reps}",
+                        "Demo sets logged: ${demo.sets.size}",
+                    ) { actions.logSet(set.exercise, set.kg, set.reps) }
+                }
+                TryIt.WEIGH_IN -> {
+                    val kg = DemoPresets.weighIns[demo.weighInsKg.size % DemoPresets.weighIns.size]
+                    Panel(
+                        "Log a weigh-in of $kg kg",
+                        "Demo weight: ${demo.latestWeightKg ?: 0.0} kg (${demo.weighInsKg.size} weigh-ins)",
+                    ) { actions.logWeighIn(kg) }
+                }
+            }
+            OutlinedButton(onClick = panel.onClick, shape = IntakeShape.Button, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(panel.label)
+            }
+            Text(
+                panel.summary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Text("Demo only. Your real data is not touched, and this is cleared when the tour ends.", style = MaterialTheme.typography.labelSmall)
         }
     }
 }

@@ -3,6 +3,13 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## Tour and onboarding rework (branch agent/tour-onboarding)
+
+- **Tour** (`ui/onboarding/Tour.kt`, plan in `domain/onboarding/TourPlan.kt`): 20 steps over `TourArea`s. `IntakeApp.tourNavigate` pops to a tab root, switches tab and opens the pushed screen (Log food, Drinks, Eating out, You, Settings); `FoodTabHost` and `TrainRootScreen` read the current step to pick their segment. A step with no target is a centred card. Scrolling: one `animateScrollToItem` (target not composed) and at most one `animateScrollBy` to centre it; a card already inside the band never moves; reduce motion snaps. Today's index map is `TourScrollMap`. Not built: scroll hook for the two-column Today layout.
+- **Sandbox** (`domain/onboarding/TourSandbox.kt`): the try-it buttons (water, food, a set, a weigh-in) write to an in-memory `DemoDay` that holds no repository reference; it is discarded when the tour ends or is skipped. The screens behind the dim layer are read-only (the scrim takes every touch, Back skips) and show the person's real data, with "Demo: nothing is saved" in the bubble. The tour never opens a workout session. `TourSandboxTest` pins the isolation.
+- **Onboarding** gained NAME, ACTIVITY, HEALTH and TARGETS steps (14 in all); ALLERGENS has no Skip and needs a pick or "None of these" (`onboarding_allergens_none` in the `intake_onboarding` store). Field rules live in `OnboardingValidation`, the target hand-off in `OnboardingTargets` (same `GoalBuilder` as Your plan). Settings > About "Run setup again" replays it; installs with data are still auto-skipped.
+- **Not seen on a device or the emulator:** every new step, the tour's navigation between areas, the smooth scroll, the try-it panel.
+
 ## QA passes 29–30 (preview 26120403, pass 30 clean)
 
 Fixed: settings search applies `SettingVisibility` (Now Bar row off Samsung, phase rows); "timers" channel renamed "Rest finished"; `LivePromotion.nowBarSetting` (kept current by the settings flow) for posts before the workout screen; Play inside the sound row (`ChipSettingWithExtra`), bell synthesised before audio focus; `restoreAtLaunch` takes the stored pause; `WorkoutClock.netSpan` takes a pause off the start (up to the first set) and then off the end (not before the last set). All retested on the emulator; not on a phone.

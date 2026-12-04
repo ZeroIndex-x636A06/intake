@@ -50,6 +50,9 @@ fun FoodTabHost(
     modifier: Modifier = Modifier,
 ) {
     var selected by rememberSaveable { mutableIntStateOf(FoodSegment.Default.ordinal) }
+    // The tour picks the segment it is explaining.
+    val tourSegment = com.zeroindex.intake.ui.onboarding.LocalTourState.current?.currentStep?.area?.foodSegment
+    androidx.compose.runtime.LaunchedEffect(tourSegment) { if (tourSegment != null) selected = tourSegment }
     val segment = FoodSegment.fromIndex(selected)
     val below = PaddingValues(bottom = contentPadding.calculateBottomPadding())
     Column(modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {

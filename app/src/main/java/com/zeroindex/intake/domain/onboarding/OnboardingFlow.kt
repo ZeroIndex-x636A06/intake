@@ -10,11 +10,15 @@ import com.zeroindex.intake.domain.units.WeightUnit
  */
 enum class OnboardingStep {
     WELCOME,
+    NAME,
     UNITS,
     ABOUT_YOU,
+    ACTIVITY,
     GOAL,
     EQUIPMENT,
     ALLERGENS,
+    HEALTH,
+    TARGETS,
     HOW_TO_START,
     PLANS,
     EXTRAS,
@@ -41,8 +45,16 @@ object OnboardingFlow {
     /** "Skip" on one step leaves its questions unanswered and moves on. */
     fun skip(step: OnboardingStep): OnboardingStep = if (canSkip(step)) next(step) else step
 
-    /** The question steps can be skipped; the welcome and the closing screen have their own button. */
-    fun canSkip(step: OnboardingStep): Boolean = step != OnboardingStep.WELCOME && step != OnboardingStep.DONE
+    /**
+     * The question steps can be skipped; the welcome and the closing screen have their own button. Allergens is the one
+     * required decision (choose some, or say "none"), so it has no Skip; "Skip setup" at the top still leaves the flow.
+     */
+    fun canSkip(step: OnboardingStep): Boolean =
+        step != OnboardingStep.WELCOME && step != OnboardingStep.DONE && step != OnboardingStep.ALLERGENS
+
+    /** Whether Continue is enabled. Only the allergen step is gated, on an explicit decision. */
+    fun canContinue(step: OnboardingStep, allergensDecided: Boolean): Boolean =
+        step != OnboardingStep.ALLERGENS || allergensDecided
 
     fun canGoBack(step: OnboardingStep): Boolean = step != OnboardingStep.WELCOME
 
