@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import com.zeroindex.intake.ui.theme.IntakeIcons
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -229,16 +232,25 @@ fun SettingControl(
                 "defaultRestSec" -> NumberSetting("Default rest", "Seconds between sets, up to 900 (15 minutes). 0 means no timer.", s.defaultRestSec.toDouble(), "sec", 0.0..900.0) { viewModel.setRestSeconds(it.toInt()) }
                 "restVibrate" -> SwitchSetting("Vibrate when rest ends", null, s.restTimerVibrate, viewModel::setRestVibrate)
                 "restEndSound" -> {
-                    ChipSetting(
-                        "Sound when rest ends", "A ding, on by default. It plays at the alarm volume, also with the screen off.",
-                        com.zeroindex.intake.domain.training.RestSound.entries, s.restEndSound, { it.label },
-                    ) { viewModel.setRestEndSound(it) }
                     val playContext = LocalContext.current.applicationContext
                     val playScope = androidx.compose.runtime.rememberCoroutineScope()
-                    TextButton(
-                        onClick = { playScope.launch { com.zeroindex.intake.timer.RestSoundPlayer.play(playContext, s.restEndSound) } },
-                        enabled = s.restEndSound != com.zeroindex.intake.domain.training.RestSound.OFF,
-                    ) { Text("Play") }
+                    ChipSettingWithExtra(
+                        "Sound when rest ends", "A ding, on by default. It plays at the alarm volume, also with the screen off.",
+                        com.zeroindex.intake.domain.training.RestSound.entries, s.restEndSound, { it.label },
+                        onSelect = { viewModel.setRestEndSound(it) },
+                        extra = {
+                            // Part of the sound row (above its divider), so it reads as "play this sound", not a setting of its own.
+                            TextButton(
+                                onClick = { playScope.launch { com.zeroindex.intake.timer.RestSoundPlayer.play(playContext, s.restEndSound) } },
+                                enabled = s.restEndSound != com.zeroindex.intake.domain.training.RestSound.OFF,
+                                modifier = Modifier.padding(top = 2.dp),
+                            ) {
+                                Icon(IntakeIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play ${s.restEndSound.label.lowercase()}")
+                            }
+                        },
+                    )
                 }
                 "restEndFlash" -> SwitchSetting("Flash the screen when rest ends", "A brief light pulse while the workout is open. Off by default.", s.restEndFlash, viewModel::setRestEndFlash)
                 "samsungNowBar" -> if (nowBarAvailable()) {
@@ -486,13 +498,27 @@ private fun NumberSetting(
 private fun fmt(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')
 
 @Composable
-private fun <T> ChipSetting(title: String, subtitle: String?, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+private fun <T> ChipSetting(title: String, subtitle: String?, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) =
+    ChipSettingWithExtra(title, subtitle, options, selected, label, onSelect, extra = null)
+
+/** [ChipSetting] with [extra] drawn under the chips, inside the row (above its divider), e.g. the rest sound's Play button. */
+@Composable
+private fun <T> ChipSettingWithExtra(
+    title: String,
+    subtitle: String?,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    extra: (@Composable () -> Unit)?,
+) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
             options.forEach { o -> ChoiceChip(label(o), o == selected, { onSelect(o) }) }
         }
+        extra?.invoke()
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }

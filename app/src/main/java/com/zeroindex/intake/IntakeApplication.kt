@@ -26,6 +26,7 @@ class IntakeApplication : Application(), Configuration.Provider {
     @Inject lateinit var training: com.zeroindex.intake.data.repository.TrainingRepository
     @Inject lateinit var interruptedTasks: com.zeroindex.intake.data.task.InterruptedTaskSweeper
     @Inject lateinit var settingsRepository: com.zeroindex.intake.data.settings.SettingsRepository
+    @Inject lateinit var pauseStore: com.zeroindex.intake.data.training.WorkoutPauseStore
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -50,7 +51,7 @@ class IntakeApplication : Application(), Configuration.Provider {
             // now, not only once the workout screen is opened.
             session.getOrNull()?.let { s ->
                 val name = runCatching { s.programDayId?.let { training.dayName(it) } }.getOrNull() ?: "Workout"
-                com.zeroindex.intake.timer.WorkoutLiveUpdate.restoreAtLaunch(this@IntakeApplication, s.id, name, s.startedAt)
+                com.zeroindex.intake.timer.WorkoutLiveUpdate.restoreAtLaunch(this@IntakeApplication, s.id, name, s.startedAt, pauseStore.forSession(s.id))
             }
         }
         // An export that was running when the app was force-stopped is settled now (partial file cleared, failure shown), at launch

@@ -81,6 +81,21 @@ object WorkoutClock {
         val limit = minOf(earliestSetAt ?: finishedAt, finishedAt)
         return maxOf(startedAt, minOf(shifted, limit))
     }
+
+    /**
+     * The start and end to save for a workout paused for [pausedMs], so that end minus start is the trained time. The
+     * pause comes off the start first ([netStart], up to the first logged set); what is left comes off the end, never
+     * before the last logged set (nor the new start). A pause taken mid-workout, between sets, is the usual case and is
+     * only fully left out this way: moving the start alone stopped at the first set. Without sets the start moves alone.
+     */
+    fun netSpan(startedAt: Long, finishedAt: Long, pausedMs: Long, earliestSetAt: Long?, lastSetAt: Long?): Pair<Long, Long> {
+        if (pausedMs <= 0L) return startedAt to finishedAt
+        val start = netStart(startedAt, pausedMs, earliestSetAt, finishedAt)
+        val left = pausedMs - (start - startedAt)
+        if (left <= 0L) return start to finishedAt
+        val end = maxOf(finishedAt - left, lastSetAt ?: Long.MIN_VALUE, start)
+        return start to minOf(end, finishedAt)
+    }
 }
 
 /** The next set to do, for the "Up next" line in the rest strip. */

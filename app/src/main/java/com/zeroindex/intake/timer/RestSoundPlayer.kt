@@ -41,6 +41,8 @@ object RestSoundPlayer {
         if (sound == RestSound.OFF) return
         val steps = sound.pattern()
         if (!sound.isSynthesised && steps.isEmpty()) return
+        // Synthesise before taking audio focus, so music is not ducked while the bell is still being made.
+        if (sound.isSynthesised) dingPcm
         val audioManager = runCatching { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }.getOrNull()
         val focus = runCatching {
             AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)

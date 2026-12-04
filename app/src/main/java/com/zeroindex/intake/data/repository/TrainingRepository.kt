@@ -824,9 +824,12 @@ class TrainingRepository @Inject constructor(
         if (finishedAt == null && end == now) workoutDao.finishSession(sessionId, now) else workoutDao.finishSessionAt(sessionId, end, now)
         if (pausedMs > 0L) {
             workoutDao.findSession(sessionId)?.let { s ->
-                val earliest = workoutDao.setsOf(sessionId).minOfOrNull { it.completedAt }
-                val net = com.zeroindex.intake.domain.training.WorkoutClock.netStart(s.startedAt, pausedMs, earliest, end)
-                if (net != s.startedAt) workoutDao.updateSessionStart(sessionId, net, now)
+                val sets = workoutDao.setsOf(sessionId)
+                val (netStart, netEnd) = com.zeroindex.intake.domain.training.WorkoutClock.netSpan(
+                    s.startedAt, end, pausedMs, sets.minOfOrNull { it.completedAt }, sets.maxOfOrNull { it.completedAt },
+                )
+                if (netStart != s.startedAt) workoutDao.updateSessionStart(sessionId, netStart, now)
+                if (netEnd != end) workoutDao.finishSessionAt(sessionId, netEnd, now)
             }
         }
         // Advance the program's position so the next session offers the next day.

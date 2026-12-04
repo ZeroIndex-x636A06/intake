@@ -167,4 +167,33 @@ class RestAndClockTest {
         assertThat(WorkoutClock.loadMs(100 * min, 128 * min, null, now, 240 * min)).isEqualTo(28 * min)
         assertThat(WorkoutClock.loadMs(0L, 1000 * min, null, now, 240 * min)).isEqualTo(240 * min)
     }
+
+    // Q29-7: a pause taken between sets used to come off only up to the first set, so the summary kept most of it.
+    @Test fun aMidWorkoutPauseComesOffTheEndWhenTheStartCannotMove() {
+        val min = 60_000L
+        // Start 0, first set at 1 min, last set at 13 min, finish at 17 min, paused 3.5 min after the fourth set.
+        val (start, end) = WorkoutClock.netSpan(0, 17 * min, 210_000, earliestSetAt = min, lastSetAt = 13 * min)
+        assertThat(start).isEqualTo(min)
+        assertThat(end).isEqualTo(17 * min - 150_000)
+        assertThat(end - start).isEqualTo(17 * min - 210_000)
+    }
+
+    @Test fun theEndNeverMovesBeforeTheLastSet() {
+        val (start, end) = WorkoutClock.netSpan(0, 600_000, 900_000, earliestSetAt = 60_000, lastSetAt = 500_000)
+        assertThat(start).isEqualTo(60_000)
+        assertThat(end).isEqualTo(500_000)
+    }
+
+    @Test fun aPauseBeforeTheFirstSetStillMovesOnlyTheStart() {
+        assertThat(WorkoutClock.netSpan(0, 3_600_000, 300_000, earliestSetAt = 900_000, lastSetAt = 3_000_000))
+            .isEqualTo(300_000L to 3_600_000L)
+    }
+
+    @Test fun noPauseLeavesBothEnds() {
+        assertThat(WorkoutClock.netSpan(5, 99, 0, 10, 50)).isEqualTo(5L to 99L)
+    }
+
+    @Test fun withoutSetsTheStartMovesAlone() {
+        assertThat(WorkoutClock.netSpan(0, 600_000, 120_000, null, null)).isEqualTo(120_000L to 600_000L)
+    }
 }

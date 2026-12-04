@@ -134,11 +134,19 @@ object WorkoutLiveUpdate {
      * and its service come back at once with the workout's name; the workout screen refines it as soon as it is open. Does nothing
      * when this process already knows a workout or the session ended here.
      */
-    fun restoreAtLaunch(context: Context, sessionId: String, workoutName: String, startedAtMs: Long) {
+    fun restoreAtLaunch(
+        context: Context,
+        sessionId: String,
+        workoutName: String,
+        startedAtMs: Long,
+        pause: com.zeroindex.intake.domain.training.WorkoutPause? = null,
+    ) {
         if (!WorkoutLivePresence.shouldRestoreAtLaunch(sessionId, guard.isEnded(sessionId), alreadyShowing = last != null)) return
+        // The stored pause, so a workout that was paused when the process died says "Paused" until the screen refines it.
+        val own = pause?.takeIf { it.sessionId == sessionId }
         val placeholder = Snapshot(
             sessionId = sessionId, workoutName = workoutName, exercise = null, entries = emptyList(), currentIndex = 0,
-            startedAtMs = startedAtMs, pausedMs = 0L, pausedSince = null,
+            startedAtMs = startedAtMs, pausedMs = own?.pausedMs ?: 0L, pausedSince = own?.pausedSince,
         )
         update(context, placeholder)
     }
