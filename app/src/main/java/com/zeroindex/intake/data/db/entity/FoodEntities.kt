@@ -199,6 +199,13 @@ data class RecipeIngredientEntity(
     val displayOrder: Int,
     /** The ingredient's group header ("For the Sauce"), or null. */
     val groupLabel: String? = null,
+    /**
+     * The amount as it was entered (2.0 with "TABLESPOON") for display; [quantityGrams] is that amount in grams and is all the
+     * nutrition maths reads. Null for a row saved before schema 10, or entered in grams, which shows as grams.
+     */
+    val enteredAmount: Double? = null,
+    /** A `MeasureUnit` name, paired with [enteredAmount]. */
+    val enteredUnit: String? = null,
     override val createdAt: Long,
     override val updatedAt: Long,
     override val deletedAt: Long? = null,

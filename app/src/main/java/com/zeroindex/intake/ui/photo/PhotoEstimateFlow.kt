@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -101,22 +102,22 @@ fun PhotoEstimateFlow(
             }
         }
 
-        PhotoStage.Capture -> Column {
+        // The camera takes the space left under the note field (weight), instead of a fixed 460 dp that ran under the field and past
+        // the bottom of a short screen: the live preview is a separate surface and was drawn over the text box.
+        PhotoStage.Capture -> Column(Modifier.fillMaxSize()) {
             state.biasNote?.let {
                 AccentNote(lead = "From your corrections", body = it, modifier = Modifier.padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp))
             }
             OutlinedTextField(
                 value = state.extraContext,
                 onValueChange = viewModel::setContext,
-                label = { Text("Anything we can't see?") },
-                placeholder = { Text("e.g. cooked in butter, large portion, sauce on the side") },
-                supportingText = { Text("Optional. Sent to OpenRouter with the photo.") },
-                minLines = 2,
-                maxLines = 3,
+                label = { Text("Anything we can't see? Optional, sent with the photo") },
+                placeholder = { Text("e.g. cooked in butter, large portion") },
+                singleLine = true,
                 shape = IntakeShape.Field,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 6.dp),
             )
-            PhotoCaptureView(newCaptureFile = viewModel::newCaptureFile, onPhoto = viewModel::onPhoto)
+            PhotoCaptureView(newCaptureFile = viewModel::newCaptureFile, onPhoto = viewModel::onPhoto, modifier = Modifier.weight(1f))
         }
 
         is PhotoStage.Working -> AiWaitCard(

@@ -26,7 +26,20 @@ data class IngredientDraft(
     val allergenTags: String = "",
     /** The group header this ingredient sits under ("For the Sauce"), or null. */
     val group: String? = null,
+    /** The amount as the person entered it, with its [com.zeroindex.intake.domain.units.MeasureUnit] name; [grams] is what the maths uses. */
+    val enteredAmount: Double? = null,
+    val enteredUnit: String? = null,
+    /** True when [grams] came from a volume with no known density, so it is water's (shown as "about"). */
+    val approximate: Boolean = false,
 ) {
+    /** "2 tbsp", from the entered amount and unit; null when the ingredient was entered in grams only or as text. */
+    val enteredText: String?
+        get() {
+            val unit = com.zeroindex.intake.domain.units.MeasureUnit.fromStored(enteredUnit) ?: return null
+            val amount = enteredAmount?.takeIf { it > 0.0 } ?: return null
+            return com.zeroindex.intake.domain.units.MeasureConverter.text(amount, unit)
+        }
+
     val hasNutrition: Boolean
         get() = (grams ?: 0.0) > 0.0 && kcalPer100g != null && proteinPer100g != null &&
             carbsPer100g != null && fatPer100g != null
@@ -57,7 +70,7 @@ data class IngredientDraft(
     /** The line shown in the recipe and used for allergen scanning: "2 cups milk" or "250 g chicken". */
     val line: String
         get() = listOf(
-            quantityText.ifBlank { grams?.takeIf { it > 0 }?.let { "${trim(it)} g" }.orEmpty() },
+            quantityText.ifBlank { enteredText ?: grams?.takeIf { it > 0 }?.let { "${trim(it)} g" }.orEmpty() },
             name.trim(),
         ).filter { it.isNotBlank() }.joinToString(" ")
 
@@ -91,7 +104,15 @@ object RecipeEditing {
     /** A draft from a line of text: "2 cups milk" keeps its words, and a weight (g, kg, oz, lb) gives grams. */
     fun draftFromLine(key: String, line: String, group: String? = null): IngredientDraft {
         val p = IngredientLineParser.parse(line)
-        return IngredientDraft(key = key, name = p.name, quantityText = p.quantityText, grams = p.grams, group = group)
+        // The amount and unit as written are kept (volumes too) so the editor shows "1 cup", but grams are only set for a weight:
+        // a volume is never guessed here, because the food it names (and so its density) is not known until it is matched.
+        val unit = com.zeroindex.intake.domain.units.MeasureUnit.fromWord(p.unit)
+        val qty = p.quantity
+        val keep = unit != null && qty != null && qty > 0.0
+        return IngredientDraft(
+            key = key, name = p.name, quantityText = p.quantityText, grams = p.grams, group = group,
+            enteredAmount = if (keep) qty else null, enteredUnit = if (keep) unit!!.name else null,
+        )
     }
 
     /** Drafts from pasted text where "## For the Sauce" lines start a group; [defaultGroup] covers lines before any header. */

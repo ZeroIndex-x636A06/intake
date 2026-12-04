@@ -83,8 +83,11 @@ interface FoodDao {
     suspend fun idCount(id: String): Int
 
     /** Every drink, or one category's, most-used first, then the plainest name (so Water comes before Sparkling water). */
-    /** The saved custom drinks ("My drinks"), most used first. */
-    @Query("SELECT * FROM food WHERE deletedAt IS NULL AND customDrink IS NOT NULL ORDER BY timesLogged DESC, name")
+    /** The saved custom drinks and the drinks typed in by hand ("My drinks"), most used first. */
+    @Query(
+        "SELECT * FROM food WHERE deletedAt IS NULL AND (customDrink IS NOT NULL OR (drinkCategory IS NOT NULL AND source = 'MANUAL')) " +
+            "ORDER BY timesLogged DESC, name",
+    )
     fun observeMyDrinks(): Flow<List<FoodEntity>>
 
     @Query(

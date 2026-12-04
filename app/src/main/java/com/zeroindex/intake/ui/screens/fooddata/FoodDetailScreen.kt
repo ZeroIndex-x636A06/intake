@@ -58,6 +58,9 @@ import com.zeroindex.intake.domain.nutrition.NutritionLabel
 import com.zeroindex.intake.domain.nutrition.Unlisted
 import com.zeroindex.intake.domain.settings.SodiumDisplay
 import com.zeroindex.intake.domain.units.PortionUnit
+import com.zeroindex.intake.domain.units.MeasureConverter
+import com.zeroindex.intake.domain.units.MeasureUnit
+import com.zeroindex.intake.ui.components.UnitChips
 import com.zeroindex.intake.domain.units.VolumeUnit
 import com.zeroindex.intake.ui.allergen.AllergenBanner
 import com.zeroindex.intake.ui.allergen.AllergenWarningSheet
@@ -155,14 +158,28 @@ fun FoodDetailScreen(
     val volumeUnit = state.settings.volumeUnit
     // The portion is held in grams (millilitres for a drink, counted as grams); only the display changes.
     var amount by remember(food.id) { mutableStateOf(food.servingSizeGrams.coerceAtLeast(1.0)) }
-    var amountText by remember(food.id, portionUnit, volumeUnit) {
-        mutableStateOf(if (isDrink) VolumeUnit.MILLILITRES.let { volumeUnit.fromMl(amount).let { v -> if (volumeUnit == VolumeUnit.MILLILITRES) v.roundToInt().toString() else "%.1f".format(java.util.Locale.US, v) } } else portionUnit.number(amount))
+    // The unit the amount is typed in: any of g, kg, oz, lb, ml, l, tsp, tbsp, fl oz, cup (and piece / serving when the food defines
+    // them). It starts on the Settings unit. A volume uses the food's own density when its serving gives one (a drink is 1 g per ml),
+    // else water's, and the screen says "about" then. The amount itself stays in grams (ml for a drink).
+    val density = remember(food.id) { MeasureConverter.densityOfFood(food.servingLabel, food.servingSizeGrams, isDrink) }
+    val pieceGrams = remember(food.id) {
+        MeasureConverter.pieceGramsFromServing(ServingDisplay.counted(food.servingLabel)?.count, food.servingSizeGrams)
     }
+    val unitOptions = remember(food.id) { MeasureUnit.offered(hasPiece = pieceGrams != null, hasServing = true) }
+    var unit by remember(food.id, portionUnit, volumeUnit) {
+        mutableStateOf(
+            if (isDrink) (if (volumeUnit == VolumeUnit.MILLILITRES) MeasureUnit.MILLILITRE else MeasureUnit.FLUID_OUNCE)
+            else (if (portionUnit == PortionUnit.GRAMS) MeasureUnit.GRAM else MeasureUnit.OUNCE),
+        )
+    }
+    fun textIn(grams: Double, u: MeasureUnit): String {
+        val v = MeasureConverter.fromGrams(grams, u, density, pieceGrams, food.servingSizeGrams) ?: return ""
+        return if (u == MeasureUnit.GRAM || u == MeasureUnit.MILLILITRE) v.roundToInt().toString() else MeasureConverter.number(v)
+    }
+    var amountText by remember(food.id, unit) { mutableStateOf(textIn(amount, unit)) }
     fun setAmount(grams: Double) {
         amount = grams.coerceIn(1.0, 5000.0)
-        amountText = if (isDrink) {
-            if (volumeUnit == VolumeUnit.MILLILITRES) amount.roundToInt().toString() else "%.1f".format(java.util.Locale.US, volumeUnit.fromMl(amount))
-        } else portionUnit.number(amount)
+        amountText = textIn(amount, unit)
     }
     var mode by remember { mutableStateOf(LabelMode.PER_PORTION) }
     var menu by remember { mutableStateOf(false) }
@@ -213,7 +230,7 @@ fun FoodDetailScreen(
                         if (OffContributionForm.isEligible(food)) {
                             DropdownMenuItem(text = { Text("Contribute to Open Food Facts") }, onClick = { menu = false; confirming = true })
                         }
-                        DropdownMenuItem(text = { Text("Remove from my foods") }, onClick = { menu = false; confirmRemove = true })
+                        DropdownMenuItem(text = { Text("Remove from My Foods and Drinks") }, onClick = { menu = false; confirmRemove = true })
                     }
                 }
             }
@@ -263,17 +280,25 @@ fun FoodDetailScreen(
                         }
                     }
                     LabeledField(
-                        label = "Amount (${if (isDrink) volumeUnit.label else portionUnit.label})",
+                        label = "Amount (${unit.label})",
                         value = amountText,
                         onValueChange = { t ->
                             amountText = t.filter { c -> c.isDigit() || c == '.' }
                             val typed = amountText.toDoubleOrNull()
                             if (typed != null && typed > 0) {
-                                amount = (if (isDrink) volumeUnit.toMl(typed) else portionUnit.toGrams(typed)).coerceIn(1.0, 5000.0)
+                                MeasureConverter.toGrams(typed, unit, density, pieceGrams, food.servingSizeGrams)?.let { amount = it.grams.coerceIn(1.0, 5000.0) }
                             }
                         },
                         keyboardType = KeyboardType.Decimal,
                     )
+                    UnitChips(options = unitOptions, selected = unit, onSelect = { unit = it })
+                    if (MeasureConverter.isApproximate(unit, density)) {
+                        Text(
+                            "About ${amount.roundToInt()} g: this food's own density is not known, so water's is used for a ${unit.label}.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (isDrink) {
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DrinkSizes.defaults(volumeUnit).forEach { s -> ChoiceChip(s.label, kotlin.math.abs(amount - s.ml) < 1.0, { setAmount(s.ml) }) }
