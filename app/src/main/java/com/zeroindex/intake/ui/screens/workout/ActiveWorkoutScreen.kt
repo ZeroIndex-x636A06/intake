@@ -102,6 +102,27 @@ import com.zeroindex.intake.ui.theme.IntakeSpacing
 import com.zeroindex.intake.ui.theme.SpaceGrotesk
 import com.zeroindex.intake.ui.theme.intake
 import kotlinx.coroutines.delay
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import com.zeroindex.intake.domain.motion.RestBubbleDock
+import com.zeroindex.intake.ui.motion.LocalReduceMotion
 
 /**
  * The active workout (IA v5 6e, the `a-workout` frame): header with the clock, sets done and Finish; a rest strip with a
@@ -221,16 +242,28 @@ fun ActiveWorkoutScreen(
             onFinish = { confirmFinish = true },
         )
         LiveUpdateHint(samsungNowBar = state.settings.samsungNowBar)
+        // The rest bubble floats over the list (frosted, the list is its blur source) and docks at the list's end. While a
+        // rest shows, the list ends in a spacer the height of the bubble, so nothing is ever hidden behind it.
+        // While the keyboard is open for a set row the bubble steps aside: it would hide the row being edited (Q7-8).
+        val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val restShown = (timer.running || timer.remainingSeconds > 0) && !keyboardOpen
+        val haze = rememberHazeState()
+        val listState = rememberLazyListState()
+        val density = LocalDensity.current
+        var bubbleHeightPx by remember { mutableIntStateOf(0) }
+        val bubbleMargin = contentPadding.calculateBottomPadding() + RestBubbleGap
         if (state.loading) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
+          Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
+                modifier = Modifier.fillMaxSize().hazeSource(haze),
                 contentPadding = PaddingValues(
                     start = IntakeSpacing.ScreenGutter,
                     end = IntakeSpacing.ScreenGutter,
                     top = 8.dp,
-                    bottom = contentPadding.calculateBottomPadding() + 32.dp,
+                    bottom = contentPadding.calculateBottomPadding() + if (restShown) RestBubbleGap else 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
             ) {
@@ -335,32 +368,62 @@ fun ActiveWorkoutScreen(
                         }
                     }
                 }
+                // Where the bubble docks: an empty slot as tall as the bubble, after everything else in the list.
+                if (restShown && bubbleHeightPx > 0) {
+                    item(key = RestDockKey) { Spacer(Modifier.height(with(density) { bubbleHeightPx.toDp() })) }
+                }
             }
-        }
-        // The rest timer is pinned under the list, in one fixed place: starting it never moves a set row.
-        // While the keyboard is open for a set row the strip steps aside: it would sit between the list and the keyboard and hide
-        // the row being edited (Q7-8). The timer keeps running (and its notification), and the strip returns with the keyboard gone.
-        val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        if ((timer.running || timer.remainingSeconds > 0) && !keyboardOpen) {
-            RestStrip(
-                remaining = timer.remainingSeconds,
-                total = timer.totalSeconds,
-                label = timer.label.ifBlank { "Rest" },
-                paused = timer.paused,
-                upNext = state.upNext?.let { next ->
-                    val unit = state.settings.weightUnit
-                    val weight = when {
-                        next.weightKg > 0 -> com.zeroindex.intake.domain.units.WeightText.format(next.weightKg, unit).let { if (next.bodyweight) "+$it" else it }
-                        next.bodyweight -> com.zeroindex.intake.domain.training.SetRowText.BODYWEIGHT
-                        else -> ""
+            val reduce = LocalReduceMotion.current
+            // Floats at the bottom of the list; once the list is scrolled far enough that its end slot would be higher, the
+            // bubble follows the slot, so at the very end it sits in the list under "Add exercise". Continuous, no jump.
+            val dockOffset = remember(listState, bubbleHeightPx, bubbleMargin) {
+                derivedStateOf {
+                    val info = listState.layoutInfo
+                    val slot = info.visibleItemsInfo.lastOrNull { it.key == RestDockKey }
+                    if (slot == null) {
+                        0
+                    } else {
+                        val viewport = info.viewportEndOffset - info.viewportStartOffset
+                        val floatingTop = viewport - bubbleHeightPx - with(density) { bubbleMargin.roundToPx() }
+                        RestBubbleDock.offset(slotTop = slot.offset - info.viewportStartOffset, floatingTop = floatingTop)
                     }
-                    UpNext.text(next, weight)
-                },
-                onAdd = { TimerService.extend(context, RestRules.STEP_SECONDS, state.settings.restTimerVibrate) },
-                onSubtract = { TimerService.extend(context, -RestRules.STEP_SECONDS, state.settings.restTimerVibrate) },
-                onSkip = { TimerService.stop(context) },
-                modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
-            )
+                }
+            }
+            RestBubbleHost(
+                visible = restShown,
+                enter = if (reduce) EnterTransition.None else fadeIn() + slideInVertically { it / 2 },
+                exit = if (reduce) ExitTransition.None else fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dockOffset.value) },
+            ) {
+                RestStrip(
+                    remaining = timer.remainingSeconds,
+                    total = timer.totalSeconds,
+                    glideTo = MotionRules.restRingTarget(timer.remainingSeconds, timer.totalSeconds, timer.running, timer.paused),
+                    label = timer.label.ifBlank { "Rest" },
+                    paused = timer.paused,
+                    upNext = state.upNext?.let { next ->
+                        val unit = state.settings.weightUnit
+                        val weight = when {
+                            next.weightKg > 0 -> com.zeroindex.intake.domain.units.WeightText.format(next.weightKg, unit).let { if (next.bodyweight) "+$it" else it }
+                            next.bodyweight -> com.zeroindex.intake.domain.training.SetRowText.BODYWEIGHT
+                            else -> ""
+                        }
+                        UpNext.text(next, weight)
+                    },
+                    onAdd = { TimerService.extend(context, RestRules.STEP_SECONDS, state.settings.restTimerVibrate) },
+                    onSubtract = { TimerService.extend(context, -RestRules.STEP_SECONDS, state.settings.restTimerVibrate) },
+                    onSkip = { TimerService.stop(context) },
+                    hazeState = haze,
+                    modifier = Modifier
+                        .padding(bottom = bubbleMargin)
+                        .onSizeChanged { size ->
+                            // The slot is as tall as the bubble itself, without the margin that sits under it.
+                            val h = size.height - with(density) { bubbleMargin.roundToPx() }
+                            if (h > 0 && h != bubbleHeightPx) bubbleHeightPx = h
+                        },
+                )
+            }
+          }
         }
     }
     if (pulseAlpha > 0f) {
@@ -648,25 +711,44 @@ private fun PauseGlyph() {
     }
 }
 
-/** Rest, pinned at the bottom while it runs: a ring that empties, the time, -15 s, +15 s and Skip, and the next set below. */
+/** Rest, a frosted bubble floating at the bottom while it runs (docking at the list's end): a ring that empties, the time, -15 s, +15 s and Skip, and the next set below. */
 @Composable
 private fun RestStrip(
     remaining: Int,
     total: Int,
+    glideTo: Float,
     label: String,
     paused: Boolean,
     upNext: String?,
     onAdd: () -> Unit,
     onSubtract: () -> Unit,
     onSkip: () -> Unit,
+    hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
     val onHero = MaterialTheme.intake.onHero
+    val hero = MaterialTheme.intake.hero
+    // A frosted bubble: the hero colour, translucent over the blurred list. Below API 31 there is no blur, so the fallback is a
+    // denser translucent fill that keeps the text legible.
     Surface(
-        color = MaterialTheme.intake.hero,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = onHero,
         shape = IntakeShape.Card,
-        modifier = modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 4.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = IntakeSpacing.ScreenGutter)
+            .shadow(8.dp, IntakeShape.Card, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f))
+            .clip(IntakeShape.Card)
+            .hazeEffect(
+                state = hazeState,
+                style = HazeStyle(
+                    backgroundColor = hero,
+                    tint = HazeTint(hero.copy(alpha = 0.74f)),
+                    blurRadius = 24.dp,
+                    noiseFactor = 0.04f,
+                    fallbackTint = HazeTint(hero.copy(alpha = 0.94f)),
+                ),
+            ),
     ) {
         // At large text the step and Skip buttons drop to their own row, so nothing is squeezed or cut (Q18-4).
         val stacked = LocalDensity.current.fontScale >= 1.3f
@@ -679,6 +761,7 @@ private fun RestStrip(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RestRing(
                     remainingFraction = MotionRules.restRemainingFraction(remaining, total),
+                    glideTo = glideTo,
                     size = 48.dp,
                     stroke = 5.dp,
                     color = MaterialTheme.intake.accent,
@@ -996,3 +1079,18 @@ private fun muscleLine(item: ExercisePrescription): String {
     return (listOf(main) + also).joinToString(", ")
 }
 
+
+private const val RestDockKey = "rest-dock"
+private val RestBubbleGap = 8.dp
+
+/** A plain wrapper so [AnimatedVisibility] resolves to the top-level one inside the screen's Column and Box scopes. */
+@Composable
+private fun RestBubbleHost(
+    visible: Boolean,
+    enter: EnterTransition,
+    exit: ExitTransition,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(visible = visible, enter = enter, exit = exit, modifier = modifier) { content() }
+}

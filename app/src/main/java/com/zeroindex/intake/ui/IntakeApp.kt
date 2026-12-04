@@ -80,6 +80,8 @@ import com.zeroindex.intake.ui.navigation.LocalShellActions
 import com.zeroindex.intake.ui.navigation.LocalPillIsRail
 import com.zeroindex.intake.ui.navigation.AboveDock
 import com.zeroindex.intake.ui.navigation.DockBar
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.zeroindex.intake.ui.navigation.DockTab
 import com.zeroindex.intake.ui.quicklog.QuickLogSheet
 import com.zeroindex.intake.ui.quicklog.QuickTile
@@ -287,6 +289,9 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val quickLogLabel = stringResource(if (quickLogOpen) R.string.nav_quick_log_close else R.string.nav_quick_log)
 
+    // The screen content is the blur source for the dock, so what scrolls under it is frosted.
+    val hazeState = rememberHazeState()
+
     CompositionLocalProvider(
         LocalTourState provides tour,
         LocalShellActions provides shellActions,
@@ -297,7 +302,7 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
     ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().hazeSource(hazeState)) {
                 if (showRail && pillVisible) {
                     Box(
                         modifier = Modifier
@@ -376,6 +381,7 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
                             fabLabel = quickLogLabel,
                             fabOpen = quickLogOpen,
                             compact = compactDock,
+                            hazeState = hazeState,
                             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().tourTarget(TourIds.PILL),
                         )
                     }
