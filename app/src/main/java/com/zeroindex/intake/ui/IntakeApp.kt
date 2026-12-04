@@ -133,6 +133,7 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
     val tour = remember { TourState() }
     val prefs by flow.prefs.collectAsStateWithLifecycle()
     val avatarInitial by flow.avatarInitial.collectAsStateWithLifecycle()
+    val avatarPhotoVersion by flow.avatarPhotoVersion.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentRoot = tabRootOf(currentDestination)
@@ -240,8 +241,8 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
         navController.navigate(route)
     }
 
-    val shellActions = remember(avatarInitial) {
-        ShellActions(avatarInitial) { navController.navigate(ShellPolicy.avatarTarget()) }
+    val shellActions = remember(avatarInitial, avatarPhotoVersion) {
+        ShellActions(avatarInitial, { navController.navigate(ShellPolicy.avatarTarget()) }, flow.avatarPhotoFile(), avatarPhotoVersion)
     }
 
     // The minimised workout: a bar above the pill on every tab root while a session is running.

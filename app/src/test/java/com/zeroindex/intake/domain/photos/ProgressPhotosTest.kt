@@ -79,3 +79,33 @@ class ProgressPhotosTest {
         assertThat(PhotoReminderRule.isDue(5, null, now)).isFalse()
     }
 }
+
+class PhotoVisibilityAndLinkTest {
+    private fun p(id: String, at: Long, hidden: Long? = null) = PhotoMeta(id, at, PhotoAngle.FRONT, "$id.jpg", hidden)
+
+    @Test fun `visible and hidden split a mixed list, hidden newest first`() {
+        val all = listOf(p("a", 1), p("b", 5, hidden = 9), p("c", 3, hidden = 9), p("d", 4))
+        assertThat(PhotoVisibility.visible(all).map { it.id }).containsExactly("a", "d").inOrder()
+        assertThat(PhotoVisibility.hidden(all).map { it.id }).containsExactly("b", "c").inOrder()
+    }
+
+    @Test fun `the toggle label shows the count and disappears with nothing hidden`() {
+        assertThat(PhotoVisibility.toggleLabel(0, false)).isNull()
+        assertThat(PhotoVisibility.toggleLabel(2, false)).isEqualTo("Show hidden (2)")
+        assertThat(PhotoVisibility.toggleLabel(2, true)).isEqualTo("Hide hidden (2)")
+    }
+
+    @Test fun `a weigh-in photo is linked by the weigh-in timestamp`() {
+        val at = 1_700_000_000_000L
+        val all = listOf(p("a", WeighInPhoto.takenAtFor(at)), p("b", at + 1), p("c", at, hidden = 5))
+        assertThat(WeighInPhoto.photosFor(at, all).map { it.id }).containsExactly("a", "c")
+    }
+
+    @Test fun `profile crop is the centred square`() {
+        assertThat(ProfilePhotoCrop.centre(400, 300)).isEqualTo(SquareCrop(50, 0, 300))
+        assertThat(ProfilePhotoCrop.centre(300, 400)).isEqualTo(SquareCrop(0, 50, 300))
+        assertThat(ProfilePhotoCrop.centre(0, 10)).isNull()
+        assertThat(ProfilePhotoCrop.outputSize(2000)).isEqualTo(512)
+        assertThat(ProfilePhotoCrop.outputSize(200)).isEqualTo(200)
+    }
+}

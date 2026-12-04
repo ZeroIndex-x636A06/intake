@@ -39,9 +39,15 @@ val LocalPillIsRail = compositionLocalOf { false }
 val LocalSessionBarSpace = compositionLocalOf { 0.dp }
 
 /** The avatar initial and what tapping it does, provided once by the app shell. */
-class ShellActions(val avatarInitial: String, val onAvatar: () -> Unit)
+class ShellActions(
+    val avatarInitial: String,
+    val onAvatar: () -> Unit,
+    /** The profile photo file and its version (modified time), or null for the initial-letter avatar. */
+    val avatarPhoto: java.io.File? = null,
+    val avatarPhotoVersion: Long? = null,
+)
 
-val LocalShellActions = compositionLocalOf { ShellActions("Y") {} }
+val LocalShellActions = compositionLocalOf { ShellActions("Y", {}) }
 
 /**
  * A tab root: a top bar with the title and the avatar (and no back arrow), content that clears the pill.
@@ -69,6 +75,8 @@ fun TabRootScreen(
             IntakeTopBar(
                 title = title,
                 avatarInitial = shell.avatarInitial,
+                avatarPhoto = shell.avatarPhoto,
+                avatarPhotoVersion = shell.avatarPhotoVersion,
                 onAvatar = shell.onAvatar,
                 titleContent = titleContent,
                 centerTitle = centerTitle,

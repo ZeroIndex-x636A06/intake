@@ -21,8 +21,17 @@ class BodyMetricsViewModel @Inject constructor(
     private val bodyRepository: BodyRepository,
     private val tdeeRepository: TdeeRepository,
     private val autoTargets: com.zeroindex.intake.data.profile.AutoTargets,
+    private val photos: com.zeroindex.intake.data.photos.ProgressPhotoRepository,
+    private val clock: com.zeroindex.intake.domain.time.Clock,
     settingsRepository: SettingsRepository,
 ) : ViewModel() {
+
+    /** Set when the chosen progress photo could not be read; nothing was saved then. */
+    val photoError = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    fun captureFile(): java.io.File = photos.newCaptureFile()
+    fun clearPhotoError() { photoError.value = false }
+
 
     val uiState: StateFlow<BodyMetricsUiState> = settingsRepository.settings
         .map { BodyMetricsUiState(it) }
@@ -45,11 +54,21 @@ class BodyMetricsViewModel @Inject constructor(
         displayThigh: Double?,
         displayHip: Double?,
         notes: String?,
+        photoUri: android.net.Uri? = null,
+        photoAngle: com.zeroindex.intake.domain.photos.PhotoAngle = com.zeroindex.intake.domain.photos.PhotoAngle.FRONT,
         onSaved: () -> Unit,
     ) = viewModelScope.launch {
         val settings = uiState.value.settings
+        // The optional progress photo is stored with the weigh-in's own timestamp (that is the link between the two).
+        // It goes first: if the picture cannot be read nothing is saved and the person can remove it or pick another.
+        val measuredAt = clock.nowMillis()
+        if (photoUri != null) {
+            val ok = photos.add(photoUri, photoAngle, com.zeroindex.intake.domain.photos.WeighInPhoto.takenAtFor(measuredAt))
+            if (!ok) { photoError.value = true; return@launch }
+        }
         bodyRepository.save(
             weightKg = settings.weightUnit.toKg(displayWeight),
+            measuredAt = measuredAt,
             bodyFatPercent = bodyFatPercent,
             waistCm = displayWaist?.let { settings.lengthUnit.toCm(it) },
             chestCm = displayChest?.let { settings.lengthUnit.toCm(it) },
