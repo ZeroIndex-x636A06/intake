@@ -2552,3 +2552,16 @@ Found and fixed (code read plus emulator):
 - **Q29-7** **Numbers did not add up:** a workout paused ~3.5 min after four sets was saved as 17 min (03:25:29–03:42:44) while the workout clock had left the pause out. The pause came off only by moving the start, never past the first set, so a mid-workout pause stayed in. `WorkoutClock.netSpan` now takes the rest off the end, never before the last set (tests in `RestAndClockTest`). *Fixed in 53b26d1, needs retest.*
 
 Checked and fine: Play button (audio focus requested and released); the shade's +30 s (total 150 → 180), −15 s (service ran) and Skip rest (to the next exercise, no ding); pause text "Paused · Set 1 of 3 · 65 lb × 8" with no re-alert; process kill mid-workout restores one 3001 on `workout_live`; reopening refines it; Finish clears 3001, 3002 and the service; Food, Insights, Train, Today open with no crash. The notification's −15/+30 against the screen's −15/+15 is the documented design, not changed. One ANR on the first frame after a cold start (main thread composing the day strip, guest load 8): emulator starvation.
+
+## Pass 30 — Retest of Q29-1 to Q29-7 (tip 7585866, preview 26120403) — clean
+Emulator `phone30` (Android 11, `-gpu guest`), `adb install -r` over pass 29. **Seen on the emulator, not on a phone; not a Samsung; no audio output.**
+
+| Check | Result |
+| --- | --- |
+| Q29-4 Play row | **Pass.** "▷ Play ding" sits inside the sound row, above its divider (`design/qa/pass30/01-play-row.png`). |
+| Q29-5 Focus | **Pass.** Two plays: audio focus held 2.01 s and 2.04 s (was 4.3 s) for the 1.7 s ding. |
+| Q29-6 Restore while paused | **Pass.** Paused at 3:28, process killed (root `kill -9`), restored 3001 reads "Lower A · Paused · Workout in progress"; opening the workout shows "3:28 · Paused". |
+| Q29-7 Length | **Pass.** Started 04:22:42, sets at 04:23:39 and 04:25:04, paused 04:26:12–04:30:12, finished 04:30:55. Saved 04:23:37–04:27:51 (4 min 14 s; the pause came off the start up to the first set, the rest off the end, still after the last set). Summary "4 minutes", matching the workout clock (3:41 at resume). Before the fix: about 8 minutes. |
+| Smoke | **Pass.** Finish cleared 3001 and 3002. 0 crashes, 0 ANRs. |
+
+No new findings. Not testable here: the Samsung switch, the Now Bar, how the pop-up looks on a phone, the ding's loudness.

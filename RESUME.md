@@ -3,6 +3,10 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## QA passes 29–30 (preview 26120403, pass 30 clean)
+
+Fixed: settings search applies `SettingVisibility` (Now Bar row off Samsung, phase rows); "timers" channel renamed "Rest finished"; `LivePromotion.nowBarSetting` (kept current by the settings flow) for posts before the workout screen; Play inside the sound row (`ChipSettingWithExtra`), bell synthesised before audio focus; `restoreAtLaunch` takes the stored pause; `WorkoutClock.netSpan` takes a pause off the start (up to the first set) and then off the end (not before the last set). All retested on the emulator; not on a phone.
+
 ## Rest ding, Samsung Now Bar switch, priority workout notification (preview 26120400, QA pass 28)
 
 - **Ding** (`domain/training/BellSynth.kt`, `timer/RestSoundPlayer.kt`): synthesised two-strike bell, the default rest sound; alarm stream; Settings has a Play button. Loudness not heard (the emulator has no audio).
