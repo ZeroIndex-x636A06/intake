@@ -44,6 +44,12 @@ class TargetRepository @Inject constructor(
         return base.withWeekPattern(pattern, date).plusActivity(activityBonusFor(date))
     }
 
+    /** [targetFor] without the day's added activity calories: what the daily insight quotes, so it never disagrees with itself during the day. */
+    suspend fun baseTargetFor(date: LocalDate): MacroTarget? {
+        val base = dao.effectiveAt(clock.rangeFor(date).endExclusive - 1)?.toDomain() ?: return null
+        return base.withWeekPattern(settings.settings.first().weekPattern, date)
+    }
+
     /** Advanced carb cycling and refeeds: see [WeekPattern.targetFor] for when it applies. */
     private fun MacroTarget.withWeekPattern(pattern: WeekPattern?, date: LocalDate): MacroTarget =
         pattern?.targetFor(this, date.dayOfWeek.value) ?: this

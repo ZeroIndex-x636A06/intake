@@ -57,6 +57,7 @@ import com.zeroindex.intake.domain.units.LengthUnit
 import com.zeroindex.intake.domain.units.MeasurementDelta
 import com.zeroindex.intake.domain.units.UnitConverter
 import com.zeroindex.intake.ui.adaptive.LocalWindowSizeClass
+import com.zeroindex.intake.domain.progress.InsightMetric
 import com.zeroindex.intake.ui.adaptive.isExpanded
 import com.zeroindex.intake.ui.components.AccentCard
 import com.zeroindex.intake.ui.components.ChartPoint
@@ -102,6 +103,7 @@ fun ProgressScreen(
     onOpenCheckIn: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhotos: () -> Unit = {},
+    onOpenMetric: (InsightMetric) -> Unit = {},
     viewModel: ProgressViewModel = hiltViewModel(),
     trainingModel: TrainingStatsViewModel = hiltViewModel(),
 ) {
@@ -148,8 +150,8 @@ fun ProgressScreen(
                     if (!state.loaded) {
                         item(key = "loading") { SkeletonList(rows = 2, rowHeight = 150.dp, label = "Loading your progress") }
                     } else {
-                        weightItem(state)
-                        healthItems(state)
+                        weightItem(state, onOpenMetric)
+                        healthItems(state, onOpenMetric)
                         measurementsItem(state)
                         photosItem(state, onOpenPhotos)
                     }
@@ -162,9 +164,10 @@ fun ProgressScreen(
                     item(key = "checkin") { CheckInHero(onOpenCheckIn) }
                     item(key = "tiles") { LinkTiles(onOpenTrainingStats, onAddMeasurement) }
                     if (state.loaded) {
-                        caloriesItem(state)
-                        averagesItem(state, viewModel::recalculateTdee)
-                        item(key = "training") { TrainingStatsCard(training, onOpenLog = null) }
+                        caloriesItem(state, onOpenMetric)
+                        averagesItem(state, viewModel::recalculateTdee, onOpenMetric)
+                        waterItem(onOpenMetric)
+                        item(key = "training") { TrainingStatsCard(training, onOpenLog = null, onOpenVolume = { onOpenMetric(InsightMetric.TRAINING_VOLUME) }) }
                         if (state.settings.jumpTests) item(key = "performance") { PerformanceCard(state, onAddJumpTest) }
                     }
                 }
@@ -189,13 +192,14 @@ fun ProgressScreen(
             if (!state.loaded) {
                 item(key = "loading") { SkeletonList(rows = 3, rowHeight = 150.dp, label = "Loading your progress") }
             } else {
-                weightItem(state)
-                healthItems(state)
-                caloriesItem(state)
+                weightItem(state, onOpenMetric)
+                healthItems(state, onOpenMetric)
+                caloriesItem(state, onOpenMetric)
                 measurementsItem(state)
                 photosItem(state, onOpenPhotos)
-                averagesItem(state, viewModel::recalculateTdee)
-                item(key = "training") { TrainingStatsCard(training, onOpenLog = null) }
+                averagesItem(state, viewModel::recalculateTdee, onOpenMetric)
+                waterItem(onOpenMetric)
+                item(key = "training") { TrainingStatsCard(training, onOpenLog = null, onOpenVolume = { onOpenMetric(InsightMetric.TRAINING_VOLUME) }) }
                 if (state.settings.jumpTests) item(key = "performance") { PerformanceCard(state, onAddJumpTest) }
             }
         }
@@ -300,14 +304,18 @@ private fun StatHeader(title: String, caption: String?) {
 private val BigNumber = TextStyle(fontSize = 28.sp, lineHeight = 32.sp)
 private val TileNumber = TextStyle(fontSize = 22.sp, lineHeight = 26.sp)
 
-private fun LazyListScope.weightItem(state: ProgressUiState) {
-    item(key = "weight") { WeightCard(state) }
+private fun LazyListScope.weightItem(state: ProgressUiState, onOpen: (InsightMetric) -> Unit) {
+    item(key = "weight") { WeightCard(state) { onOpen(InsightMetric.WEIGHT) } }
 }
 
+/** A card that opens its history; the whole card is the button. */
+private fun Modifier.opens(label: String, onClick: () -> Unit): Modifier =
+    clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+
 @Composable
-private fun WeightCard(state: ProgressUiState) {
+private fun WeightCard(state: ProgressUiState, onOpen: () -> Unit) {
     val unit = state.settings.weightUnit
-    IntakeCard {
+    IntakeCard(modifier = Modifier.opens("Open weight history", onOpen)) {
         StatHeader("Weight trend", state.range.caption)
         val weekly = state.weeklyChangeKg
         // The headline figure is the latest raw weigh-in, with its date; the smoothed trend is named beside it.
@@ -407,8 +415,8 @@ private fun WeightCard(state: ProgressUiState) {
  * absent when none of the three has a day with data (no permission, no watch): days with no reading are left out, not drawn as
  * zero. Days logged always shows.
  */
-private fun LazyListScope.healthItems(state: ProgressUiState) {
-    item(key = "bento") { Bento(state) }
+private fun LazyListScope.healthItems(state: ProgressUiState, onOpen: (InsightMetric) -> Unit) {
+    item(key = "bento") { Bento(state, onOpen) }
     val hasHealth = HealthSeries.sleepHours(state.health).isNotEmpty() ||
         HealthSeries.steps(state.health).isNotEmpty() ||
         HealthSeries.restingHeartRate(state.health).isNotEmpty()
@@ -424,7 +432,7 @@ private fun LazyListScope.healthItems(state: ProgressUiState) {
 }
 
 @Composable
-private fun Bento(state: ProgressUiState) {
+private fun Bento(state: ProgressUiState, onOpen: (InsightMetric) -> Unit) {
     val sleep = HealthSeries.sleepHours(state.health)
     val steps = HealthSeries.steps(state.health)
     val resting = HealthSeries.restingHeartRate(state.health)
@@ -432,15 +440,15 @@ private fun Bento(state: ProgressUiState) {
     val ink = MaterialTheme.colorScheme.onSurface
     val tiles = buildList<@Composable (Modifier) -> Unit> {
         if (sleep.isNotEmpty()) {
-            add { m -> HealthTile("Sleep", sleep, "h a night", { "%.1f".format(it) }, m) { v, d -> MiniBars(v, colors.sleep, d) } }
+            add { m -> HealthTile("Sleep", sleep, "h a night", { "%.1f".format(it) }, m.opens("Open sleep history") { onOpen(InsightMetric.SLEEP) }) { v, d -> MiniBars(v, colors.sleep, d) } }
         }
         if (steps.isNotEmpty()) {
-            add { m -> HealthTile("Steps", steps, "a day", { "%,d".format(it.roundToInt()) }, m) { v, d -> MiniBars(v, ink, d, highlightLast = true) } }
+            add { m -> HealthTile("Steps", steps, "a day", { "%,d".format(it.roundToInt()) }, m.opens("Open steps history") { onOpen(InsightMetric.STEPS) }) { v, d -> MiniBars(v, ink, d, highlightLast = true) } }
         }
         if (resting.isNotEmpty()) {
-            add { m -> HealthTile(HEART_RATE, resting, "bpm", { it.roundToInt().toString() }, m) { v, d -> MiniLine(v, colors.heart, d) } }
+            add { m -> HealthTile(HEART_RATE, resting, "bpm", { it.roundToInt().toString() }, m.opens("Open resting heart rate history") { onOpen(InsightMetric.RESTING_HR) }) { v, d -> MiniLine(v, colors.heart, d) } }
         }
-        add { m -> DaysLoggedTile(state, m) }
+        add { m -> DaysLoggedTile(state, m.opens("Open food diary history") { onOpen(InsightMetric.CALORIES) }) }
     }
     // At large font scales Days logged (always the last tile) gets a full-width row: half width wraps its caption into a sliver (Q15-4).
     val large = LocalDensity.current.fontScale > LARGE_TEXT_SCALE
@@ -490,14 +498,15 @@ private fun HealthTile(
 @Composable
 private fun DaysLoggedTile(state: ProgressUiState, modifier: Modifier) {
     IntakeCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
-        Eyebrow("Days logged")
+        // Only the food diary counts here: not weigh-ins, workouts or water, which have their own cards.
+        Eyebrow("Food diary days")
         Spacer(Modifier.height(6.dp))
         // SPEC §11: never a streak that resets to zero on one bad day.
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${state.daysLogged}", style = MaterialTheme.typography.headlineMedium.merge(TileNumber))
             Spacer(Modifier.width(4.dp))
             Text(
-                "of the last ${state.daysInWindow} days logged",
+                "of the last ${state.daysInWindow} days have food logged",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 3.dp),
@@ -505,18 +514,22 @@ private fun DaysLoggedTile(state: ProgressUiState, modifier: Modifier) {
         }
         Spacer(Modifier.height(10.dp))
         DaysLoggedDots(days = state.adherence, target = state.target?.kcal?.toDouble())
-        Text(
-            "Filled: logged. Pale: under 60% of your target. Grey: nothing logged. Ring: today.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
+        val ink = MaterialTheme.colorScheme.onSurface
+        InsightsLegend(
+            listOf(
+                InsightsLegendEntry("Food logged", ink),
+                InsightsLegendEntry("Under 60% of target", ink.copy(alpha = 0.4f)),
+                InsightsLegendEntry("Nothing logged", MaterialTheme.colorScheme.outlineVariant),
+                InsightsLegendEntry("Today", ink, LegendMark.Ring),
+            ),
+            Modifier.padding(top = 8.dp),
         )
     }
 }
 
-private fun LazyListScope.caloriesItem(state: ProgressUiState) {
+private fun LazyListScope.caloriesItem(state: ProgressUiState, onOpen: (InsightMetric) -> Unit) {
     item(key = "calories") {
-        IntakeCard {
+        IntakeCard(modifier = Modifier.opens("Open calories history") { onOpen(InsightMetric.CALORIES) }) {
             StatHeader("Calories vs target", state.range.caption)
             // No logged day in the range: say so rather than drawing an empty chart.
             if (state.dailyKcal.all { it == null }) {
@@ -649,12 +662,31 @@ private fun LazyListScope.photosItem(state: ProgressUiState, onOpen: () -> Unit)
 }
 
 /** Weekly averages beside the dark maintenance tile; stacked in one column when the font is large. */
-private fun LazyListScope.averagesItem(state: ProgressUiState, onRecalculate: () -> Unit) {
-    item(key = "summary") { AveragesRow(state, onRecalculate) }
+private fun LazyListScope.averagesItem(state: ProgressUiState, onRecalculate: () -> Unit, onOpen: (InsightMetric) -> Unit) {
+    item(key = "summary") { AveragesRow(state, onRecalculate, onOpen) }
+}
+
+/** A water history link: there is no water card on Insights, so this row is the way in. */
+private fun LazyListScope.waterItem(onOpen: (InsightMetric) -> Unit) {
+    item(key = "water") {
+        IntakeCard(modifier = Modifier.opens("Open water history") { onOpen(InsightMetric.WATER) }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Water history", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Daily totals from the water log",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                RowChevron()
+            }
+        }
+    }
 }
 
 @Composable
-private fun AveragesRow(state: ProgressUiState, onRecalculate: () -> Unit) {
+private fun AveragesRow(state: ProgressUiState, onRecalculate: () -> Unit, onOpen: (InsightMetric) -> Unit) {
     val tdee = state.tdee
     val unit = state.settings.weightUnit
     val weekly = state.weeklyChangeKg
@@ -668,7 +700,11 @@ private fun AveragesRow(state: ProgressUiState, onRecalculate: () -> Unit) {
                     weekly?.let { com.zeroindex.intake.domain.tdee.WeightRate.text(it, unit) } ?: "—",
                     "weight change, ${com.zeroindex.intake.domain.tdee.WeightRate.PERIOD_LABEL}",
                 )
-                AverageLine(state.proteinHitRate?.let { "${(it * 100).roundToInt()}%" } ?: "—", "protein target hit, ${state.range.caption}")
+                AverageLine(
+                    state.proteinHitRate?.let { "${(it * 100).roundToInt()}%" } ?: "—",
+                    "protein target hit, ${state.range.caption}",
+                    Modifier.opens("Open protein history") { onOpen(InsightMetric.PROTEIN) },
+                )
             }
         }
     }
@@ -733,8 +769,8 @@ private fun AveragesRow(state: ProgressUiState, onRecalculate: () -> Unit) {
 }
 
 @Composable
-private fun AverageLine(value: String, caption: String) {
-    Column {
+private fun AverageLine(value: String, caption: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
         Text(value, style = NumberSmall, color = MaterialTheme.colorScheme.onSurface)
         Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

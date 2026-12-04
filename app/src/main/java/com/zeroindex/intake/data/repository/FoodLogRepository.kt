@@ -98,6 +98,14 @@ class FoodLogRepository @Inject constructor(
             .mapValues { (_, dayLogs) -> dayLogs.sumOf { it.protein } }
     }
 
+    /** Different meal slots with something logged per local day, for the daily insight's complete-day rule. */
+    suspend fun mealSlotsByDay(from: LocalDate, to: LocalDate): Map<LocalDate, Int> =
+        foodLogDao.inRange(
+            clock.rangeFor(from).startInclusive,
+            clock.rangeFor(to).endExclusive,
+        ).groupBy { localDateOf(it.loggedAt, clock.zone()) }
+            .mapValues { (_, dayLogs) -> dayLogs.map { it.mealSlot }.distinct().size }
+
     suspend fun findById(id: String): FoodLogEntity? = foodLogDao.findById(id)
 
     /** Logs [grams] of [food], copying its macros so later edits leave history alone. */

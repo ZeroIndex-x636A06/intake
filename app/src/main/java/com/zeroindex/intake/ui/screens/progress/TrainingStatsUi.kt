@@ -45,6 +45,7 @@ fun TrainingStatsCard(
     state: TrainingStatsUiState,
     onOpenLog: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpenVolume: (() -> Unit)? = null,
 ) {
     val unit = state.settings.weightUnit
     val zone = ZoneId.systemDefault()
@@ -123,6 +124,13 @@ fun TrainingStatsCard(
                     )
                 }
             }
+        }
+        if (onOpenVolume != null) {
+            Spacer(Modifier.height(10.dp))
+            LineButton(
+                onClick = onOpenVolume,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) { Text("Training volume history") }
         }
         if (onOpenLog != null) {
             Spacer(Modifier.height(10.dp))

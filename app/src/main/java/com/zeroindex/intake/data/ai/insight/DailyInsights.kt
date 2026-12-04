@@ -127,7 +127,8 @@ class DailyInsights @Inject constructor(
 
         val kcalByDay = foodLog.dailyIntake(from, today).associate { localDateOf(it.dayStartMillis, zone) to it.kcal }
         val proteinByDay = foodLog.proteinByDay(from, today)
-        val target = targets.targetFor(today)
+        val slotsByDay = foodLog.mealSlotsByDay(from, today)
+        val target = targets.baseTargetFor(today)
         val points = body.weightPointsSince(from)
         val trend = WeightTrend.smooth(points)
         val weekly = if (trend.size >= 2) {
@@ -158,6 +159,7 @@ class DailyInsights @Inject constructor(
             proteinTarget = target?.proteinG,
             dailyKcal = dates.map { d -> kcalByDay[d]?.takeIf { it > 0 } },
             dailyProtein = dates.map { d -> proteinByDay[d]?.takeIf { kcalByDay[d] != null } },
+            dailyMealSlots = dates.map { d -> slotsByDay[d] ?: 0 },
             weightTrendKgPerWeek = weekly,
             tdeeKcal = estimate?.estimatedTdee,
             tdeeConfidence = estimate?.confidence?.name?.lowercase(),
@@ -183,6 +185,11 @@ internal object InsightPrompts {
         appendLine("Pick the single change most likely to help, based on the data. One or two sentences, under 240 characters.")
         appendLine("Be specific and actionable. Mention the numbers that support it. Encouraging, never scolding.")
         appendLine("Never diagnose or give medical advice. Never suggest eating under 1,200 kcal or skipping meals.")
+        appendLine("Days with food logged can be partial. Averages cover complete days only; partly logged days are not intake. Never treat missing or partial logging as what the person ate, and never call it a deficit or a low intake.")
+        appendLine("If too few days are complete, say the picture is incomplete rather than judging intake, and do not make intake the focus.")
+        appendLine("The calorie target given is the base target; the diary adds active calories on top, so do not call the person under or over by a small margin.")
+        appendLine("Weigh health flags before logging advice: sleep under 6 hours a night, very low water (under about half the target), or resting heart rate rising. If one is present, it can be the focus (recovery or hydration).")
+        appendLine("Suggestions must be safe, specific and realistic for one day: one small step the person can do today. Never frame a single food or meal as closing a large gap to a target.")
         if (avoided.isNotEmpty()) appendLine("The user cannot eat ${avoided.joinToString()}; never suggest foods containing them.")
         append("List in basedOn the data lines you used. Reply with JSON only.")
     }
