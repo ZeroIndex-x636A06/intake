@@ -220,7 +220,7 @@ fun ActiveWorkoutScreen(
             onMinimise = onMinimise,
             onFinish = { confirmFinish = true },
         )
-        LiveUpdateHint()
+        LiveUpdateHint(samsungNowBar = state.settings.samsungNowBar)
         if (state.loading) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
@@ -588,17 +588,18 @@ private fun WorkoutHeader(
  * comes back to the front. Preview builds add one grey diagnostic line.
  */
 @Composable
-private fun LiveUpdateHint() {
+private fun LiveUpdateHint(samsungNowBar: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val wl = com.zeroindex.intake.timer.WorkoutLiveUpdate
     var support by remember { mutableStateOf(com.zeroindex.intake.domain.notify.LiveSupport.SUPPORTED) }
     var diagnostic by remember { mutableStateOf<String?>(null) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val currentSamsungNowBar = androidx.compose.runtime.rememberUpdatedState(samsungNowBar)
     DisposableEffect(owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 support = wl.liveSupport(context)
-                if (com.zeroindex.intake.BuildConfig.DEBUG) diagnostic = wl.diagnosticLine(context)
+                if (com.zeroindex.intake.BuildConfig.DEBUG) diagnostic = wl.diagnosticLine(context, currentSamsungNowBar.value)
             }
         }
         owner.lifecycle.addObserver(observer)
@@ -609,7 +610,8 @@ private fun LiveUpdateHint() {
         com.zeroindex.intake.domain.notify.LiveSupport.OFF_IN_SETTINGS ->
             "Live notifications are off for Intake, so the workout will not show on the lock screen or status bar chip."
         com.zeroindex.intake.domain.notify.LiveSupport.BELOW_ANDROID_16 -> "Live updates need Android 16. The workout notification still works."
-        com.zeroindex.intake.domain.notify.LiveSupport.NEEDS_ONE_UI_8_5 -> {
+        // Without the bypass nothing promotes Intake on Samsung (the Public edition, or the switch off): stay silent.
+        com.zeroindex.intake.domain.notify.LiveSupport.NEEDS_ONE_UI_8_5 -> if (!com.zeroindex.intake.domain.notify.LivePromotion.addSamsungExtras(com.zeroindex.intake.BuildConfig.SAMSUNG_NOW_BAR_BYPASS, samsungNowBar, true)) null else {
             val v = wl.oneUiVersion()?.let { com.zeroindex.intake.domain.notify.LivePromotion.oneUiLabel(it) } ?: "version"
             "This phone's One UI $v keeps the Now Bar and the status-bar pill to Samsung's chosen apps. " +
                 "One UI 8.5 or later shows Intake's workout there. The notification itself still works."

@@ -46,7 +46,12 @@ import com.zeroindex.intake.domain.units.WeightUnit
  */
 object WorkoutLiveUpdate {
     const val NOTIFICATION_ID = 3001
-    const val CHANNEL_ID = "timers"
+    /**
+     * The workout and rest notification's own channel: high importance so it appears once at the top of the shade (it never
+     * makes a sound or vibrates; [setOnlyAlertOnce] keeps later updates quiet). A channel's importance cannot be raised once
+     * created, hence a new id. The old "timers" channel still carries the rest-done notification (3002).
+     */
+    const val CHANNEL_ID = "workout_live"
     const val LOG_TAG = "IntakeLive"
 
     /** What the notification shows between rests. */
@@ -61,6 +66,8 @@ object WorkoutLiveUpdate {
         val restSeconds: Int = 0,
         val restVibrate: Boolean = true,
         val restSound: RestSound = RestSound.OFF,
+        /** Settings > Training > "Show workout in the Now Bar" (Samsung, Personal edition). Read on every post, so a change applies at once. */
+        val samsungNowBar: Boolean = true,
         val entries: List<EntryProgress>,
         val currentIndex: Int,
         /** The plan's next set (for the rest line), or null when every set is done. */
@@ -156,10 +163,10 @@ object WorkoutLiveUpdate {
         private set
 
     /** One line for the workout screen in preview builds, so the state can be read off the phone. */
-    fun diagnosticLine(context: Context): String {
+    fun diagnosticLine(context: Context, samsungNowBar: Boolean = last?.samsungNowBar ?: true): String {
         val oneUi = oneUiVersion()?.let { "One UI ${LivePromotion.oneUiLabel(it)}" } ?: "One UI n/a"
         val allowed = if (canPromote(context)) "yes" else "no"
-        val bypass = if (LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName).isNotEmpty()) "on" else "off"
+        val bypass = if (LivePromotion.addSamsungExtras(BuildConfig.SAMSUNG_NOW_BAR_BYPASS, samsungNowBar, isSamsung())) "on" else "off"
         val promoted = when (lastPromoted) { true -> "yes"; false -> "no"; null -> "not yet" }
         return "Live update check: $oneUi \u00B7 allowed by Android: $allowed \u00B7 Samsung bypass: $bypass \u00B7 last workout promoted: $promoted"
     }
@@ -277,7 +284,9 @@ object WorkoutLiveUpdate {
             .setContentText(lines.text)
             .setShowWhen(false)
             .setUsesChronometer(false)
+            // Pops up once, when first posted, then stays at the top; every later post is the same id updated in place.
             .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setContentIntent(open(context, snapshot?.sessionId))
@@ -318,8 +327,8 @@ object WorkoutLiveUpdate {
             // canPostPromotedNotifications() false even where promotion works.
             builder.setRequestPromotedOngoing(true)
             WorkoutLiveText.shortCriticalText(rest?.remainingSeconds, entries)?.let { builder.setShortCriticalText(it) }
-            val samsung = LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName)
-            if (samsung.isNotEmpty()) {
+            if (LivePromotion.addSamsungExtras(BuildConfig.SAMSUNG_NOW_BAR_BYPASS, snapshot?.samsungNowBar ?: true, isSamsung())) {
+                val samsung = LivePromotion.samsungExtras(Build.MANUFACTURER, Build.BRAND, context.packageName)
                 builder.addExtras(Bundle().apply { samsung.forEach { (k, v) -> if (v is Boolean) putBoolean(k, v) else putString(k, v.toString()) } })
             }
         }
@@ -353,10 +362,12 @@ object WorkoutLiveUpdate {
         logPromotion(context, notification)
     }
 
-    private fun ensureChannel(context: Context) {
+    fun ensureChannel(context: Context) {
         manager(context).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Timers", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Rest timers and cook-mode step timers."
+            NotificationChannel(CHANNEL_ID, "Workout in progress", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Your workout and rest timer while you train. It appears once at the top, then stays there."
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(false)
             },
         )

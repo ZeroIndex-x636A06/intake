@@ -92,6 +92,11 @@ android {
         versionName = "0.1.0+${buildStamp.toLocalDate()}"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Personal edition only: lets the workout notification carry Samsung's "automation" extras (Now Bar and status-bar
+        // pill on One UI 8.5+, labelled "Gemini Intelligence"). The Public edition MUST set this to "false" (see
+        // docs/RELEASE-PLAN.md, "Samsung Now Bar"): the extras are then never added and the Settings switch is hidden.
+        buildConfigField("boolean", "SAMSUNG_NOW_BAR_BYPASS", "true")
     }
 
     signingConfigs {
