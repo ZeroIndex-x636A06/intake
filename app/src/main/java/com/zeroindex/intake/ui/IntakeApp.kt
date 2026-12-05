@@ -440,7 +440,7 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
 
 /**
  * The tour walks every area. Pop any screen the last step pushed, switch to the step's tab, then open its pushed screen
- * (Log food, Drinks, Eating out, You, Settings). Food and Train segments are chosen by the tabs themselves from the tour state.
+ * (You). Food and Train segments are chosen by the tabs themselves from the tour state.
  * Nothing here starts a workout or writes anything: it only navigates.
  */
 private fun tourNavigate(navController: NavHostController, area: TourArea) {
@@ -461,11 +461,7 @@ private fun tourNavigate(navController: NavHostController, area: TourArea) {
     }
     if (area.pushed) {
         when (area) {
-            TourArea.LOG_FOOD -> navController.navigate(Route.LogFood())
-            TourArea.DRINKS -> navController.navigate(Route.Drinks)
-            TourArea.EATING_OUT -> navController.navigate(Route.EatingOut)
             TourArea.YOU -> navController.navigate(Route.You)
-            TourArea.SETTINGS -> navController.navigate(Route.Settings)
             else -> Unit
         }
     }

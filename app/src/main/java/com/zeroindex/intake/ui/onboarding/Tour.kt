@@ -3,8 +3,7 @@ package com.zeroindex.intake.ui.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateRectAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +40,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -77,6 +77,7 @@ import com.zeroindex.intake.domain.onboarding.TourArea
 import com.zeroindex.intake.domain.onboarding.TourIds
 import com.zeroindex.intake.domain.onboarding.TourLogActions
 import com.zeroindex.intake.domain.onboarding.TourPlan
+import com.zeroindex.intake.domain.onboarding.TourRects
 import com.zeroindex.intake.domain.onboarding.TourSandbox
 import com.zeroindex.intake.domain.onboarding.TourScrollMap
 import com.zeroindex.intake.domain.onboarding.TourStep
@@ -86,6 +87,9 @@ import com.zeroindex.intake.ui.motion.LocalReduceMotion
 import com.zeroindex.intake.ui.motion.Motion
 import com.zeroindex.intake.ui.theme.IntakeShape
 import com.zeroindex.intake.ui.theme.intake
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -208,12 +212,12 @@ class TourState {
     /** The current step could not be brought on screen: drop it and carry on with the rest. */
     internal fun dropCurrent() {
         if (!running) return
-        val remaining = steps.toMutableList().also { if (index in it.indices) it.removeAt(index) }
-        if (remaining.isEmpty()) {
+        val left = TourPlan.drop(steps, index)
+        if (left == null) {
             finish(completed = true)
         } else {
-            steps = remaining
-            index = index.coerceAtMost(remaining.lastIndex)
+            steps = left.steps
+            index = left.index
         }
     }
 
@@ -233,6 +237,9 @@ class TourState {
             r = waitForBounds(id) ?: return false
         }
         r = settleOn(id) ?: r
+        // A target inside the pinned top bar (the Settings gear) is always in view: scrolling would only move the list.
+        val bar = bounds[TourIds.TOP_BAR]
+        if (bar != null && r.top >= bar.top && r.bottom <= bar.bottom) return true
         val shift = TourScrollMap.shiftToCentre(r.top, r.bottom, topLimit, bottomLimit)
         if (abs(shift) > MIN_SHIFT_PX) {
             scroller?.scrollBy(shift)
@@ -336,6 +343,8 @@ fun TourScrollHook(
 
 private const val SCROLL_MILLIS = 450
 
+private const val OUTLINE_MILLIS = SCROLL_MILLIS
+
 /** Shown over the whole app. Put it last in the root `Box`, so it draws above the pill. */
 @Composable
 fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
@@ -347,22 +356,38 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
     val topInset = WindowInsets.systemBars.getTop(density).toFloat()
     val bottomInset = WindowInsets.systemBars.getBottom(density).toFloat()
     val edge = with(density) { 12.dp.toPx() }
+    val pad = with(density) { 8.dp.toPx() }
 
-    // The rectangle currently spotlighted; null shows a centred card over the dimmed screen.
-    var shown by remember { mutableStateOf<Rect?>(null) }
+    // The outline. It follows [focusId]'s live bounds on every frame, so it rides along with a scrolling list. When the step
+    // changes it blends from [focusFrom] (where it was) to the live rectangle, size and position together; [progress] is that
+    // blend, run at the same time as the scroll. Null [focusId] shows a centred card over the dimmed screen.
+    var focusId by remember { mutableStateOf<String?>(null) }
+    var focusFrom by remember { mutableStateOf<PxRect?>(null) }
+    val progress = remember { Animatable(1f) }
     var shownIndex by remember { mutableIntStateOf(-1) }
     var shownArea by remember { mutableStateOf<TourArea?>(null) }
+
+    // Read in draw and layout, never in composition: the live rectangle changes every frame during a scroll.
+    val outline: () -> PxRect? = {
+        val live = focusId?.let { tour.boundsOf(it) }?.let { PxRect(it.left, it.top, it.right, it.bottom) }
+        TourRects.displayed(focusFrom, live, progress.value)?.let { TourRects.inflate(it, pad) }
+    }
+    // An outline with no earlier one to travel from fades in instead.
+    val outlineAlpha: () -> Float = { if (focusFrom == null) progress.value else 1f }
 
     val step = tour.steps.getOrNull(tour.index)
     LaunchedEffect(tour.running, tour.index, tour.steps, container) {
         if (!tour.running) {
             shownArea = null
+            focusId = null
+            focusFrom = null
             return@LaunchedEffect
         }
         if (step == null || container == IntSize.Zero) return@LaunchedEffect
-        // Go to the step's screen first, with the spotlight cleared so it never sits on the old screen's position.
+        // Go to the step's screen first, with the outline cleared so it never sits on the old screen's position.
         if (TourPlan.needsNavigation(shownArea, step.area)) {
-            shown = null
+            focusId = null
+            focusFrom = null
             shownIndex = -1
             tour.navigator?.invoke(step.area)
             kotlinx.coroutines.delay(if (reduce) NAV_SETTLE_REDUCED_MS else NAV_SETTLE_MS)
@@ -370,40 +395,51 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
         }
         val targetId = step.targetId
         if (targetId == null) {
-            shown = null
+            focusId = null
+            focusFrom = null
             shownIndex = tour.index
             return@LaunchedEffect
         }
         val pill = tour.boundsOf(TourIds.PILL)
         val bottomLimit = if (pill != null && pill.width > pill.height) pill.top - edge else container.height - bottomInset - edge
-        val ok = tour.bringIntoView(targetId, TourScrollMap.topLimit(topInset, tour.boundsOf(TourIds.TOP_BAR)?.bottom, edge), bottomLimit)
-        val r = tour.boundsOf(targetId)
-        when {
-            ok && r != null -> {
-                shown = r
-                shownIndex = tour.index
+        val topLimit = TourScrollMap.topLimit(topInset, tour.boundsOf(TourIds.TOP_BAR)?.bottom, edge)
+        shownIndex = -1
+        val ok = coroutineScope {
+            // Start the outline moving as soon as the target exists, at the same moment the scroll starts, so it is one
+            // motion: not scroll then snap.
+            launch {
+                if (tour.boundsOf(targetId) == null) snapshotFlow { tour.boundsOf(targetId) }.first { it != null }
+                focusFrom = outline()
+                focusId = targetId
+                if (reduce) {
+                    progress.snapTo(1f)
+                } else {
+                    progress.snapTo(0f)
+                    progress.animateTo(1f, tween(OUTLINE_MILLIS, easing = Motion.Standard))
+                }
             }
-            // Today's cards are optional: drop the step. Anywhere else, fall back to a centred card.
-            step.area == TourArea.TODAY -> tour.dropCurrent()
-            else -> {
-                shown = null
-                shownIndex = tour.index
-            }
+            tour.bringIntoView(targetId, topLimit, bottomLimit)
+        }
+        if (ok && tour.boundsOf(targetId) != null) {
+            shownIndex = tour.index
+        } else {
+            // The target is not there (no data, or the feature is hidden): skip the step instead of showing an empty card.
+            tour.dropCurrent()
         }
     }
 
     AnimatedVisibility(
         visible = tour.running,
-        // Plain fades in both modes: reduced motion only removes the spotlight's travel.
+        // Plain fades in both modes: reduced motion only removes the outline's travel.
         enter = fadeIn(tween(if (reduce) Motion.DurationShort else Motion.DurationMedium)),
         exit = fadeOut(tween(if (reduce) Motion.DurationShort else Motion.DurationMedium)),
         modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize().onSizeChanged { container = it }) {
-            Scrim(shown, reduce)
+            Scrim(outline, outlineAlpha)
             Bubble(
                 tour = tour,
-                target = shown,
+                outline = outline,
                 ready = shownIndex == tour.index,
                 topInset = topInset,
                 bottomInset = bottomInset,
@@ -416,18 +452,11 @@ private const val NAV_SETTLE_MS = 450L
 private const val NAV_SETTLE_REDUCED_MS = 150L
 
 @Composable
-private fun Scrim(target: Rect?, reduce: Boolean) {
+private fun Scrim(outline: () -> PxRect?, alpha: () -> Float) {
     val density = LocalDensity.current
-    val pad = with(density) { 8.dp.toPx() }
     val maxCorner = with(density) { 22.dp.toPx() }
     val scrim = MaterialTheme.intake.scrim
     val ring = MaterialTheme.intake.accentOnDark
-    val padded = target?.let { Rect(it.left - pad, it.top - pad, it.right + pad, it.bottom + pad) }
-    val animated by animateRectAsState(
-        targetValue = padded ?: Rect.Zero,
-        animationSpec = if (reduce) snap() else tween(Motion.DurationMedium, easing = Motion.Standard),
-        label = "tour-spotlight",
-    )
     Canvas(
         Modifier
             .fillMaxSize()
@@ -438,30 +467,32 @@ private fun Scrim(target: Rect?, reduce: Boolean) {
             .clearAndSetSemantics { },
     ) {
         drawRect(scrim)
-        if (padded != null) {
-            val corner = CornerRadius(min(maxCorner, min(animated.width, animated.height) / 2f))
-            drawRoundRect(
-                color = Color.Black,
-                topLeft = Offset(animated.left, animated.top),
-                size = Size(animated.width, animated.height),
-                cornerRadius = corner,
-                blendMode = BlendMode.Clear,
-            )
-            drawRoundRect(
-                color = ring,
-                topLeft = Offset(animated.left, animated.top),
-                size = Size(animated.width, animated.height),
-                cornerRadius = corner,
-                style = Stroke(width = 3.dp.toPx()),
-            )
-        }
+        val r = outline() ?: return@Canvas
+        val a = alpha().coerceIn(0f, 1f)
+        val corner = CornerRadius(TourRects.corner(r, maxCorner))
+        drawRoundRect(
+            color = Color.Black,
+            topLeft = Offset(r.left, r.top),
+            size = Size(r.width, r.height),
+            cornerRadius = corner,
+            alpha = a,
+            blendMode = BlendMode.Clear,
+        )
+        drawRoundRect(
+            color = ring,
+            topLeft = Offset(r.left, r.top),
+            size = Size(r.width, r.height),
+            cornerRadius = corner,
+            alpha = a,
+            style = Stroke(width = 3.dp.toPx()),
+        )
     }
 }
 
 @Composable
 private fun Bubble(
     tour: TourState,
-    target: Rect?,
+    outline: () -> PxRect?,
     ready: Boolean,
     topInset: Float,
     bottomInset: Float,
@@ -483,12 +514,13 @@ private fun Bubble(
         )
         val x: Int
         val y: Int
-        if (target == null) {
+        // The card follows the same moving outline as the cut-out.
+        val spot = outline()
+        if (spot == null) {
             // A step with no target: the card sits in the middle of the screen over the dimmed area.
             x = ((constraints.maxWidth - placeable.width) / 2).coerceAtLeast(0)
             y = ((constraints.maxHeight - placeable.height) / 2).coerceAtLeast(topInset.toInt())
         } else {
-            val spot = PxRect(target.left - 8f, target.top - 8f, target.right + 8f, target.bottom + 8f)
             val at = BubblePlacement.place(
                 target = spot,
                 screenWidth = constraints.maxWidth.toFloat(),

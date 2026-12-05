@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.nutrition
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import com.zeroindex.intake.domain.units.KcalFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -137,7 +139,13 @@ fun NutritionHomeScreen(
         )
     }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The tour scrolls straight to a part of the diary: the item keys below, in the order the items are added.
+    com.zeroindex.intake.ui.onboarding.TourScrollHook(listState, itemIndexOf = { id ->
+        com.zeroindex.intake.domain.onboarding.TourScrollMap.indexOf(DiaryItemKeys, com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id))
+    })
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 4.dp,
@@ -157,6 +165,7 @@ fun NutritionHomeScreen(
                 onNext = viewModel::showNextDay,
                 onToday = viewModel::showToday,
                 onPick = { pickingDate = true },
+                modifier = Modifier.tourTarget(TourIds.FOOD_DAY),
             )
         }
 
@@ -189,6 +198,9 @@ fun NutritionHomeScreen(
     }
 }
 
+/** The lazy item keys of the diary, in order, for the tour's scroll. */
+private val DiaryItemKeys = listOf("day", "strip", "overview", "tip", "meals")
+
 // ---- Overview card ----
 
 /** Room kept for the overview card while its day is read: the ring box plus the macro tiles under it. */
@@ -214,7 +226,7 @@ private fun OverviewCard(
     unit: com.zeroindex.intake.domain.units.VolumeUnit,
     isToday: Boolean,
 ) {
-    IntakeCard {
+    IntakeCard(modifier = Modifier.tourTarget(TourIds.FOOD_RING)) {
         if (model == null || !ready) {
             // About as tall as the loaded card (ring, macro tiles), so the cards below do not jump when it fills.
             Box(Modifier.fillMaxWidth().height(OverviewPlaceholderHeight)) {
@@ -259,7 +271,7 @@ private fun OverviewCard(
         model.notes.forEach {
             Text("$it (that total is a floor).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
-        MoreDetail(title = "More nutrients") {
+        MoreDetail(title = "More nutrients", modifier = Modifier.tourTarget(TourIds.FOOD_MORE)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 val t = hydration?.totals
                 Text("Drinks", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -490,6 +502,7 @@ private fun MealsCard(
                         onAdd = { onAddFood(row.slot) },
                         showAdd = true,
                         addDescription = "Log food for ${slotLabel(row.slot).lowercase()}",
+                        addModifier = if (index == 0) Modifier.tourTarget(TourIds.FOOD_ADD) else Modifier,
                     ) {
                         when {
                             row.logged -> Text(foodsLine(row.foods), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -558,6 +571,7 @@ private fun MealRow(
     onAdd: () -> Unit,
     showAdd: Boolean,
     addDescription: String,
+    addModifier: Modifier = Modifier,
     detail: @Composable () -> Unit,
 ) {
     Row(
@@ -577,7 +591,7 @@ private fun MealRow(
             detail()
         }
         if (kcal != null) Text(kcal, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-        if (showAdd) IconCircleButton(IntakeIcons.Plus, addDescription, onAdd, style = IconCircleStyle.Soft)
+        if (showAdd) IconCircleButton(IntakeIcons.Plus, addDescription, onAdd, modifier = addModifier, style = IconCircleStyle.Soft)
     }
 }
 

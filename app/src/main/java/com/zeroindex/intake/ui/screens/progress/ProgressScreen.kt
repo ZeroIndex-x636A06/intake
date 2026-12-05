@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.progress
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -174,7 +176,14 @@ fun ProgressScreen(
             }
         }
     } else {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val tourKeys = buildList {
+            addAll(listOf("sub", "tip", "checkin", "tiles", "ranges"))
+            if (state.loaded) addAll(listOf("weight", "bento"))
+        }
+        com.zeroindex.intake.ui.onboarding.TourScrollHook(listState, itemIndexOf = { id -> com.zeroindex.intake.domain.onboarding.TourScrollMap.indexOf(tourKeys, com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id)) })
         LazyColumn(
+            state = listState,
             modifier = modifier.fillMaxWidth(),
             contentPadding = PaddingValues(
                 top = contentPadding.calculateTopPadding() + 4.dp,
@@ -315,7 +324,7 @@ private fun Modifier.opens(label: String, onClick: () -> Unit): Modifier =
 @Composable
 private fun WeightCard(state: ProgressUiState, onOpen: () -> Unit) {
     val unit = state.settings.weightUnit
-    IntakeCard(modifier = Modifier.opens("Open weight history", onOpen)) {
+    IntakeCard(modifier = Modifier.tourTarget(TourIds.INSIGHTS_METRIC).opens("Open weight history", onOpen)) {
         StatHeader("Weight trend", state.range.caption)
         val weekly = state.weeklyChangeKg
         // The headline figure is the latest raw weigh-in, with its date; the smoothed trend is named beside it.
@@ -448,7 +457,7 @@ private fun Bento(state: ProgressUiState, onOpen: (InsightMetric) -> Unit) {
         if (resting.isNotEmpty()) {
             add { m -> HealthTile(HEART_RATE, resting, "bpm", { it.roundToInt().toString() }, m.opens("Open resting heart rate history") { onOpen(InsightMetric.RESTING_HR) }) { v, d -> MiniLine(v, colors.heart, d) } }
         }
-        add { m -> DaysLoggedTile(state, m.opens("Open food diary history") { onOpen(InsightMetric.CALORIES) }) }
+        add { m -> DaysLoggedTile(state, m.tourTarget(TourIds.INSIGHTS_DAYS).opens("Open food diary history") { onOpen(InsightMetric.CALORIES) }) }
     }
     // At large font scales Days logged (always the last tile) gets a full-width row: half width wraps its caption into a sliver (Q15-4).
     val large = LocalDensity.current.fontScale > LARGE_TEXT_SCALE

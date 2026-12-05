@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.domain.onboarding.TourIds
+import com.zeroindex.intake.ui.onboarding.tourTarget
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,7 +59,7 @@ fun TrainRootScreen(
             selectedIndex = section,
             onSelect = { section = it },
             role = androidx.compose.ui.semantics.Role.Tab,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp).tourTarget(TourIds.TRAIN_TABS),
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (TrainSection.entries[section]) {

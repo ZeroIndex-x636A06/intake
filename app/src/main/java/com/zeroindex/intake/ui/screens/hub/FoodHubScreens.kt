@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.hub
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -111,7 +113,10 @@ fun RecipesScreen(
     val shown = androidx.compose.runtime.remember(loadedRecipes, recipeFilter) {
         com.zeroindex.intake.domain.food.NameMatchRank.filterAndRank(recipes, recipeFilter.trim(), { it.name })
     }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.zeroindex.intake.ui.onboarding.TourScrollHook(listState, itemIndexOf = { id -> com.zeroindex.intake.domain.onboarding.TourScrollMap.indexOf(listOf("heading", "hunter", "add-import", "mine-head"), com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id)) })
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = hubPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
@@ -120,7 +125,7 @@ fun RecipesScreen(
         // Recipe Hunter is the one dark card: the optional AI finder, labelled as AI.
         item(key = "hunter") {
             HeroCard(
-                modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open Recipe Hunter", onClick = onOpenHunter),
+                modifier = Modifier.tourTarget(TourIds.RECIPE_HUNTER).clickable(role = Role.Button, onClickLabel = "Open Recipe Hunter", onClick = onOpenHunter),
                 contentPadding = PaddingValues(IntakeSpacing.CardPadHero),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -150,7 +155,7 @@ fun RecipesScreen(
                 )
             }
         }
-        item(key = "mine-head") { SectionLine("My recipes", note = if (loadedRecipes == null) "" else "${recipes.size} saved") }
+        item(key = "mine-head") { androidx.compose.foundation.layout.Box(Modifier.tourTarget(TourIds.RECIPE_MINE)) { SectionLine("My recipes", note = if (loadedRecipes == null) "" else "${recipes.size} saved") } }
         if (recipes.isNotEmpty()) {
             item(key = "recipe-search") {
                 androidx.compose.material3.OutlinedTextField(

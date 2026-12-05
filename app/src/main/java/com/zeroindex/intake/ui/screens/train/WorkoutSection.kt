@@ -2,6 +2,8 @@
 
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import com.zeroindex.intake.domain.time.DateText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,7 +114,16 @@ fun WorkoutSection(
     var openMuscle by remember { mutableStateOf<MuscleRegion?>(null) }
     val running = state.running
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val tourKeys = buildList {
+        add("tip")
+        add("today")
+        if (state.cardio.running != null) add("cardio-running")
+        if (running == null) { add("other-head"); add("other") }
+    }
+    com.zeroindex.intake.ui.onboarding.TourScrollHook(listState, itemIndexOf = { id -> com.zeroindex.intake.domain.onboarding.TourScrollMap.indexOf(tourKeys, com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id)) })
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
@@ -128,6 +139,7 @@ fun WorkoutSection(
         }
 
         item(key = "today") {
+            Box(Modifier.tourTarget(TourIds.TRAIN_TODAY)) {
             when {
                 // The session bar above the pill is the way back in while it shows; the big card is for when it does not.
                 running != null && LocalSessionBarSpace.current > 0.dp -> Text(
@@ -142,6 +154,7 @@ fun WorkoutSection(
                     onStart = { dayId -> viewModel.start(dayId, actions.onOpenSession) },
                     onOpenPrograms = actions.onOpenPrograms,
                 )
+            }
             }
         }
 
@@ -184,10 +197,10 @@ fun WorkoutSection(
                             m,
                         )
                     }
-                    add { m -> TrainTile(IntakeIcons.Run, "Log cardio", "A run, ride or swim: timer or after the fact", { actions.onOpenCardio(null) }, m) }
+                    add { m -> TrainTile(IntakeIcons.Run, "Log cardio", "A run, ride or swim: timer or after the fact", { actions.onOpenCardio(null) }, m.tourTarget(TourIds.TRAIN_CARDIO)) }
                     add { m -> TrainTile(IntakeIcons.Video, "From a video", "Make a workout from a YouTube video", onFromVideo, m) }
                 }
-                TileGrid(tiles)
+                Box(Modifier.tourTarget(TourIds.TRAIN_OTHER)) { TileGrid(tiles) }
             }
             state.repeatLast?.let { last ->
                 item(key = "repeat") {

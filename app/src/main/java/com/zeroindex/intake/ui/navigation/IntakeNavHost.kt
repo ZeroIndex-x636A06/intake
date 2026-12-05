@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.navigation
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
@@ -465,7 +467,10 @@ fun IntakeNavHost(
                 "You",
                 back,
                 actions = {
-                    IconButton(onClick = { navController.navigate(Route.Settings) }) {
+                    IconButton(
+                        onClick = { navController.navigate(Route.Settings) },
+                        modifier = Modifier.tourTarget(TourIds.YOU_SETTINGS),
+                    ) {
                         Icon(com.zeroindex.intake.ui.theme.IntakeIcons.Settings, contentDescription = "Settings")
                     }
                 },
