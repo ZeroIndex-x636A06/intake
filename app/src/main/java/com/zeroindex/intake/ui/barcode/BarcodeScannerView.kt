@@ -470,31 +470,39 @@ private fun FallbackMessage(
     primaryLabel: String? = null,
     onPrimary: (() -> Unit)? = null,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 180.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(start = 64.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
+        // The room at the start of the text is for this icon.
+        Icon(
+            IntakeIcons.Camera,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 24.dp, top = 14.dp).size(28.dp),
         )
-        if (primaryLabel != null && onPrimary != null) {
-            Button(
-                onClick = onPrimary,
-                modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget),
-            ) { Text(primaryLabel) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 180.dp)
+                .padding(start = 64.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+            )
+            if (primaryLabel != null && onPrimary != null) {
+                Button(
+                    onClick = onPrimary,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget),
+                ) { Text(primaryLabel) }
+            }
+            LineButton(
+                onClick = onEnterManually,
+                modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget).padding(top = 8.dp),
+            ) { Text("Add a product by hand") }
         }
-        LineButton(
-            onClick = onEnterManually,
-            modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget).padding(top = 8.dp),
-        ) { Text("Add a product by hand") }
     }
 }
 

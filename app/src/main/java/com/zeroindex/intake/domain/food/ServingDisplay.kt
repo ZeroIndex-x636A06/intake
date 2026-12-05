@@ -92,6 +92,19 @@ object ServingDisplay {
         return if (one || !showServings) "$words$weightText" else "$words$weightText · $servingsText"
     }
 
+    /**
+     * A drink's serving as a volume in the person's unit: "1 tbsp (15 ml)", or "1 tbsp (0.5 fl oz)" in fluid ounces. A drink's
+     * grams are its millilitres (1 ml counts as 1 g everywhere in the app). A serving with no measure of its own reads
+     * "1 serving (15 ml)".
+     */
+    fun drinkLine(label: String?, servingMl: Double, volume: com.zeroindex.intake.domain.units.VolumeUnit): String =
+        line(spaced(label), servingMl, 1.0, weight = Weight { volume.format(it) })
+
+    private val GLUED = Regex("""^(\d+(?:[.,]\d+)?)([A-Za-z].*)$""")
+
+    /** A label typed without a space ("1tbsp") read as "1 tbsp". */
+    fun spaced(label: String?): String? = label?.trim()?.let { GLUED.matchEntire(it)?.let { m -> "${m.groupValues[1]} ${m.groupValues[2]}" } ?: it }
+
     /** The second line of a food row: "McDonald's · 10 Chicken McNuggets (162 g) · 410 kcal". Parts that are not known are left out. */
     fun meta(brand: String?, serving: String?, kcal: Int?): String =
         listOfNotNull(brand?.trim()?.takeIf { it.isNotEmpty() }, serving?.trim()?.takeIf { it.isNotEmpty() }, kcal?.let { "$it kcal" })

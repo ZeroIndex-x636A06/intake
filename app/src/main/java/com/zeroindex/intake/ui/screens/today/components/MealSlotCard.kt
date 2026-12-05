@@ -111,7 +111,8 @@ fun MealSlotCard(
                 }
             }
             if (!empty) {
-                MacroSplitBar(
+                // A 2 kcal coffee is "100% protein" and means nothing: the split shows only from about 20 kcal.
+                if (com.zeroindex.intake.domain.nutrition.MacroSplitRule.worthShowing(slotUi.kcal)) MacroSplitBar(
                     proteinGrams = slotUi.entries.sumOf { it.protein },
                     carbGrams = slotUi.entries.sumOf { it.carbs },
                     fatGrams = slotUi.entries.sumOf { it.fat },

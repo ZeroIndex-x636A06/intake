@@ -80,9 +80,8 @@ class MealBarViewModel @Inject constructor(
     private var known: Set<String>? = null
     private val lastAdded = MutableStateFlow<Pair<String, String>?>(null)
 
-    init {
-        if (enabled) messages.mealBarShown.value = true
-    }
+    /** Held by the bar while it is on screen (see [MealBarHost]); a bar that is covered or gone lets the snackbar speak. */
+    fun setBarShown(shown: Boolean) { if (enabled) messages.mealBarShown.value = shown }
 
     override fun onCleared() {
         if (enabled) messages.mealBarShown.value = false
@@ -136,6 +135,11 @@ fun MealBarHost(
     LaunchedEffectSlot(slot, viewModel)
     val ui by viewModel.state.collectAsStateWithLifecycle()
     if (!ui.enabled) return
+    // The flag follows the bar on screen, not the ViewModel: a stuck flag would silence every later "Logged ..." snackbar.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        viewModel.setBarShown(true)
+        onDispose { viewModel.setBarShown(false) }
+    }
     ui.addedId?.let { id -> LaunchedEffect(id) { kotlinx.coroutines.delay(6_000); viewModel.dismissAdded(id) } }
     IntakeCard(modifier = modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 6.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {

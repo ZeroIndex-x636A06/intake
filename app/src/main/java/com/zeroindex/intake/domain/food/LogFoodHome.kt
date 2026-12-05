@@ -12,7 +12,9 @@ object LogFoodHome {
 
     const val RECENT_LIMIT = 8
     const val YOURS_LIMIT = 8
-    const val DRINKS_LIMIT = 6
+    const val DRINKS_LIMIT = 8
+    /** How many of the person's own drinks lead the list, so a long list of them cannot push recent and common drinks out. */
+    const val MINE_DRINKS_LIMIT = 3
     const val TEMPLATES_LIMIT = 5
     const val RECIPES_LIMIT = 6
 
@@ -48,13 +50,18 @@ object LogFoodHome {
         .filter { id(it) !in alreadyShown }
         .take(limit)
 
-    /** Drinks: recent ones, starred ones, then the person's own ("My drinks"), each once. */
+    /**
+     * Drinks: the person's own first (made by hand or saved with add-ins, so a drink just created is on top before it was ever
+     * logged), then recent ones, then starred ones, then the common drinks, each once.
+     */
     fun <T> drinks(
         recents: List<T>,
         favorites: List<T>,
         mine: List<T>,
+        common: List<T> = emptyList(),
         id: (T) -> String,
         isDrink: (T) -> Boolean,
         limit: Int = DRINKS_LIMIT,
-    ): List<T> = (recents.filter(isDrink) + favorites.filter(isDrink) + mine).distinctBy(id).take(limit)
+    ): List<T> = (mine.take(MINE_DRINKS_LIMIT) + recents.filter(isDrink) + favorites.filter(isDrink) + mine + common.filter(isDrink))
+        .distinctBy(id).take(limit)
 }

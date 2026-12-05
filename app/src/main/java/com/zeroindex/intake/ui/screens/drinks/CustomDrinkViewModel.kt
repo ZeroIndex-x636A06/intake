@@ -197,7 +197,7 @@ class CustomDrinkViewModel @Inject constructor(
         val volume = CustomDrinkFood.result(draft).totalVolumeMl
         messages.post(
             AppMessage(
-                text = "Added ${settingsRepository.settings.first().volumeUnit.format(volume)} $name",
+                text = com.zeroindex.intake.domain.log.LogConfirmation.text(name),
                 actionLabel = "Undo",
                 onAction = { drinks.delete(logged.hydration.id) },
             ),

@@ -378,7 +378,7 @@ class DrinksViewModel @Inject constructor(
             } else {
                 val row = drinks.logOfType(com.zeroindex.intake.domain.hydration.DrinkType.WATER, ml, System.currentTimeMillis(), null)
                 val unit = settingsRepository.settings.first().volumeUnit
-                messages.post(AppMessage("Added ${unit.format(ml)} water", "Undo") { drinks.delete(row.id) })
+                messages.post(AppMessage(com.zeroindex.intake.domain.log.LogConfirmation.text("water"), "Undo") { drinks.delete(row.id) })
             }
         }
     }
@@ -403,8 +403,8 @@ class DrinksViewModel @Inject constructor(
         if (overrideNote != null) logged.foodLog?.let { foodLog.markOverridden(it, overrideNote) }
         messages.post(
             AppMessage(
-                text = "Added ${settingsRepository.settings.first().volumeUnit.format(ml)} ${food.name}",
-                actionLabel = "Undo",
+                text = com.zeroindex.intake.domain.log.LogConfirmation.text(food.name),
+                actionLabel = com.zeroindex.intake.domain.log.LogConfirmation.UNDO,
                 onAction = { drinks.delete(logged.hydration.id) },
             ),
         )

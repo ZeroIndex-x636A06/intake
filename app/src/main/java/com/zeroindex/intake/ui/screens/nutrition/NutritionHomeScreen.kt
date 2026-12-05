@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -109,6 +111,8 @@ class NutritionActions(
     val onOpenEatingOut: () -> Unit,
     /** The pushed "More" list: Plan, Recipes, Meals, Eating out and Drinks. */
     val onOpenMore: () -> Unit,
+    /** The Drinks screen, for the Drinks card's "+": a drink with no meal. */
+    val onOpenDrinks: () -> Unit = {},
 )
 
 /**
@@ -131,6 +135,18 @@ fun NutritionHomeScreen(
     allergenPending?.let { PlanAllergenSheet(it, onDismiss = viewModel::dismissAllergenPending, onLogAnyway = viewModel::confirmAllergenPending) }
     val slot = viewModel.currentSlot()
     var pickingDate by rememberSaveable { mutableStateOf(false) }
+    var editingDrink by remember { mutableStateOf<com.zeroindex.intake.data.db.entity.FoodLogEntity?>(null) }
+    editingDrink?.let { entry ->
+        com.zeroindex.intake.ui.screens.today.LogEntryActionsSheet(
+            entry = entry,
+            onDismiss = { editingDrink = null },
+            onDelete = { viewModel.deleteEntry(entry); editingDrink = null },
+            onQuantityChange = { ml -> viewModel.updateEntryQuantity(entry, ml); editingDrink = null },
+            onMoveToSlot = { slot -> viewModel.moveEntry(entry, slot); editingDrink = null },
+            onCopyToSlot = { },
+            isDrink = true,
+        )
+    }
 
     if (pickingDate) {
         DayPickerDialog(
@@ -197,11 +213,16 @@ fun NutritionHomeScreen(
                 onAddFood = { actions.onAddToMeal(it.name, viewModel.loggingMillis(it)) },
             )
         }
+
+        // Drinks are not a meal: their own water-tinted card under the meals, each drink with the meal it was had with.
+        item(key = "drinks") {
+            DrinksCard(state = state, onAdd = actions.onOpenDrinks, onOpen = { editingDrink = it })
+        }
     }
 }
 
 /** The lazy item keys of the diary, in order, for the tour's scroll. */
-private val DiaryItemKeys = listOf("day", "strip", "overview", "tip", "meals")
+private val DiaryItemKeys = listOf("day", "strip", "overview", "tip", "meals", "drinks")
 
 // ---- Overview card ----
 
@@ -492,7 +513,7 @@ private fun MealsCard(
         SectionLine("Meals")
         ListCard {
             Column {
-                state.slots.forEachIndexed { index, row ->
+                state.slots.filter { it.slot != MealSlot.DRINKS }.forEachIndexed { index, row ->
                     val planned = state.next?.takeIf { it.slot == row.slot && !row.logged }
                     if (index > 0) ListDivider()
                     MealRow(
@@ -513,6 +534,48 @@ private fun MealsCard(
                             !state.ready -> Unit
                             else -> Text("Nothing yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The day's drinks as their own card, styled like Today's Drinks card: water tint, a cup, each drink once. */
+@Composable
+private fun DrinksCard(state: NutritionHomeState, onAdd: () -> Unit, onOpen: (com.zeroindex.intake.data.db.entity.FoodLogEntity) -> Unit) {
+    val water = MaterialTheme.intake.water
+    val tint = water.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface)
+    val entries = state.drinkEntries
+    val kcal = entries.sumOf { it.kcal.roundToInt() }
+    IntakeCard(
+        color = tint,
+        contentPadding = PaddingValues(horizontal = IntakeSpacing.ListRowPadH, vertical = IntakeSpacing.ListRowPadV),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget), verticalAlignment = Alignment.CenterVertically) {
+                Icon(IntakeIcons.CupFilled, contentDescription = null, tint = water, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Drinks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                if (entries.isNotEmpty()) Text("${KcalFormat.format(kcal.toDouble())} kcal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                IconCircleButton(IntakeIcons.Plus, "Log a drink", onAdd, style = IconCircleStyle.Soft)
+            }
+            if (entries.isEmpty()) {
+                if (state.ready) Text("Nothing yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                entries.forEach { e ->
+                    Column(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = "Show actions for ${e.foodNameAtLog}") { onOpen(e) }
+                            .heightIn(min = IntakeSpacing.TouchTarget).padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(e.foodNameAtLog + (e.servingLabelAtLog?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            listOfNotNull(state.drinkLabels[e.id], "${KcalFormat.format(e.kcal)} kcal").joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

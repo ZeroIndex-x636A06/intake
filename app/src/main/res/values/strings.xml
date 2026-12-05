@@ -42,5 +42,5 @@
     <string name="library_my_foods_title">My Foods and Drinks</string>
     <string name="library_my_foods_sub">Foods and drinks you made, edited or saved.</string>
     <string name="library_drinks_title">Drinks</string>
-    <string name="library_drinks_sub">Opens the Drinks tab of Log food: sizes, caffeine, sugar and your own drinks.</string>
+    <string name="library_drinks_sub">Water, coffee and more, with sizes</string>
 </resources>

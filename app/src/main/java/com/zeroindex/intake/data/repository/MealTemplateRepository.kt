@@ -62,6 +62,8 @@ sealed interface TemplateLogResult {
         val template: MealTemplateEntity,
         val slot: MealSlot,
         val logs: List<FoodLogEntity>,
+        /** Drinks with no calories (water) write a water row and no food row: their water-row ids, for Undo. */
+        val hydrationOnlyIds: List<String> = emptyList(),
         /** "Almond milk: check the label for dairy": a food that was not blocked but needs a second look. Null when none. */
         val allergenNote: String? = null,
     ) : TemplateLogResult
@@ -89,6 +91,7 @@ class MealTemplateRepository @Inject constructor(
     private val foodLog: FoodLogRepository,
     private val allergens: AllergenRepository,
     private val recipes: RecipeRepository,
+    private val drinks: DrinkRepository,
     private val clock: Clock,
 ) {
     /**
@@ -350,22 +353,31 @@ class MealTemplateRepository @Inject constructor(
 
         val target = slot ?: TemplateLink.slotFor(Instant.ofEpochMilli(at).atZone(clock.zone()).toLocalTime())
         // A food that matches an allergen but was not blocked (may contain) keeps "Logged despite: ..." when [noteDespite].
-        val logs = items.mapIndexed { i, (food, grams) ->
-            val entry = foodLog.logFood(food, grams, target, at)
+        // A drink goes through the one drink flow (its water counts, it sits under Drinks, with the meal as its label); a food is a plain row.
+        val logs = mutableListOf<FoodLogEntity>()
+        val hydrationOnly = mutableListOf<String>()
+        items.forEachIndexed { i, (food, grams) ->
             val scan = scans[i].second
-            if (noteDespite && scan.hasAnything) {
-                foodLog.markOverridden(entry, com.zeroindex.intake.domain.allergen.AllergenOverride.noteFor(scan))
+            val despite = noteDespite && scan.hasAnything
+            val note = if (despite) com.zeroindex.intake.domain.allergen.AllergenOverride.noteFor(scan) else null
+            if (com.zeroindex.intake.domain.drinks.DrinkRouting.pathFor(food.drinkCategory) == com.zeroindex.intake.domain.drinks.DrinkRouting.Path.DRINK) {
+                val drink = drinks.log(food, grams, at, target)
+                val row = drink.foodLog
+                if (row == null) hydrationOnly += drink.hydration.id else logs += if (note != null) foodLog.markOverridden(row, note) else row
             } else {
-                entry
+                val entry = foodLog.logFood(food, grams, target, at)
+                logs += if (note != null) foodLog.markOverridden(entry, note) else entry
             }
         }
         templateDao.upsertTemplate(template.copy(lastLoggedAt = at, updatedAt = clock.nowMillis()))
-        return TemplateLogResult.Logged(template, target, logs, com.zeroindex.intake.domain.allergen.TemplateAllergens.logNote(scans))
+        return TemplateLogResult.Logged(template, target, logs, hydrationOnly, com.zeroindex.intake.domain.allergen.TemplateAllergens.logNote(scans))
     }
 
     /** Undo for the "logged from tag" snackbar. */
-    suspend fun undo(logs: List<FoodLogEntity>) =
+    suspend fun undo(logs: List<FoodLogEntity>, hydrationOnlyIds: List<String> = emptyList()) {
         com.zeroindex.intake.domain.template.TemplateUndo.softDeleteLogged(logs.map { it.id }) { foodLog.softDelete(it) }
+        hydrationOnlyIds.distinct().forEach { drinks.delete(it) }
+    }
 
     suspend fun markWritten(templateId: String, tagUid: String) {
         val template = templateDao.all().firstOrNull { it.id == templateId } ?: return

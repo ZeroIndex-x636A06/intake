@@ -118,7 +118,7 @@ class TagTapViewModel @Inject constructor(
                     AppMessage(
                         text = TemplateLogMessage.logged(result.template.name, result.slot, result.allergenNote),
                         actionLabel = "Undo",
-                        onAction = { templates.undo(result.logs) },
+                        onAction = { templates.undo(result.logs, result.hydrationOnlyIds) },
                     ),
                 )
             }

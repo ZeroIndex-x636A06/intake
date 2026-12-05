@@ -244,6 +244,17 @@ class FoodLogRepository @Inject constructor(
     }
 
     /**
+     * A drink's new volume: like [updateQuantity] (a millilitre counts as a gram), and the water row beside it is rescaled
+     * too, so the day's water and the diary agree.
+     */
+    suspend fun updateDrinkVolume(log: FoodLogEntity, newMl: Double) {
+        updateQuantity(log, newMl)
+        val water = hydrationDao.liveLogForFoodLog(log.id) ?: return
+        val f = if (water.volumeMl > 0) newMl / water.volumeMl else 1.0
+        hydrationDao.upsertLog(water.copy(volumeMl = newMl, caffeineMg = water.caffeineMg * f, alcoholMl = water.alcoholMl * f, updatedAt = clock.nowMillis()))
+    }
+
+    /**
      * The Meal screen's − and + for an entry that has no gram amount: it becomes [newServings] servings, with its energy and
      * macros scaled by the change. Same write path as [updateQuantity] (one upsert, `updatedAt` bumped, so it syncs); an entry
      * that never recorded its servings is left alone.

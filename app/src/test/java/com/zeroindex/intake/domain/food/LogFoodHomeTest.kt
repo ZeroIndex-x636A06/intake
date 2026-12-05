@@ -48,14 +48,34 @@ class LogFoodHomeTest {
     }
 
     @Test
-    fun `drinks are recent, then starred, then the person's own, each once`() {
+    fun `drinks lead with the person's own, then recent, starred and common ones, each once`() {
         val got = LogFoodHome.drinks(
             recents = listOf(F("toast"), F("tea", true), F("water", true)),
             favorites = listOf(F("water", true), F("kombucha", true)),
             mine = listOf(F("creamer", true), F("tea", true)),
+            common = listOf(F("cola", true), F("water", true)),
             id = id,
             isDrink = isDrink,
         )
-        assertThat(got.map { it.id }).containsExactly("tea", "water", "kombucha", "creamer").inOrder()
+        assertThat(got.map { it.id }).containsExactly("creamer", "tea", "water", "kombucha", "cola").inOrder()
+    }
+
+    @Test
+    fun `a long list of the person's own drinks does not push recent and common ones out`() {
+        val mine = (1..6).map { F("m$it", true) }
+        val got = LogFoodHome.drinks(
+            recents = listOf(F("tea", true)), favorites = emptyList(), mine = mine, common = listOf(F("cola", true)),
+            id = id, isDrink = isDrink, limit = 5,
+        )
+        assertThat(got.map { it.id }).containsExactly("m1", "m2", "m3", "tea", "m4").inOrder()
+    }
+
+    @Test
+    fun `a drink made by hand and never logged still shows`() {
+        val got = LogFoodHome.drinks(
+            recents = listOf(F("a", true), F("b", true), F("c", true), F("d", true), F("e", true), F("f", true), F("g", true), F("h", true)),
+            favorites = emptyList(), mine = listOf(F("creamer", true)), id = id, isDrink = isDrink,
+        )
+        assertThat(got.first().id).isEqualTo("creamer")
     }
 }

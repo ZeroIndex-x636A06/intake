@@ -40,6 +40,8 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import com.zeroindex.intake.ui.allergen.badge
+import com.zeroindex.intake.domain.food.ServingUnitSwitch
+import androidx.compose.foundation.selection.toggleable
 import com.zeroindex.intake.domain.food.ServingDisplay
 import com.zeroindex.intake.domain.food.MenuServing
 import com.zeroindex.intake.ui.components.FoodItemRow
@@ -441,6 +443,7 @@ private fun FoodRow(
     unit: PortionUnit = PortionUnit.GRAMS,
     index: Int = 0,
     count: Int = 1,
+    volume: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES,
 ) {
     val perServing = food.servingSizeGrams / 100.0
     val isDrink = food.drinkCategory != null
@@ -451,7 +454,9 @@ private fun FoodRow(
             name = food.name,
             meta = ServingDisplay.meta(
                 brand = food.brand,
-                serving = ServingDisplay.line(food.servingLabel, food.servingSizeGrams, 1.0) { unit.format(it) },
+                // A drink's serving is a volume in the person's unit ("1 tbsp (15 ml)"), not grams.
+                serving = if (isDrink) ServingDisplay.drinkLine(food.servingLabel, food.servingSizeGrams, volume)
+                else ServingDisplay.line(food.servingLabel, food.servingSizeGrams, 1.0) { unit.format(it) },
                 kcal = (food.kcalPer100g * perServing).roundToInt(),
             ),
             imageUrl = food.imageUrl,
@@ -464,6 +469,11 @@ private fun FoodRow(
                 // One signal: the tick is a "safe" mark, so it never sits beside a chip that says the name was the
                 // only thing checked, an ingredient list is missing, or anything is flagged or still checking.
                 val chipAllowsTick = allergen == null || allergen.allowsSafeTick
+                // A small cup marks a drink in every list, so a drink is never mistaken for a food.
+                if (isDrink) {
+                    Spacer(Modifier.size(5.dp))
+                    Icon(IntakeIcons.CupFilled, contentDescription = "Drink", tint = MaterialTheme.intake.water, modifier = Modifier.size(IconSize.ExtraSmall))
+                }
                 if (isSafe && chipAllowsTick) {
                     Spacer(Modifier.size(5.dp))
                     Icon(
@@ -646,7 +656,7 @@ private fun SearchTab(
             if (showMine && state.localResults.isNotEmpty()) {
                 item(key = "h-local") { SourceHeader("On this phone") }
                 itemsIndexed(items = state.localResults, key = { _, it -> "l-${it.id}" }) { i, food ->
-                    FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = state.localResults.size)
+                    FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = state.localResults.size)
                 }
             }
 
@@ -687,7 +697,7 @@ private fun SearchTab(
                 is OffUiState.Results -> if (offResults.isNotEmpty()) {
                     item(key = "h-off") { SourceHeader("Packaged foods (Open Food Facts)") }
                     itemsIndexed(items = offResults, key = { _, it -> "o-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onChooseOff, null, unit = state.portionUnit, index = i, count = offResults.size)
+                        FoodRow(food, false, state.chipFor(food.id), onChooseOff, null, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = offResults.size)
                     }
                 }
                 OffUiState.Failed -> item(key = "off-failed") {
@@ -723,7 +733,7 @@ private fun SearchTab(
                 if (usdaApiResults.isNotEmpty()) {
                     item(key = "h-usda") { SourceHeader("USDA online (your key), saved to this phone") }
                     itemsIndexed(items = usdaApiResults, key = { _, it -> "u-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = usdaApiResults.size)
+                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = usdaApiResults.size)
                     }
                 }
             }
@@ -850,13 +860,13 @@ internal fun MyFoodsTab(
         if (favorites.isNotEmpty()) {
             item(key = "fav-header") { SourceHeader("Favourites") }
             itemsIndexed(items = favorites, key = { _, it -> "fav-${it.id}" }) { i, food ->
-                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = favorites.size)
+                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = favorites.size)
             }
         }
         if (mine.isNotEmpty()) {
             item(key = "mine-header") { SourceHeader("My foods and drinks") }
             itemsIndexed(items = mine, key = { _, it -> "mine-${it.id}" }) { i, food ->
-                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = mine.size)
+                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = mine.size)
             }
         }
         if (myRecipes.isNotEmpty()) {
@@ -1200,19 +1210,27 @@ private fun CreateFoodForm(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        com.zeroindex.intake.ui.components.SwitchRow(
-            title = "This is a drink",
-            subtitle = "A drink is served by volume, shows in Drinks and counts toward water.",
-            on = isDrink,
-            onToggle = {
-                isDrink = !isDrink
-                // Move to a unit that fits: a drink is a volume, a food goes back to its weight.
-                unit = if (isDrink) MeasureUnit.MILLILITRE else foodDefault
-                amount = if (isDrink) "240" else if (portionUnit == PortionUnit.OUNCES) "3.5" else "100"
-            },
-            onLabel = "Drink",
-            offLabel = "Food",
-        )
+        // A labelled switch: "This is a drink", on or off, with the reason under it.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = IntakeSpacing.ListRowMinHeight)
+                .toggleable(value = isDrink, role = Role.Switch) { on ->
+                    isDrink = on
+                    // Move to a unit that fits: a drink is a volume, a food goes back to its weight.
+                    unit = if (on) MeasureUnit.MILLILITRE else foodDefault
+                    amount = if (on) "240" else if (portionUnit == PortionUnit.OUNCES) "3.5" else "100"
+                }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("This is a drink", style = MaterialTheme.typography.titleMedium)
+                Text("A drink is served by volume, shows in Drinks and counts toward water.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = isDrink, onCheckedChange = null)
+        }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -1237,7 +1255,8 @@ private fun CreateFoodForm(
         UnitChips(
             options = if (isDrink) MeasureUnit.COMMON.filter { it.kind == MeasureUnit.Kind.VOLUME } else MeasureUnit.COMMON,
             selected = unit,
-            onSelect = { unit = it },
+            // The amount follows the unit (240 ml is 16.23 tbsp), or resets to 1 when it cannot carry over: never "240 tbsp".
+            onSelect = { next -> amount = ServingUnitSwitch.convert(amount, unit, next); unit = next },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField(amount, { amount = it }, "Serving (${unit.label})", Modifier.weight(1f))
@@ -1384,8 +1403,8 @@ private fun LogFoodHomeList(
     val yours = remember(state.favorites, state.customFoods, recentFoods) {
         LogFoodHome.yourFoods(state.favorites, state.customFoods, recentFoods.mapTo(HashSet()) { it.id }, { it.id }, isDrink)
     }
-    val drinks = remember(state.recents, state.favorites, state.myDrinks) {
-        LogFoodHome.drinks(state.recents, state.favorites, state.myDrinks, { it.id }, isDrink)
+    val drinks = remember(state.recents, state.favorites, state.myDrinks, state.commonDrinks) {
+        LogFoodHome.drinks(state.recents, state.favorites, state.myDrinks, state.commonDrinks, { it.id }, isDrink)
     }
     val recipeRows = remember(recipes.recents, recipes.all) {
         val recentIds = recipes.recents.mapTo(HashSet()) { it.recipe.id }
@@ -1400,19 +1419,19 @@ private fun LogFoodHomeList(
                 LogFoodHome.Section.RECENT -> {
                     item(key = "h-recent") { SourceHeader("Recent") }
                     itemsIndexed(items = recentFoods, key = { _, it -> "recent-${it.id}" }) { i, food ->
-                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = recentFoods.size)
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = recentFoods.size)
                     }
                 }
                 LogFoodHome.Section.YOURS -> {
                     item(key = "h-yours") { SourceHeader("Your foods") }
                     itemsIndexed(items = yours, key = { _, it -> "yours-${it.id}" }) { i, food ->
-                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = yours.size)
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = yours.size)
                     }
                 }
                 LogFoodHome.Section.DRINKS -> {
                     item(key = "h-drinks") { SourceHeader("Drinks") }
                     itemsIndexed(items = drinks, key = { _, it -> "drink-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = drinks.size)
+                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = drinks.size)
                     }
                     item(key = "more-drinks") {
                         LineButton(

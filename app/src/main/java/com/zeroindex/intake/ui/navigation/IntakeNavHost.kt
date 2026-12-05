@@ -64,6 +64,8 @@ import com.zeroindex.intake.ui.screens.recipe.RecipeEditorScreen
 import com.zeroindex.intake.ui.screens.recipe.RecipeEditorViewModel
 import com.zeroindex.intake.ui.screens.recipe.rememberRecipeEditorBack
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import com.zeroindex.intake.ui.screens.recipe.RecipeImportScreen
 import com.zeroindex.intake.ui.screens.settings.PrivacyScreen
 import com.zeroindex.intake.ui.screens.settings.SettingsGroupScreen
@@ -214,6 +216,7 @@ fun IntakeNavHost(
                 onOpenShopping = { navController.navigate(Route.ShoppingList) },
                 onOpenEatingOut = { navController.navigate(Route.EatingOut) },
                 onOpenMore = { navController.navigate(Route.NutritionMore) },
+                onOpenDrinks = { navController.navigate(Route.Drinks) },
             )
             composable<Route.Nutrition> {
                 // The Food tab: Diary / Plan / Recipes / Library segments (the old "More" list is gone; Library replaces it).
@@ -589,8 +592,11 @@ fun IntakeNavHost(
         }
         composable<Route.FoodDetail> { entry ->
             val args = entry.toRoute<Route.FoodDetail>()
-            PushedScreen("Food", back) { pad ->
+            val detail: com.zeroindex.intake.ui.screens.fooddata.FoodDetailViewModel = hiltViewModel()
+            val detailState by detail.uiState.collectAsStateWithLifecycle()
+            PushedScreen(com.zeroindex.intake.domain.food.FoodDetailTitle.of(detailState.food?.name, detailState.food?.drinkCategory != null), back) { pad ->
                 FoodDetailScreen(
+                    viewModel = detail,
                     foodId = args.foodId,
                     slot = args.slot,
                     atMillis = args.atMillis,

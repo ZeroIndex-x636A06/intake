@@ -51,4 +51,11 @@ class DiaryGroupingTest {
         assertThat(DiaryGrouping.isDrink(MealSlot.LUNCH, true)).isTrue()
         assertThat(DiaryGrouping.isDrink(MealSlot.LUNCH, false)).isFalse()
     }
+
+    @Test
+    fun `the drinks card labels each drink that was had with a meal`() {
+        val drinks = DiaryGrouping.drinks(day, { it.slot }, { it.linked })
+        val labels = DiaryGrouping.labels(drinks, { it.id }, { it.slot })
+        assertThat(labels).containsExactly("latte-at-lunch", "with Lunch")
+    }
 }

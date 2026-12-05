@@ -193,7 +193,7 @@ class MealTemplatesViewModel @Inject constructor(
                 AppMessage(
                     text = TemplateLogMessage.logged(t.template.name, r.slot, r.allergenNote),
                     actionLabel = "Undo",
-                    onAction = { repository.undo(r.logs) },
+                    onAction = { repository.undo(r.logs, r.hydrationOnlyIds) },
                 ),
             )
             is TemplateLogResult.Blocked -> messages.post(AppMessage("Not logged: ${r.foods.joinToString()} now matches your allergen profile"))

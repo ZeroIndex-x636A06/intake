@@ -108,6 +108,9 @@ data class NutritionHomeState(
     val next: NextMealUi? = null,
     /** Breakfast, lunch, dinner, snack and drinks, in that order, from the chosen day's log. */
     val slots: List<SlotRowUi> = (MealSlot.MEALS + MealSlot.DRINKS).map { SlotRowUi(it) },
+    /** The day's drinks, each once, for the Drinks card under the meals; [drinkLabels] maps an entry id to "with Lunch". */
+    val drinkEntries: List<FoodLogEntity> = emptyList(),
+    val drinkLabels: Map<String, String> = emptyMap(),
     val sections: SectionsUi = SectionsUi(),
     /** The chosen day's drinks in a phrase: "water, coffee, tea". */
     val drinkNames: String = "",
@@ -164,8 +167,21 @@ class NutritionHomeViewModel @Inject constructor(
     }
 
     private val slotRows = selectedDate.flatMapLatest { d ->
-        combine(foodLog.observeDay(d), foodLog.observeDrinkLogIds(d)) { rows, drinkIds -> nutritionSlotRows(rows, drinkIds) }
+        combine(foodLog.observeDay(d), foodLog.observeDrinkLogIds(d)) { rows, drinkIds ->
+            val drinks = com.zeroindex.intake.domain.nutrition.DiaryGrouping.drinks(rows, { it.mealSlot }, { it.id in drinkIds }).sortedBy { it.loggedAt }
+            Triple(nutritionSlotRows(rows, drinkIds), drinks, com.zeroindex.intake.domain.nutrition.DiaryGrouping.labels(drinks, { it.id }, { it.mealSlot }))
+        }
     }
+
+    /** Removes a diary entry (a drink's water row goes with it), with Undo. */
+    fun deleteEntry(log: FoodLogEntity) = viewModelScope.launch {
+        foodLog.softDelete(log.id)
+        messages.post(AppMessage("Removed ${log.foodNameAtLog}", "Undo", onAction = { foodLog.restore(listOf(log)) }))
+    }
+
+    fun moveEntry(log: FoodLogEntity, slot: MealSlot) = viewModelScope.launch { foodLog.moveToSlot(log, slot) }
+
+    fun updateEntryQuantity(log: FoodLogEntity, grams: Double) = viewModelScope.launch { foodLog.updateDrinkVolume(log, grams) }
 
     private val dashboard: Flow<DashboardModel?> = combine(
         dayEntries,
@@ -207,7 +223,7 @@ class NutritionHomeViewModel @Inject constructor(
 
     private val partial = combine(dashboard, selectedDate.flatMapLatest { hydration.observeDay(it) }, settingsRepository.settings) { d, h, s -> Triple(d, h, s) }
 
-    val state: StateFlow<NutritionHomeState> = combine(combine(partial, selectedDate) { p, date -> p to date }, next, sections, slotRows) { (pd, date), n, sec, slots ->
+    val state: StateFlow<NutritionHomeState> = combine(combine(partial, selectedDate) { p, date -> p to date }, next, sections, slotRows) { (pd, date), n, sec, (slots, drinks, drinkLabels) ->
         val (d, h, s) = pd
         NutritionHomeState(
             ready = true,
@@ -218,6 +234,8 @@ class NutritionHomeViewModel @Inject constructor(
             settings = s,
             next = n,
             slots = slots,
+            drinkEntries = drinks,
+            drinkLabels = drinkLabels,
             sections = sec,
             drinkNames = h.logs.map { it.drinkType.label.lowercase() }.distinct().take(3).joinToString(", "),
         )

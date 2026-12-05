@@ -19,6 +19,7 @@ import com.zeroindex.intake.domain.swap.SwapAllergen
 import com.zeroindex.intake.domain.units.PortionUnit
 import com.zeroindex.intake.ui.AppMessage
 import com.zeroindex.intake.ui.AppMessages
+import com.zeroindex.intake.domain.log.LogConfirmation
 import com.zeroindex.intake.ui.allergen.chipDetail
 import com.zeroindex.intake.ui.allergen.recipeChipDetail
 import com.zeroindex.intake.ui.allergen.traceChipLabel
@@ -236,6 +237,8 @@ data class AddFoodUiState(
     val tab: AddFoodTab = AddFoodTab.SEARCH,
     /** Portions are shown and typed in this unit (Settings > Appearance and units). */
     val portionUnit: PortionUnit = PortionUnit.GRAMS,
+    /** A drink's serving is shown as a volume in this unit (ml or fl oz). */
+    val volumeUnit: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES,
     /** The engine's verdict per food id, for the rows on screen. Empty when the person avoids nothing. */
     val rowAllergens: Map<String, RowAllergen> = emptyMap(),
     /** The same for the bundled USDA rows, keyed by `RefFood.id`. */
@@ -255,6 +258,8 @@ data class AddFoodUiState(
     val customFoods: List<FoodEntity> = emptyList(),
     /** The person's own drinks ("My drinks" and drinks typed in by hand), for the Drinks list before typing. */
     val myDrinks: List<FoodEntity> = emptyList(),
+    /** The common drinks (water, coffee, milk...), most logged first, that fill the Drinks list after the person's own and recent ones. */
+    val commonDrinks: List<FoodEntity> = emptyList(),
     val safeFoodIds: Set<String> = emptySet(),
     val searchState: SearchState = SearchState.Idle,
     val barcodeState: BarcodeState = BarcodeState.Idle,
@@ -429,9 +434,9 @@ class AddFoodViewModel @Inject constructor(
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** The whole food list, plus the two short lists the screen shows before anything is typed (the person's own foods and drinks). */
-    private class Everything(val foods: List<FoodEntity>, val customFoods: List<FoodEntity>, val myDrinks: List<FoodEntity>)
+    private class Everything(val foods: List<FoodEntity>, val customFoods: List<FoodEntity>, val myDrinks: List<FoodEntity>, val commonDrinks: List<FoodEntity>)
 
-    private val everythingFlow = combine(allFoods, drinkRepository.observeMyDrinks()) { foods, drinks ->
+    private val everythingFlow = combine(allFoods, drinkRepository.observeMyDrinks(), drinkRepository.observeDrinks(null)) { foods, drinks, common ->
         Everything(
             foods = foods,
             customFoods = foods
@@ -439,6 +444,7 @@ class AddFoodViewModel @Inject constructor(
                 .sortedWith(compareByDescending<FoodEntity> { it.timesLogged }.thenBy { it.name })
                 .take(HOME_LIST_LIMIT),
             myDrinks = drinks.take(HOME_LIST_LIMIT),
+            commonDrinks = common.take(HOME_LIST_LIMIT),
         )
     }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
@@ -494,13 +500,14 @@ class AddFoodViewModel @Inject constructor(
     val uiState: StateFlow<AddFoodUiState> = combine(
         combine(tab, lists, searchState, extras) { a, c, d, f -> Quad(a, c, d, f) },
         rowAllergens,
-        settingsRepository.settings.map { it.portionUnit }.distinctUntilChanged(),
+        settingsRepository.settings.map { it.portionUnit to it.volumeUnit }.distinctUntilChanged(),
         everythingFlow,
         menuRows,
-    ) { core, allergens, portionUnit, everything, menu ->
+    ) { core, allergens, (portionUnit, volumeUnit), everything, menu ->
         val (tab, lists, search, extras) = core
         AddFoodUiState(
             portionUnit = portionUnit,
+            volumeUnit = volumeUnit,
             rowAllergens = allergens.rows,
             refAllergens = allergens.refs,
             tab = tab,
@@ -519,6 +526,7 @@ class AddFoodViewModel @Inject constructor(
             favorites = lists.favorites,
             customFoods = everything.customFoods,
             myDrinks = everything.myDrinks,
+            commonDrinks = everything.commonDrinks,
             safeFoodIds = lists.safeIds,
             searchState = search,
             barcodeState = extras.barcode,
@@ -654,7 +662,8 @@ class AddFoodViewModel @Inject constructor(
         if (scan.hasAnything) {
             pendingLog.value = PendingLog(null, label, null, macros, scan)
         } else {
-            foodLogRepository.quickAdd(label, macros, slot, at)
+            val entry = foodLogRepository.quickAdd(label, macros, slot, at)
+            messages.post(AppMessage(LogConfirmation.text(label), LogConfirmation.UNDO, logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
             onLogged()
         }
     }
@@ -689,14 +698,14 @@ class AddFoodViewModel @Inject constructor(
                 pending.food != null && pending.grams != null ->
                     logOne(pending.food, pending.grams, slot, at, note)
                 pending.macros != null ->
-                    foodLogRepository.markOverridden(
-                        foodLogRepository.quickAdd(
-                            pending.name, pending.macros, slot, at,
-                            servings = if (pending.isMenuItem) 1.0 else null,
-                            servingGrams = pending.menuServingGrams,
-                        ),
-                        note,
-                    )
+                    foodLogRepository.quickAdd(
+                        pending.name, pending.macros, slot, at,
+                        servings = if (pending.isMenuItem) 1.0 else null,
+                        servingGrams = pending.menuServingGrams,
+                    ).let { entry ->
+                        foodLogRepository.markOverridden(entry, note)
+                        messages.post(AppMessage(LogConfirmation.text(pending.name), LogConfirmation.UNDO, logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
+                    }
             }
             onLogged()
         }
@@ -709,11 +718,11 @@ class AddFoodViewModel @Inject constructor(
         if (food.drinkCategory != null) {
             val logged = drinkRepository.log(food, amount, at, slot)
             if (overrideNote != null) logged.foodLog?.let { foodLogRepository.markOverridden(it, overrideNote) }
-            messages.post(AppMessage("Added ${settingsRepository.settings.first().volumeUnit.format(amount)} ${food.name}", "Undo", logConfirmation = true) { drinkRepository.delete(logged.hydration.id) })
+            messages.post(AppMessage(LogConfirmation.text(food.name), LogConfirmation.UNDO) { drinkRepository.delete(logged.hydration.id) })
         } else {
             val entry = foodLogRepository.logFood(food, amount, slot, at)
             if (overrideNote != null) foodLogRepository.markOverridden(entry, overrideNote)
-            messages.post(AppMessage("Logged ${food.name} to ${slot.label}", "Undo", logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
+            messages.post(AppMessage(LogConfirmation.text(food.name), LogConfirmation.UNDO, logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
         }
     }
 

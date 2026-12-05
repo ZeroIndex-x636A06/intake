@@ -27,6 +27,10 @@ object DiaryGrouping {
     fun <T> drinks(entries: List<T>, slotOf: (T) -> MealSlot, drinkLinked: (T) -> Boolean): List<T> =
         entries.filter { isDrink(slotOf(it), drinkLinked(it)) }
 
+    /** Entry id to its "with Lunch" label, for the drinks that were logged for a meal. */
+    fun <T> labels(drinks: List<T>, id: (T) -> String, slotOf: (T) -> MealSlot): Map<String, String> =
+        drinks.mapNotNull { e -> mealLabel(slotOf(e))?.let { id(e) to it } }.toMap()
+
     private fun name(slot: MealSlot): String = when (slot) {
         MealSlot.BREAKFAST -> "Breakfast"
         MealSlot.LUNCH -> "Lunch"

@@ -56,6 +56,8 @@ fun LogEntryActionsSheet(
     onCopyToSlot: (MealSlot) -> Unit,
     /** What the amount is in words ("20 Chicken McNuggets (324 g) · 2 servings"), shown under the name when known. */
     servingText: String? = null,
+    /** A drink: its amount is in millilitres, and it is not copied (a copy would have no water row). */
+    isDrink: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var picking by remember { mutableStateOf<PickMode?>(null) }
@@ -100,7 +102,7 @@ fun LogEntryActionsSheet(
                     OutlinedTextField(
                         value = grams,
                         onValueChange = { grams = it.filter(Char::isDigit) },
-                        label = { Text("Grams") },
+                        label = { Text(if (isDrink) "Millilitres" else "Grams") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -116,13 +118,13 @@ fun LogEntryActionsSheet(
 
             HorizontalDivider()
 
-            ListItem(
+            if (!isDrink) ListItem(
                 headlineContent = { Text("Copy to another meal") },
                 leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                 modifier = Modifier.clickableRow { picking = PickMode.COPY },
             )
             ListItem(
-                headlineContent = { Text("Move to another meal") },
+                headlineContent = { Text(if (isDrink) "Change the meal it is with" else "Move to another meal") },
                 leadingContent = { Icon(Icons.Filled.DriveFileMove, contentDescription = null) },
                 modifier = Modifier.clickableRow { picking = PickMode.MOVE },
             )

@@ -50,6 +50,7 @@ import com.zeroindex.intake.ui.onboarding.TourOverlay
 import com.zeroindex.intake.ui.onboarding.TourState
 import com.zeroindex.intake.ui.onboarding.tourTarget
 import com.zeroindex.intake.ui.navigation.TabGraph
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
@@ -182,12 +183,17 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
     if (messages != null) {
         LaunchedEffect(messages) {
             messages.events.collect { message ->
-                val result = snackbar.showSnackbar(
-                    message = message.text,
-                    actionLabel = message.actionLabel,
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) messages.perform(message)
+                // A newer log replaces the one still showing, so the last tap is confirmed at once instead of queueing behind it.
+                // Each message waits its turn in the host's own queue, in the order posted.
+                if (message.actionLabel != null) snackbar.currentSnackbarData?.dismiss()
+                launch {
+                    val result = snackbar.showSnackbar(
+                        message = message.text,
+                        actionLabel = message.actionLabel,
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) messages.perform(message)
+                }
             }
         }
     }
