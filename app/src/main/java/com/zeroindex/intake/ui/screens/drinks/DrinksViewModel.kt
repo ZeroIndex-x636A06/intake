@@ -127,6 +127,7 @@ data class DrinksUiState(
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class DrinksViewModel @Inject constructor(
+    savedStateHandle: androidx.lifecycle.SavedStateHandle,
     private val drinks: DrinkRepository,
     private val hydration: HydrationRepository,
     private val foodLog: FoodLogRepository,
@@ -140,6 +141,14 @@ class DrinksViewModel @Inject constructor(
     private val foodSearchRepository: FoodSearchRepository,
     private val apiKeyStore: ApiKeyStore,
 ) : ViewModel() {
+
+    /**
+     * The meal this page logs into, when it was opened from a meal's Log food ("More drinks"): the route's `slot` and
+     * `atMillis`. Opened on its own (the + sheet, the water card, Library) there are none, and a drink is logged with no meal.
+     */
+    private val mealSlot: com.zeroindex.intake.domain.model.MealSlot? =
+        savedStateHandle.get<String>("slot")?.let { n -> com.zeroindex.intake.domain.model.MealSlot.entries.firstOrNull { it.name == n } }
+    private val loggedAtMillis: Long = savedStateHandle.get<Long>("atMillis")?.takeIf { it > 0 } ?: 0L
 
     private val category = MutableStateFlow<DrinkCategory?>(null)
     private val query = MutableStateFlow("")
@@ -390,7 +399,7 @@ class DrinksViewModel @Inject constructor(
     }
 
     private suspend fun write(food: FoodEntity, ml: Double, overrideNote: String? = null) {
-        val logged = drinks.log(food, ml)
+        val logged = drinks.log(food, ml, at = if (loggedAtMillis > 0) loggedAtMillis else clock.nowMillis(), slot = mealSlot)
         if (overrideNote != null) logged.foodLog?.let { foodLog.markOverridden(it, overrideNote) }
         messages.post(
             AppMessage(

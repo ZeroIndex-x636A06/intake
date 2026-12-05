@@ -106,7 +106,7 @@ class OffSearchRepository @Inject constructor(
          * typed words first lose the characters that mean something in the query syntax (quotes, brackets, colons).
          */
         fun queryFor(text: String, scope: SearchScope): String = when (scope) {
-            SearchScope.FOODS -> text
+            SearchScope.FOODS, SearchScope.ALL -> text
             SearchScope.DRINKS -> {
                 val words = text.replace(Regex("[\"():\\[\\]{}^~*?\\\\]"), " ").replace(Regex("\\s+"), " ").trim()
                 "$words ${OffSearchService.BEVERAGES_FILTER}"

@@ -126,8 +126,11 @@ fun TodayScreen(
     onSwap: (String?) -> Unit = {},
     onOpenPlan: () -> Unit = {},
     onOpenSettings: (group: String, focus: String?) -> Unit = { _, _ -> },
-    /** Opens Log food: a `MealSlot` name, the time to log at, and an `AddFoodTab` name (Search, Scan or Photo). */
-    onLogFood: (slot: String, atMillis: Long, mode: String) -> Unit = { _, _, _ -> },
+    /**
+     * Opens Log food: a `MealSlot` name, the time to log at, an `AddFoodTab` name (Search, Scan or Photo) and whether the
+     * person picked that meal (a meal card's add button) or it was chosen by the clock.
+     */
+    onLogFood: (slot: String, atMillis: Long, mode: String, mealChosen: Boolean) -> Unit = { _, _, _, _ -> },
     viewModel: TodayViewModel = hiltViewModel(),
     extrasViewModel: TodayExtrasViewModel = hiltViewModel(),
 ) {
@@ -146,7 +149,7 @@ fun TodayScreen(
     var showCalendar by remember { mutableStateOf(false) }
 
     // Log food is a full-screen task (registered once at the nav root), opened for the day Today is showing.
-    fun openAdd(slot: MealSlot, mode: String) = onLogFood(slot.name, viewModel.timestampForSelectedDay(), mode)
+    fun openAdd(slot: MealSlot, mode: String, chosen: Boolean = false) = onLogFood(slot.name, viewModel.timestampForSelectedDay(), mode, chosen)
     val actions = TodayActions(
         onOpenTrain, onResumeWorkout, onMakeProgram, onOpenProfile, onBuildPlan, onOpenCheckIn, onOpenBodyMetrics,
         onLogFood = { openAdd(defaultSlotForNow(), "SEARCH") },
@@ -177,7 +180,7 @@ fun TodayScreen(
             onNextDay = viewModel::showNextDay,
             today = viewModel.today(),
             onSelectDay = viewModel::showDay,
-            onAddToSlot = { openAdd(it, "SEARCH") },
+            onAddToSlot = { openAdd(it, "SEARCH", chosen = true) },
             onEntryLongPress = { actionsFor = it },
             onEntrySwipedToCopy = { copyTarget = it },
             onWaterMinus = viewModel::removeLast,

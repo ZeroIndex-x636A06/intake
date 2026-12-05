@@ -50,6 +50,8 @@ data class PendingTemplateLog(
     val summary: TemplateSummary,
     val slot: MealSlot,
     val check: com.zeroindex.intake.data.repository.TemplateCheck,
+    /** The time to log at; 0 means now. */
+    val at: Long = 0L,
 )
 
 data class TemplatesUiState(
@@ -92,6 +94,8 @@ class MealTemplatesViewModel @Inject constructor(
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val tapGuard = com.zeroindex.intake.domain.log.TapGuard(TAP_WINDOW_MS)
 
     private val _state = MutableStateFlow(TemplatesUiState())
     val state: StateFlow<TemplatesUiState> = _state.asStateFlow()
@@ -155,29 +159,36 @@ class MealTemplatesViewModel @Inject constructor(
      * "Log now": the template is scanned first (every food, as the profile is now). A CONTAINS or MAY CONTAIN match goes
      * to the standard warning sheet with "Log it anyway", never to a dead-end message.
      */
-    fun logNow(t: TemplateSummary, slot: MealSlot) = viewModelScope.launch {
+    fun logNow(t: TemplateSummary, slot: MealSlot, at: Long = 0L) = viewModelScope.launch {
+        // A fast double tap on a one-tap log must not write the meal twice.
+        if (!tapGuard.accept(t.template.id, System.currentTimeMillis())) return@launch
         val check = repository.checkOf(t.template.id)
         if (check != null && com.zeroindex.intake.domain.allergen.AllergenLogGate.decide(check.scan)
             is com.zeroindex.intake.domain.allergen.AllergenLogGate.Decision.Review
         ) {
-            _state.update { it.copy(pending = PendingTemplateLog(t, slot, check)) }
+            _state.update { it.copy(pending = PendingTemplateLog(t, slot, check, at)) }
             return@launch
         }
-        logChecked(t, slot, confirmed = false)
+        logChecked(t, slot, confirmed = false, at = at)
     }
 
     /** "Log it anyway": logs every food and keeps "Logged despite: ..." on each flagged entry. */
     fun confirmPending() = viewModelScope.launch {
         val p = _state.value.pending ?: return@launch
         _state.update { it.copy(pending = null) }
-        logChecked(p.summary, p.slot, confirmed = true)
+        logChecked(p.summary, p.slot, confirmed = true, at = p.at)
     }
 
     fun dismissPending() = _state.update { it.copy(pending = null) }
 
     /** Logs the template and reports it as a snackbar with Undo, the same as a single food log. */
-    private suspend fun logChecked(t: TemplateSummary, slot: MealSlot, confirmed: Boolean) {
-        when (val r = repository.log(t.template.id, slot, allergenOverride = confirmed, noteDespite = confirmed)) {
+    private suspend fun logChecked(t: TemplateSummary, slot: MealSlot, confirmed: Boolean, at: Long = 0L) {
+        val result = if (at > 0) {
+            repository.log(t.template.id, slot, at = at, allergenOverride = confirmed, noteDespite = confirmed)
+        } else {
+            repository.log(t.template.id, slot, allergenOverride = confirmed, noteDespite = confirmed)
+        }
+        when (val r = result) {
             is TemplateLogResult.Logged -> messages.post(
                 AppMessage(
                     text = TemplateLogMessage.logged(t.template.name, r.slot, r.allergenNote),
@@ -192,4 +203,8 @@ class MealTemplatesViewModel @Inject constructor(
     }
 
     fun delete(t: TemplateSummary) = viewModelScope.launch { repository.delete(t.template.id) }
+
+    private companion object {
+        const val TAP_WINDOW_MS = 800L
+    }
 }

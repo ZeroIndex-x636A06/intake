@@ -52,24 +52,45 @@ sealed interface Route {
     /** The old "More" list. Kept registered but unreachable since v6: the Library segment replaces it. */
     @Serializable data object NutritionMore : Route
     /**
-     * Log food: a full-screen task with Search, Scan, Photo, Mine and Quick add. Shared (Today and Nutrition open it),
-     * so it is registered once at the root. [slot] is a `MealSlot` name (null picks by the clock), [atMillis] the time
-     * to log at (0 means now) and [mode] an `AddFoodTab` name.
+     * Log food: a full-screen task for foods and drinks: search with scan and photo beside it, then recent, your own,
+     * drinks, templates and Quick calories before anything is typed. Shared (Today and Nutrition open it), so it is
+     * registered once at the root. [slot] is a `MealSlot` name (null picks by the clock), [atMillis] the time to log at (0
+     * means now) and [mode] an `AddFoodTab` name (Search, Scan, Photo or Quick add). Old links with mode DRINKS or MY_FOODS
+     * are sent on to [Drinks] and [MyFoods].
      */
-    /** [fromMeal]: opened from the Meal screen, so Log food shows the meal bar (items, kcal, Done) and stays open between adds. */
-    @Serializable data class LogFood(val slot: String? = null, val atMillis: Long = 0L, val mode: String = "SEARCH", val fromMeal: Boolean = false) : Route
+    /**
+     * [fromMeal]: opened from the Meal screen, so Log food shows the meal bar (items, kcal, Done) and stays open between adds.
+     * [mealChosen]: the person picked this meal (a meal's add button), so the title says it ("Add to Lunch") and there is
+     * no meal line to change; false means the meal was picked by the clock and the screen offers "Change".
+     */
+    @Serializable data class LogFood(
+        val slot: String? = null,
+        val atMillis: Long = 0L,
+        val mode: String = "SEARCH",
+        val fromMeal: Boolean = false,
+        val mealChosen: Boolean = false,
+    ) : Route
+    /**
+     * My Foods and Drinks: the list of everything the person made, starred or scanned, with "Add a food or drink by hand".
+     * Opened from Library. [newDrink] opens the form already set to a drink (from the Drinks page).
+     */
+    @Serializable data class MyFoods(val newDrink: Boolean = false) : Route
     /**
      * Food detail: picture, portion stepper, nutrition label, allergens, Log, Swap for another, edit and contribute.
      * Shared (Log food, Drinks, Mine open it). [slot] and [atMillis] are what the log goes to (0 means now).
      */
     @Serializable data class FoodDetail(val foodId: String, val slot: String? = null, val atMillis: Long = 0L) : Route
     /**
-     * The Drinks page (the drinks page, from Log food): category chips, search over the food database, quick sizes from Settings,
-     * today's drinks with caffeine and sugar. Pushed from Today, Nutrition and Log food. Its settings stay in Settings.
+     * "Log a drink": category chips, search over the food database, quick sizes from Settings, "My drinks", today's
+     * drinks with caffeine and sugar. Pushed from the + sheet, Today's water card and Library. A drink logged here has no meal
+     * (its water counts, its calories sit under Drinks); to log into a meal, [DrinksForMeal]. Its settings stay in Settings.
      */
     @Serializable data object Drinks : Route
-    /** Drinks opened from Log food with the words typed there, so its search starts with them. */
-    @Serializable data class DrinksSearch(val query: String) : Route
+    /**
+     * The Drinks page opened from a meal's Log food ("More drinks"): a drink logged here goes into that meal ([slot], a
+     * `MealSlot` name, at [atMillis]; 0 means now). The names match the keys `DrinksViewModel` reads.
+     */
+    @Serializable data class DrinksForMeal(val slot: String, val atMillis: Long = 0L) : Route
     /** Customise a drink (add-ins with amounts), or edit a saved "My drink"; [foodId] is that drink's food row. Opened from Drinks. */
     @Serializable data class CustomDrink(val foodId: String) : Route
     /**

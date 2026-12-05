@@ -75,16 +75,19 @@ class DrinkRepository @Inject constructor(
 
     fun searchDrinks(query: String): Flow<List<FoodEntity>> = foodDao.searchDrinks(query.trim())
 
-    /** One drink: the hydration row and, if it has nutrition, the food-log row. */
+    /**
+     * One drink: the hydration row and, if it has nutrition, the food-log row. The one function behind Drinks, Log food and
+     * Food detail. [slot] is the meal the person chose; null is "no meal" (Drinks), see `DrinkLogRule`.
+     */
     suspend fun log(
         food: FoodEntity,
         volumeMl: Double,
         at: Long = clock.nowMillis(),
-        slot: MealSlot = MealSlot.DRINKS,
+        slot: MealSlot? = null,
         presetId: String? = null,
     ): DrinkLogged {
         val spec = DrinkSpec.of(food)
-        return logger.log(food, spec, volumeMl, at, slot, clock.nowMillis(), presetId, overrideFor(spec.type))
+        return logger.log(food, spec, volumeMl, at, com.zeroindex.intake.domain.drinks.DrinkLogRule.slotFor(slot), clock.nowMillis(), presetId, overrideFor(spec.type))
     }
 
     /**

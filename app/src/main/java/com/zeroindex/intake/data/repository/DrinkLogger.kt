@@ -148,8 +148,8 @@ class DrinkLogger(
         }
 
         /** A drink with no calories, macros or sodium (water) writes no food row. */
-        fun hasNutrition(f: FoodEntity): Boolean =
-            f.kcalPer100g > 0.0 || f.proteinPer100g > 0.0 || f.carbsPer100g > 0.0 || f.fatPer100g > 0.0 ||
-                f.sugarPer100g > 0.0 || f.sodiumPer100g > 0.0
+        fun hasNutrition(f: FoodEntity): Boolean = com.zeroindex.intake.domain.drinks.DrinkLogRule.hasNutrition(
+            f.kcalPer100g, f.proteinPer100g, f.carbsPer100g, f.fatPer100g, f.sugarPer100g, f.sodiumPer100g,
+        )
     }
 }

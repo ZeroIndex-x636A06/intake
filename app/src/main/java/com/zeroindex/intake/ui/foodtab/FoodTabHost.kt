@@ -97,6 +97,7 @@ private fun NutritionActions.withSegments(onPlan: () -> Unit, onRecipes: () -> U
     NutritionActions(
         onOpenAllergens = onOpenAllergens,
         onLogFood = onLogFood,
+        onAddToMeal = onAddToMeal,
         onOpenMeal = onOpenMeal,
         onSwap = onSwap,
         onOpenMealPlans = onPlan,

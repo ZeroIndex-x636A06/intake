@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import com.zeroindex.intake.data.db.entity.FoodLogEntity
 import com.zeroindex.intake.domain.model.MealSlot
@@ -70,12 +71,23 @@ fun MealSlotCard(
     val slotName = slotUi.slot.displayName()
     val addLabel = if (slotUi.slot == MealSlot.DRINKS) "Log a drink" else "Log food"
     val empty = slotUi.entries.isEmpty()
-    IntakeCard(modifier = modifier, contentPadding = PaddingValues(horizontal = IntakeSpacing.ListRowPadH, vertical = IntakeSpacing.ListRowPadV)) {
+    val isDrinks = slotUi.slot == MealSlot.DRINKS
+    // Drinks look apart from the meals: a cup beside the name and a card tinted with the water colour.
+    val cardColor = if (isDrinks) MaterialTheme.intake.water.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface) else MaterialTheme.colorScheme.surface
+    IntakeCard(
+        modifier = modifier,
+        color = cardColor,
+        contentPadding = PaddingValues(horizontal = IntakeSpacing.ListRowPadH, vertical = IntakeSpacing.ListRowPadV),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isDrinks) {
+                    Icon(IntakeIcons.CupFilled, contentDescription = null, tint = MaterialTheme.intake.water, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(
                     text = slotName,
                     style = MaterialTheme.typography.titleMedium,
@@ -109,6 +121,8 @@ fun MealSlotCard(
                     SwipeableEntryRow(
                         entry = entry,
                         weight = weight,
+                        mealLabel = slotUi.mealLabels[entry.id],
+                        rowColor = cardColor,
                         onLongPress = { onEntryLongPress(entry) },
                         onSwipedToCopy = { onEntrySwipedToCopy(entry) },
                     )
@@ -129,6 +143,8 @@ fun MealSlotCard(
 private fun SwipeableEntryRow(
     weight: ServingDisplay.Weight,
     entry: FoodLogEntity,
+    mealLabel: String?,
+    rowColor: androidx.compose.ui.graphics.Color,
     onLongPress: () -> Unit,
     onSwipedToCopy: () -> Unit,
 ) {
@@ -169,12 +185,12 @@ private fun SwipeableEntryRow(
                 )
             }
         },
-        content = { EntryRow(entry = entry, weight = weight, onLongPress = onLongPress) },
+        content = { EntryRow(entry = entry, weight = weight, mealLabel = mealLabel, rowColor = rowColor, onLongPress = onLongPress) },
     )
 }
 
 @Composable
-private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, onLongPress: () -> Unit) {
+private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, mealLabel: String?, rowColor: androidx.compose.ui.graphics.Color, onLongPress: () -> Unit) {
     // The name with its portion, then the energy and protein in a small line below (the mockup's Meals rows).
     val name = buildString {
         append(entry.foodNameAtLog)
@@ -186,7 +202,7 @@ private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, onLong
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(rowColor)
             .combinedClickable(
                 onClick = onLongPress,
                 onLongClick = onLongPress,
@@ -198,7 +214,7 @@ private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, onLong
     ) {
         Text(text = name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
-            text = "${KcalFormat.format(entry.kcal)} kcal · " +
+            text = (mealLabel?.let { "$it · " } ?: "") + "${KcalFormat.format(entry.kcal)} kcal · " +
                 if (CoreMacro.PROTEIN in Unlisted.decodeMacros(entry.unlistedNutrients)) "protein not listed" else "${entry.protein.roundToInt()} g protein",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

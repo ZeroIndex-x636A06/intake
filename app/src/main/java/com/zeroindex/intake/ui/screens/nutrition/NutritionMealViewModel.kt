@@ -116,8 +116,10 @@ class NutritionMealViewModel @Inject constructor(
     private val slot = MutableStateFlow(MealSlot.entries.firstOrNull { it.name == route.slot } ?: MealSlot.BREAKFAST)
     private val enteredTime = MutableStateFlow<LocalTime?>(null)
 
-    private val items = combine(slot, foodLog.observeDay(date), settings.settings) { s, rows, st ->
-        Triple(s, rows.filter { it.mealSlot == s }.sortedBy { it.loggedAt }, st.portionUnit)
+    private val items = combine(slot, foodLog.observeDay(date), foodLog.observeDrinkLogIds(date), settings.settings) { s, rows, drinkIds, st ->
+        // A drink logged for this meal is listed in Drinks, not here (see DiaryGrouping).
+        val inMeal = com.zeroindex.intake.domain.nutrition.DiaryGrouping.inMeal(rows, s, { it.mealSlot }, { it.id in drinkIds })
+        Triple(s, inMeal.sortedBy { it.loggedAt }, st.portionUnit)
     }.mapLatest { (s, rows, u) ->
         // One engine setup for the whole meal, not one per item.
         val scanner = runCatching { allergens.foodScanner() }.getOrNull()

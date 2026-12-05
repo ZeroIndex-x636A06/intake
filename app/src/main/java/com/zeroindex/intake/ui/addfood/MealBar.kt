@@ -88,8 +88,9 @@ class MealBarViewModel @Inject constructor(
         if (enabled) messages.mealBarShown.value = false
     }
 
-    val state: StateFlow<MealBarUi> = combine(slot, foodLog.observeDay(date), lastAdded, dismissed) { s, rows, added, gone ->
-        val mine = rows.filter { it.mealSlot == s }
+    val state: StateFlow<MealBarUi> = combine(slot, foodLog.observeDay(date), lastAdded, dismissed, foodLog.observeDrinkLogIds(date)) { s, rows, added, gone, drinkIds ->
+        // Drinks logged for this meal are listed in Drinks, so the meal's items and kcal leave them out (DiaryGrouping).
+        val mine = com.zeroindex.intake.domain.nutrition.DiaryGrouping.inMeal(rows, s, { it.mealSlot }, { it.id in drinkIds })
         val seen = known
         if (seen == null) {
             known = rows.map { it.id }.toSet()

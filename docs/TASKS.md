@@ -19,6 +19,8 @@ The owner's order: first finish current functionality and fix all known bugs (th
 
 ## In progress
 
+**Log food layout** (`agent/logfood-layout`, not pushed, not compiled or run yet): no tab row in Log food. Search with Photo and Scan beside it; before typing, lists of recent foods, your foods, drinks ("More drinks"), meal templates, recipes and Quick calories. Drinks are found and logged into the chosen meal like foods, through the one drink flow. Drinks have their own "Log a drink" screen; My Foods and Drinks is its own Library screen. The diary lists every drink once, under Drinks, with "with Lunch" when it was logged for a meal. Not seen on the emulator or a device.
+
 **Design v6: done, merged** (core, nav, today, insights, train, train2, food, plan, allergens, you, wear, plus the integration wiring listed in `RESUME.md`). Compile, unit tests, lint (0 errors) and the sync server tests pass; nothing has been rendered on the emulator or a device, at any font scale or in either theme. Next: an emulator pass over every v6 screen, then the owner's phone test.
 
 **QA pass 6 and training merge** (`claude/optimistic-noether-fullk5`): the Pass 6 fixes (Q6-1, 2, 4, 5, 6, 7, 8, the "almo" ranking) and training WP-1 (effort), WP-4 (rest and clock polish), WP-6 (records, 1RM formula, calculators) and WP-16 (history editing, calendar) of `docs/briefs/TRAINING-GAP-OPENGYM.md` are landed. They have unit tests only and have not been seen on the emulator or a device. Settings numbers 130 to 136 are unique now (see `docs/SETTINGS-INVENTORY.md`). `agent/design-v6` (docs and images only) is merged too. Q6-3 (search ANR) is merged with design v6 (`agent/qa6-perf`) and needs a retest.

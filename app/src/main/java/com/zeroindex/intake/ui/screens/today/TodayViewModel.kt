@@ -66,6 +66,8 @@ data class TodayUiState(
 data class MealSlotUi(
     val slot: MealSlot,
     val entries: List<FoodLogEntity>,
+    /** For the Drinks card: entry id to "with Lunch", for a drink that was logged for a meal. A drink with no meal has none. */
+    val mealLabels: Map<String, String> = emptyMap(),
 ) {
     /** Each entry as its row shows it (whole kcal), so a meal card equals its rows and the day (Q24-3). */
     val kcal: Double get() = entries.sumOf { it.kcal.roundToInt().toDouble() }
@@ -101,7 +103,7 @@ class TodayViewModel @Inject constructor(
     val uiState: StateFlow<TodayUiState> = selectedDate
         .flatMapLatest { date ->
             combine(
-                foodLogRepository.observeDay(date),
+                combine(foodLogRepository.observeDay(date), foodLogRepository.observeDrinkLogIds(date)) { rows, drinkIds -> rows to drinkIds },
                 foodLogRepository.observeDayTotals(date),
                 targetRepository.observeTargetFor(date),
                 hydrationRepository.observeDay(date),
@@ -112,18 +114,25 @@ class TodayViewModel @Inject constructor(
                     insights.observeToday(),
                     body.observeAll(),
                 ) { presets, settings, bonus, insight, metrics -> Extras(presets, settings, bonus, insight, metrics) },
-            ) { logs, totals, target, hydration, presetsAndSettings ->
+            ) { (logs, drinkIds), totals, target, hydration, presetsAndSettings ->
                 val today = clock.today()
+                val slotOf = { e: FoodLogEntity -> e.mealSlot }
+                val linked = { e: FoodLogEntity -> e.id in drinkIds }
+                val drinks = com.zeroindex.intake.domain.nutrition.DiaryGrouping.drinks(logs, slotOf, linked)
                 TodayUiState(
                     date = date,
                     isToday = date == today,
                     isFuture = date.isAfter(today),
                     progress = DayProgress(consumed = totals, target = target),
-                    // The four meals always show; "Drinks" (no meal) shows only once something was logged there.
+                    // The four meals always show, with their foods only. "Drinks" shows once any drink was logged that day,
+                    // wherever it was logged from; a drink logged for a meal says which one and is not also under the meal.
                     slots = MealSlot.MEALS.map { slot ->
-                        MealSlotUi(slot = slot, entries = logs.filter { it.mealSlot == slot })
-                    } + MealSlotUi(slot = MealSlot.DRINKS, entries = logs.filter { it.mealSlot == MealSlot.DRINKS })
-                        .takeIf { it.entries.isNotEmpty() }.let { listOfNotNull(it) },
+                        MealSlotUi(slot = slot, entries = com.zeroindex.intake.domain.nutrition.DiaryGrouping.inMeal(logs, slot, slotOf, linked))
+                    } + MealSlotUi(
+                        slot = MealSlot.DRINKS,
+                        entries = drinks,
+                        mealLabels = drinks.mapNotNull { e -> com.zeroindex.intake.domain.nutrition.DiaryGrouping.mealLabel(e.mealSlot)?.let { e.id to it } }.toMap(),
+                    ).takeIf { it.entries.isNotEmpty() }.let { listOfNotNull(it) },
                     hasTarget = target != null,
                     hydration = hydration,
                     hydrationPresets = presetsAndSettings.presets,

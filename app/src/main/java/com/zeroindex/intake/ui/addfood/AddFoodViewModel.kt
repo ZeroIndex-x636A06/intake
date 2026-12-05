@@ -35,7 +35,6 @@ import com.zeroindex.intake.data.repository.ScannedProduct
 import com.zeroindex.intake.domain.allergen.AllergenEvidence
 import com.zeroindex.intake.domain.allergen.AllergenOverride
 import com.zeroindex.intake.domain.allergen.AllergenScanResult
-import com.zeroindex.intake.domain.drinks.DrinkRule
 import com.zeroindex.intake.domain.drinks.SearchScope
 import com.zeroindex.intake.domain.food.settled
 import com.zeroindex.intake.domain.allergen.CheckLabelTerm
@@ -71,22 +70,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The modes of the Log food screen: Search, Scan and Photo are the three equal primary modes (R3-4), Mine replaces
- * "My foods", and Quick add is the by-hand entry. Recents are the Search mode's list before anything is typed.
+ * The modes of the Log food screen. There is no tab row: Search is the home (the lists before typing, the results after),
+ * Scan and Photo are the buttons beside the search field, and Quick add is the "Quick calories" entry. [MY_FOODS] is the
+ * mode of the separate My Foods and Drinks screen, which reads the person's whole list.
  */
-enum class AddFoodTab(val label: String) {
-    SEARCH("Search"),
-    /** Drinks live inside Log food: the one Drinks page (its sizes, search, My drinks and today's list) as a tab. */
-    DRINKS("Drinks"),
-    MY_FOODS("My Foods and Drinks"),
-    BARCODE("Scan"),
-    QUICK_ADD("Quick add"),
-    /** Not a tab in the row: it is opened by the camera button beside the search field. */
-    PHOTO("Photo"),
+enum class AddFoodTab {
+    SEARCH,
+    MY_FOODS,
+    BARCODE,
+    QUICK_ADD,
+    PHOTO,
     ;
 
     companion object {
-        /** Reads a route argument; anything unknown opens Search. */
+        /** Reads a route argument; anything unknown (including the old DRINKS) opens Search. */
         fun fromName(name: String?): AddFoodTab = entries.firstOrNull { it.name == name } ?: SEARCH
     }
 }
@@ -202,8 +199,7 @@ sealed interface OffUiState {
     /** Not shown: switched off in settings, offline, or the query is too short. */
     data object Hidden : OffUiState
     data object Loading : OffUiState
-    /** [drinksLeftOut]: how many of the answers were drinks, which belong to the Drinks search. */
-    data class Results(val foods: List<FoodEntity>, val drinksLeftOut: Int = 0) : OffUiState
+    data class Results(val foods: List<FoodEntity>) : OffUiState
     data object Failed : OffUiState
 }
 
@@ -255,6 +251,10 @@ data class AddFoodUiState(
     val localResults: List<FoodEntity> = emptyList(),
     val myFoods: List<FoodEntity> = emptyList(),
     val favorites: List<FoodEntity> = emptyList(),
+    /** The foods the person typed in by hand, most logged first (a short list for the lists before typing). */
+    val customFoods: List<FoodEntity> = emptyList(),
+    /** The person's own drinks ("My drinks" and drinks typed in by hand), for the Drinks list before typing. */
+    val myDrinks: List<FoodEntity> = emptyList(),
     val safeFoodIds: Set<String> = emptySet(),
     val searchState: SearchState = SearchState.Idle,
     val barcodeState: BarcodeState = BarcodeState.Idle,
@@ -267,8 +267,6 @@ data class AddFoodUiState(
     val offSearchEnabled: Boolean = true,
     /** Soft "Check the label" terms in force, for list rows and the portion step. */
     val checkLabelTerms: List<CheckLabelTerm> = emptyList(),
-    /** True when the words typed match drinks (on this phone, in the offline database or in Open Food Facts). */
-    val queryMatchesDrinks: Boolean = false,
     /** Imported restaurant menu items matching the query (B1), scanned on this phone. */
     val menuRows: List<MenuRow> = emptyList(),
 ) {
@@ -307,13 +305,10 @@ class AddFoodViewModel @Inject constructor(
         // Q11-1: one settled, trimmed query (SettledQuery), the same rule for every source.
         .settled()
         .flatMapLatest { q ->
-            // Food search lists foods only: a drink on this phone is found in Drinks (one rule, DrinkRule).
+            // Foods and drinks both: a drink found here is logged into the chosen meal like a food.
             if (q.isBlank()) flowOf(emptyList()) else foodRepository.search(q.trim()).map { found ->
                 // Word-start matches first ("almo" before Salmon), the database's own order inside a tier.
-                com.zeroindex.intake.domain.food.NameMatchRank.rank(
-                    found.filter { DrinkRule.inFoodSearch(it.drinkCategory, it.customDrink, it.source) },
-                    q.trim(), { it.name }, { it.brand.orEmpty() },
-                )
+                com.zeroindex.intake.domain.food.NameMatchRank.rank(found, q.trim(), { it.name }, { it.brand.orEmpty() })
             }
         }
         // Building the Room query flow and ranking its rows were running on the main thread, once per settled query
@@ -354,34 +349,16 @@ class AddFoodViewModel @Inject constructor(
         }
     }
 
-    /** The offline database's foods for the query, and whether the same words also find drinks. */
-    private data class RefAnswer(val foods: List<RefFood> = emptyList(), val drinksExist: Boolean = false)
-
+    /** The offline database's foods and drinks for the query (a drink is logged into the chosen meal like a food). */
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     private val refResults = query
         .settled()
         .flatMapLatest { q ->
             flow {
-                if (q.length < com.zeroindex.intake.domain.food.SettledQuery.MIN_REFERENCE_CHARS) {
-                    emit(RefAnswer())
-                } else {
-                    // The pointer to Drinks shows when a drink name starts with the words, or has a word that does
-                    // ("almo" finds Almond milk); a drink that only holds them inside a word does not count. The drinks
-                    // on this phone are checked first, because that is quick, so the pointer comes with the foods.
-                    val trimmed = q.trim()
-                    val localDrink = drinkRepository.searchDrinks(trimmed).first().any {
-                        com.zeroindex.intake.domain.food.NameMatchRank.startsAWord(it.name, it.brand.orEmpty(), trimmed)
-                    }
-                    val foods = foodRefRepository.search(q, scope = SearchScope.FOODS)
-                    emit(RefAnswer(foods, drinksExist = localDrink))
-                    if (!localDrink) {
-                        val tokens = com.zeroindex.intake.data.foodref.FoodRefSearch.queryTokens(q)
-                        val refDrink = foodRefRepository.search(q, limit = 1, scope = SearchScope.DRINKS).firstOrNull()
-                        if (refDrink != null && com.zeroindex.intake.data.foodref.FoodRefSearch.tier(refDrink.name, tokens) < 3) {
-                            emit(RefAnswer(foods, drinksExist = true))
-                        }
-                    }
-                }
+                emit(
+                    if (q.length < com.zeroindex.intake.domain.food.SettledQuery.MIN_REFERENCE_CHARS) emptyList()
+                    else foodRefRepository.search(q, scope = SearchScope.ALL),
+                )
             }
         }
         .flowOn(BackgroundDispatchers.lookup)
@@ -402,8 +379,8 @@ class AddFoodViewModel @Inject constructor(
                 } else {
                     emit(OffUiState.Loading)
                     emit(
-                        when (val outcome = offSearchRepository.search(q, SearchScope.FOODS)) {
-                            is OffSearchOutcome.Results -> OffUiState.Results(outcome.foods, outcome.otherKind)
+                        when (val outcome = offSearchRepository.search(q, SearchScope.ALL)) {
+                            is OffSearchOutcome.Results -> OffUiState.Results(outcome.foods)
                             OffSearchOutcome.Unavailable -> OffUiState.Hidden
                             OffSearchOutcome.Failed -> OffUiState.Failed
                         },
@@ -418,7 +395,6 @@ class AddFoodViewModel @Inject constructor(
         val refResults: List<RefFood>,
         val off: OffUiState,
         val offEnabled: Boolean,
-        val drinksExist: Boolean,
     )
 
     // Shared, because both the screen state and the allergen chips read these. Collected twice, each collector
@@ -431,7 +407,7 @@ class AddFoodViewModel @Inject constructor(
         offState,
         foodDataPrefs.settings,
     ) { barcode, pending, ref, off, prefs ->
-        Extras(barcode, pending, ref.foods, if (prefs.offSearch) off else OffUiState.Hidden, prefs.offSearch, ref.drinksExist)
+        Extras(barcode, pending, ref, if (prefs.offSearch) off else OffUiState.Hidden, prefs.offSearch)
     }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     private val lists = combine(
@@ -452,6 +428,20 @@ class AddFoodViewModel @Inject constructor(
     private val allFoods = foodRepository.observeAll()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
+    /** The whole food list, plus the two short lists the screen shows before anything is typed (the person's own foods and drinks). */
+    private class Everything(val foods: List<FoodEntity>, val customFoods: List<FoodEntity>, val myDrinks: List<FoodEntity>)
+
+    private val everythingFlow = combine(allFoods, drinkRepository.observeMyDrinks()) { foods, drinks ->
+        Everything(
+            foods = foods,
+            customFoods = foods
+                .filter { com.zeroindex.intake.domain.food.LogFoodHome.isCustomFood(it.source, it.drinkCategory) }
+                .sortedWith(compareByDescending<FoodEntity> { it.timesLogged }.thenBy { it.name })
+                .take(HOME_LIST_LIMIT),
+            myDrinks = drinks.take(HOME_LIST_LIMIT),
+        )
+    }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
     /**
      * The local engine's verdict for every row on screen, so a result list shows "Contains milk" before anything is
      * tapped. One engine setup per list. Empty when the person avoids nothing (no chips then).
@@ -462,8 +452,8 @@ class AddFoodViewModel @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val rowAllergens = combine(
-        combine(lists, extras, searchState, tab, allFoods) { l, e, s, t, mine ->
-            ScanTargets.of(l.recents, l.favorites, l.localResults, mine, t, e.off, s, e.refResults)
+        combine(lists, extras, searchState, tab, everythingFlow) { l, e, s, t, all ->
+            ScanTargets.of(l.recents, l.favorites, l.localResults, all.foods, all.customFoods + all.myDrinks, t, e.off, s, e.refResults)
         }.distinctUntilChanged(),
         allergenRepository.observeAvoidedAllergens().distinctUntilChanged(),
         allergenRepository.observeAliases(),
@@ -505,7 +495,7 @@ class AddFoodViewModel @Inject constructor(
         combine(tab, lists, searchState, extras) { a, c, d, f -> Quad(a, c, d, f) },
         rowAllergens,
         settingsRepository.settings.map { it.portionUnit }.distinctUntilChanged(),
-        allFoods,
+        everythingFlow,
         menuRows,
     ) { core, allergens, portionUnit, everything, menu ->
         val (tab, lists, search, extras) = core
@@ -522,11 +512,13 @@ class AddFoodViewModel @Inject constructor(
             // Only the Mine tab reads this list: the other tabs get an empty one, so a food written elsewhere does not
             // make a new state (and a new composition) for a list nobody is looking at.
             myFoods = if (tab == AddFoodTab.MY_FOODS) {
-                everything.filter { it.createdAt != com.zeroindex.intake.data.db.entity.SEED_TIMESTAMP }
+                everything.foods.filter { it.createdAt != com.zeroindex.intake.data.db.entity.SEED_TIMESTAMP }
             } else {
                 emptyList()
             },
             favorites = lists.favorites,
+            customFoods = everything.customFoods,
+            myDrinks = everything.myDrinks,
             safeFoodIds = lists.safeIds,
             searchState = search,
             barcodeState = extras.barcode,
@@ -538,7 +530,6 @@ class AddFoodViewModel @Inject constructor(
             offSearchEnabled = extras.offEnabled,
             checkLabelTerms = lists.checkLabelTerms,
             menuRows = menu,
-            queryMatchesDrinks = extras.drinksExist || ((extras.off as? OffUiState.Results)?.drinksLeftOut ?: 0) > 0,
         )
     }
         // The assembling (a filter over every food on the phone, among others) is not main-thread work.
@@ -590,8 +581,7 @@ class AddFoodViewModel @Inject constructor(
         searchState.value = SearchState.Loading
         searchState.value = when (val result = foodSearchRepository.searchRemote(q)) {
             is RemoteResult.Success -> {
-                // Drinks the USDA API returned are saved like the rest, and are found in Drinks, not here.
-                val foods = result.value.filter { SearchScope.FOODS.keeps(DrinkRule.isStoredDrink(it.drinkCategory)) }
+                val foods = result.value
                 if (foods.isEmpty()) SearchState.NoResults else SearchState.Remote(foods)
             }
             RemoteResult.MissingKey -> SearchState.NeedsKey
@@ -788,6 +778,7 @@ class AddFoodViewModel @Inject constructor(
     private companion object {
         const val OFF_DEBOUNCE_MS = 600L
         const val QUICK_TAP_WINDOW_MS = 800L
+        const val HOME_LIST_LIMIT = 12
         const val FIRST_SCAN_ROWS = 24
     }
 }

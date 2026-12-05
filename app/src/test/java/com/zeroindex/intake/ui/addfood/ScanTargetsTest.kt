@@ -30,7 +30,7 @@ class ScanTargetsTest {
         tab: AddFoodTab = AddFoodTab.SEARCH,
         off: OffUiState = OffUiState.Hidden,
         search: SearchState = SearchState.Idle,
-    ) = ScanTargets.of(recents, favorites, local, mine, tab, off, search, emptyList())
+    ) = ScanTargets.of(recents, favorites, local, mine, emptyList(), tab, off, search, emptyList())
 
     @Test
     fun `a food on screen twice is scanned once`() {

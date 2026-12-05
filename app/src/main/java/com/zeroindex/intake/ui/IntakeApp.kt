@@ -282,7 +282,7 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
         }
         when (tile) {
             QuickTile.FOOD -> logFood("SEARCH")
-            QuickTile.DRINK -> logFood("DRINKS")
+            QuickTile.DRINK -> navController.navigate(Route.Drinks)
             QuickTile.SCAN -> logFood("BARCODE")
             QuickTile.PHOTO -> logFood("PHOTO")
             QuickTile.QUICK_CALORIES -> logFood("QUICK_ADD")

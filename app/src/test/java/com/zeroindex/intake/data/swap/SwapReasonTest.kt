@@ -38,8 +38,7 @@ class SwapReasonTest {
         assertThat(AddFoodTab.fromName("MY_FOODS")).isEqualTo(AddFoodTab.MY_FOODS)
         assertThat(AddFoodTab.fromName("nonsense")).isEqualTo(AddFoodTab.SEARCH)
         assertThat(AddFoodTab.fromName(null)).isEqualTo(AddFoodTab.SEARCH)
-        assertThat(AddFoodTab.fromName("DRINKS")).isEqualTo(AddFoodTab.DRINKS)
-        // The row: Search, Drinks and My Foods and Drinks lead; Photo is the camera button beside the search field, not a tab in the row.
-        assertThat(AddFoodTab.entries.take(3).map { it.label }).containsExactly("Search", "Drinks", "My Foods and Drinks").inOrder()
+        // Drinks has its own screen now: an old link with DRINKS opens Search here (the route sends it on to the Drinks screen).
+        assertThat(AddFoodTab.fromName("DRINKS")).isEqualTo(AddFoodTab.SEARCH)
     }
 }

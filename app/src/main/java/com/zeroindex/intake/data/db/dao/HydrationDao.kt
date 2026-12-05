@@ -43,6 +43,10 @@ interface HydrationDao {
     suspend fun logById(id: String): HydrationLogEntity?
 
     /** The live hydration row written with a food-log row, or null (plain food, or already deleted). */
+    /** The food-log rows that are drinks (each drink's nutrition row is linked from its water row), for one span of time. */
+    @Query("SELECT foodLogId FROM hydration_log WHERE foodLogId IS NOT NULL AND deletedAt IS NULL AND loggedAt >= :start AND loggedAt < :end")
+    fun observeFoodLogIdsInRange(start: Long, end: Long): Flow<List<String>>
+
     @Query("SELECT * FROM hydration_log WHERE foodLogId = :foodLogId AND deletedAt IS NULL LIMIT 1")
     suspend fun liveLogForFoodLog(foodLogId: String): HydrationLogEntity?
 

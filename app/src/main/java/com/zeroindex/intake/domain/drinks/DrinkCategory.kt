@@ -156,14 +156,15 @@ object DrinkCategorizer {
 
 }
 
-/** Which of the two searches a result list is for: Log food lists foods only, Drinks lists drinks only. */
+/** Which kind a result list is for: Drinks lists drinks only, Log food lists foods and drinks, [FOODS] foods only. */
 enum class SearchScope {
     FOODS,
     DRINKS,
+    ALL,
     ;
 
     /** True when a row that [isDrink] (or is not) belongs in this search. */
-    fun keeps(isDrink: Boolean): Boolean = (this == DRINKS) == isDrink
+    fun keeps(isDrink: Boolean): Boolean = this == ALL || (this == DRINKS) == isDrink
 }
 
 /**
@@ -191,11 +192,4 @@ object DrinkRule {
     /** A drink the person made or typed in ("My drink", or one created in My Foods and Drinks): [customDrink] is set, or [source] is the by-hand source. */
     fun isUserMade(customDrink: String?, source: com.zeroindex.intake.domain.model.FoodSource): Boolean =
         customDrink != null || source == com.zeroindex.intake.domain.model.FoodSource.MANUAL
-
-    /**
-     * Whether a food row on the phone appears in Log food's search: every food, and the drinks the person made themselves
-     * (a creamer typed in must be found by its name). Drinks from a database stay in the Drinks list and its search.
-     */
-    fun inFoodSearch(drinkCategory: String?, customDrink: String?, source: com.zeroindex.intake.domain.model.FoodSource): Boolean =
-        !isStoredDrink(drinkCategory) || isUserMade(customDrink, source)
 }

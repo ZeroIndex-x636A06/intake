@@ -19,13 +19,15 @@ internal data class ScanTargets(val foods: List<FoodEntity>, val refs: List<RefF
             favorites: List<FoodEntity>,
             localResults: List<FoodEntity>,
             mine: List<FoodEntity>,
+            /** The person's own foods and drinks shown before anything is typed. */
+            home: List<FoodEntity>,
             tab: AddFoodTab,
             off: OffUiState,
             search: SearchState,
             refResults: List<RefFood>,
         ): ScanTargets {
             val foods = (
-                recents + favorites + localResults +
+                recents + favorites + localResults + home +
                     (if (tab == AddFoodTab.MY_FOODS) mine else emptyList()) +
                     (off as? OffUiState.Results)?.foods.orEmpty() + (search as? SearchState.Remote)?.results.orEmpty()
                 ).distinctBy { it.id }

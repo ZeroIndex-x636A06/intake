@@ -33,6 +33,8 @@ import com.zeroindex.intake.ui.screens.fooddata.FoodDetailScreen
 import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.ui.addfood.AddFoodTab
 import com.zeroindex.intake.ui.addfood.LogFoodScreen
+import com.zeroindex.intake.ui.addfood.MyFoodsScreen
+import com.zeroindex.intake.ui.addfood.slotWord
 import com.zeroindex.intake.ui.screens.hub.EatingOutScreen
 import com.zeroindex.intake.ui.screens.hub.defaultMealSlot
 import com.zeroindex.intake.ui.screens.nutrition.NutritionActions
@@ -184,11 +186,11 @@ fun IntakeNavHost(
                     onBuildPlan = { navController.navigate(Route.YourPlan) },
                     onOpenCheckIn = { navController.navigate(Route.WeeklyCheckIn) },
                     onOpenBodyMetrics = { navController.navigate(Route.BodyMetrics) },
-                    onOpenDrinks = { navController.navigate(Route.LogFood(mode = "DRINKS")) },
+                    onOpenDrinks = { navController.navigate(Route.Drinks) },
                     onSwap = { slot -> navController.navigate(Route.SwapSheet(slot)) },
                     onOpenPlan = { openTab(TopLevelDestination.NUTRITION) },
                     onOpenSettings = { g, f -> openSettings(g, f) },
-                    onLogFood = { s, at, mode -> navController.navigate(Route.LogFood(s, at, mode)) },
+                    onLogFood = { s, at, mode, chosen -> navController.navigate(Route.LogFood(s, at, mode, mealChosen = chosen)) },
                 )
             }
             // Today has no pushed screens of its own: add new Today routes above this line.
@@ -199,6 +201,7 @@ fun IntakeNavHost(
             val nutritionActions = NutritionActions(
                 onOpenAllergens = { navController.navigate(Route.Allergens) },
                 onLogFood = { mode, slot, at -> navController.navigate(Route.LogFood(slot = slot, atMillis = at, mode = mode)) },
+                onAddToMeal = { slot, at -> navController.navigate(Route.LogFood(slot = slot, atMillis = at, mealChosen = true)) },
                 onOpenMeal = { slot, epochDay -> navController.navigate(Route.NutritionMeal(slot, epochDay)) },
                 onSwap = { slot -> navController.navigate(Route.SwapSheet(slot)) },
                 onOpenMealPlans = { navController.navigate(Route.MealPlans) },
@@ -220,8 +223,8 @@ fun IntakeNavHost(
                                 onOpenShopping = { navController.navigate(Route.ShoppingList) },
                                 onOpenEatingOut = { navController.navigate(Route.EatingOut) },
                                 onOpenMenus = { navController.navigate(Route.MenuSources) },
-                                onOpenMyFoods = { navController.navigate(Route.LogFood(mode = "MY_FOODS")) },
-                                onOpenDrinks = { navController.navigate(Route.LogFood(mode = "DRINKS")) },
+                                onOpenMyFoods = { navController.navigate(Route.MyFoods()) },
+                                onOpenDrinks = { navController.navigate(Route.Drinks) },
                             ),
                             onOpenSwap = { navController.navigate(Route.SwapSheet(null)) },
                             onOpenCook = { id -> navController.navigate(Route.CookMode(id)) },
@@ -353,7 +356,7 @@ fun IntakeNavHost(
                         contentPadding = pad,
                         onDone = back,
                         // Log food for this meal and day; its bar returns here with Done, and so does back.
-                        onAddFood = { slot, at -> navController.navigate(Route.LogFood(slot = slot, atMillis = at, fromMeal = true)) },
+                        onAddFood = { slot, at -> navController.navigate(Route.LogFood(slot = slot, atMillis = at, fromMeal = true, mealChosen = true)) },
                         onOpenFood = { id, slot, at -> navController.navigate(Route.FoodDetail(id, slot, at)) },
                     )
                 }
@@ -538,21 +541,43 @@ fun IntakeNavHost(
         }
         composable<Route.LogFood> { entry ->
             val args = entry.toRoute<Route.LogFood>()
-            // Library > My Foods and Drinks opens this screen on the user's own items (mode MY_FOODS), and Drinks on its Drinks tab.
-            PushedScreen(if (args.mode == "MY_FOODS") "My Foods and Drinks" else "Log food", back) { pad ->
+            // Links from before Drinks and My Foods and Drinks had their own screens still land in the right place.
+            val redirected = args.mode == "DRINKS" || args.mode == "MY_FOODS"
+            if (redirected) {
+                androidx.compose.runtime.LaunchedEffect(entry) {
+                    if (args.mode == "DRINKS") {
+                        navController.navigate(Route.Drinks) { popUpTo<Route.LogFood> { inclusive = true } }
+                    } else {
+                        navController.navigate(Route.MyFoods()) { popUpTo<Route.LogFood> { inclusive = true } }
+                    }
+                }
+            } else {
                 val slot = args.slot?.let { n -> MealSlot.entries.firstOrNull { it.name == n } } ?: defaultMealSlot(java.time.LocalTime.now().hour)
-                // The time to log at: the one the caller passed (Today's selected day), else now, fixed for this visit.
-                val at = remember(entry) { if (args.atMillis > 0) args.atMillis else System.currentTimeMillis() }
-                LogFoodScreen(
-                    slot = slot,
-                    loggedAtMillis = at,
-                    initialTab = AddFoodTab.fromName(args.mode),
+                // The title says the meal when the person picked it; otherwise the screen offers "Change" (LogFoodHeader).
+                PushedScreen(com.zeroindex.intake.domain.nutrition.LogFoodHeader.of(args.mealChosen, slotWord(slot)).title, back) { pad ->
+                    // The time to log at: the one the caller passed (Today's selected day), else now, fixed for this visit.
+                    val at = remember(entry) { if (args.atMillis > 0) args.atMillis else System.currentTimeMillis() }
+                    LogFoodScreen(
+                        slot = slot,
+                        mealChosen = args.mealChosen,
+                        loggedAtMillis = at,
+                        initialTab = AddFoodTab.fromName(args.mode),
+                        contentPadding = pad,
+                        onBack = back,
+                        onOpenFood = { id, chosen -> navController.navigate(Route.FoodDetail(id, chosen.name, at)) },
+                        onOpenDrinksForMeal = { chosen -> navController.navigate(Route.DrinksForMeal(chosen.name, at)) },
+                        onOpenAiSettings = openAi,
+                    )
+                }
+            }
+        }
+        composable<Route.MyFoods> { entry ->
+            val args = entry.toRoute<Route.MyFoods>()
+            PushedScreen("My Foods and Drinks", back) { pad ->
+                MyFoodsScreen(
+                    startWithDrinkForm = args.newDrink,
                     contentPadding = pad,
-                    onBack = back,
-                    onOpenFood = { id, chosen -> navController.navigate(Route.FoodDetail(id, chosen.name, at)) },
-                    onOpenDrink = { id -> navController.navigate(Route.FoodDetail(id)) },
-                    onCustomiseDrink = { id -> navController.navigate(Route.CustomDrink(id)) },
-                    onOpenAiSettings = openAi,
+                    onOpenFood = { id -> navController.navigate(Route.FoodDetail(id)) },
                 )
             }
         }
@@ -567,12 +592,17 @@ fun IntakeNavHost(
                     onBack = back,
                     // Logged from Log food: leave both, back to where it was opened. From Drinks or Mine: just this page.
                     onLogged = {
-                        // From a meal's Log food: stay in Log food (its bar shows the add and Done goes back to the meal).
-                        val fromMeal = navController.previousBackStackEntry
-                            ?.takeIf { it.destination.hasRoute<Route.LogFood>() }
+                        // From a meal's Log food: stay in Log food (its bar shows the add and Done goes back to the meal),
+                        // also when the drink was picked on the way ("More drinks").
+                        val previous = navController.previousBackStackEntry
+                        val fromMeal = previous?.takeIf { it.destination.hasRoute<Route.LogFood>() }
                             ?.toRoute<Route.LogFood>()?.fromMeal == true
+                        val viaMealDrinks = previous?.destination?.hasRoute<Route.DrinksForMeal>() == true &&
+                            runCatching { navController.getBackStackEntry<Route.LogFood>().toRoute<Route.LogFood>().fromMeal }.getOrDefault(false)
                         if (fromMeal) {
                             navController.popBackStack()
+                        } else if (viaMealDrinks) {
+                            navController.popBackStack<Route.LogFood>(inclusive = false)
                         } else if (!navController.popBackStack<Route.LogFood>(inclusive = true)) {
                             navController.popBackStack()
                         }
@@ -582,14 +612,27 @@ fun IntakeNavHost(
             }
         }
         composable<Route.Drinks> {
-            PushedScreen("Drinks", back) { pad ->
-                DrinksScreen(pad, onOpenFood = { id -> navController.navigate(Route.FoodDetail(id)) }, onCustomise = { id -> navController.navigate(Route.CustomDrink(id)) })
+            // On its own: quick water and drinks with no meal.
+            PushedScreen("Log a drink", back) { pad ->
+                DrinksScreen(
+                    pad,
+                    onOpenFood = { id -> navController.navigate(Route.FoodDetail(id)) },
+                    onCustomise = { id -> navController.navigate(Route.CustomDrink(id)) },
+                    onCreateDrink = { navController.navigate(Route.MyFoods(newDrink = true)) },
+                )
             }
         }
-        composable<Route.DrinksSearch> { entry ->
-            val typed = entry.toRoute<Route.DrinksSearch>().query
-            PushedScreen("Drinks", back) { pad ->
-                DrinksScreen(pad, onOpenFood = { id -> navController.navigate(Route.FoodDetail(id)) }, onCustomise = { id -> navController.navigate(Route.CustomDrink(id)) }, initialQuery = typed)
+        composable<Route.DrinksForMeal> { entry ->
+            // From a meal's Log food: the same page, and what is logged goes into that meal.
+            val args = entry.toRoute<Route.DrinksForMeal>()
+            val meal = MealSlot.entries.firstOrNull { it.name == args.slot }
+            PushedScreen(meal?.let { "Drink for ${slotWord(it)}" } ?: "Log a drink", back) { pad ->
+                DrinksScreen(
+                    pad,
+                    onOpenFood = { id -> navController.navigate(Route.FoodDetail(id, args.slot, args.atMillis)) },
+                    onCustomise = { id -> navController.navigate(Route.CustomDrink(id)) },
+                    onCreateDrink = { navController.navigate(Route.MyFoods(newDrink = true)) },
+                )
             }
         }
         composable<Route.CustomDrink> { entry ->

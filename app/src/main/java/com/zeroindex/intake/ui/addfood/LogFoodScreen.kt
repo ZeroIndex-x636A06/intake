@@ -100,6 +100,11 @@ import com.zeroindex.intake.ui.motion.SkeletonList
 import com.zeroindex.intake.ui.photo.PhotoEstimateFlow
 import com.zeroindex.intake.ui.theme.IntakeShape
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.widthIn
+import com.zeroindex.intake.data.repository.TemplateSummary
+import com.zeroindex.intake.domain.food.LogFoodHome
+import com.zeroindex.intake.domain.nutrition.LogFoodHeader
+import com.zeroindex.intake.ui.screens.templates.MealTemplatesViewModel
 import com.zeroindex.intake.domain.drinks.DrinkCategory
 import com.zeroindex.intake.domain.food.ManualAllergens
 import com.zeroindex.intake.domain.units.MeasureConverter
@@ -117,28 +122,28 @@ internal fun slotWord(slot: MealSlot): String = when (slot) {
 }
 
 /**
- * Log food, a full-screen task (IA 5b, Option A): one row of tabs, Search, Drinks, My Foods and Drinks, Scan and Quick add, with
- * the meal beside them. Photo (AI) is the camera button next to the search field, so it never covers the field or the list. Drinks is
- * the one drinks page (sizes, search, My drinks, today's list) as a tab; My Foods and Drinks holds favourites and what was made by
- * hand, including a custom drink. Tapping a result opens Food detail with
- * the meal and time it was opened for; the "+" on a row logs that food's own serving at once. The allergen check runs
- * before anything is saved, on every path.
+ * Log food, a full-screen task (IA 5b, Option A): the search field with Photo (AI) and Scan beside it, and below it the lists a
+ * person logs from (recent, their own foods, drinks, meal templates, recipes, Quick calories) until they type, then the results.
+ * There is no tab row. Drinks are found and logged here like foods, into the same meal; "More drinks" opens the Drinks page for
+ * that meal. The meal is in the title when the person picked it ("Add to Lunch"); when it was picked by the clock, a quiet line
+ * says "Adding to Lunch" with a way to change it ([LogFoodHeader]). Tapping a result opens Food detail with the meal and time
+ * it was opened for; the "+" on a row logs that food's own serving at once. The allergen check runs before anything is saved,
+ * on every path.
  *
  * It is registered once at the root of the nav graph, so Today and Nutrition open the same screen.
  */
 @Composable
 fun LogFoodScreen(
     slot: MealSlot,
+    mealChosen: Boolean,
     loggedAtMillis: Long,
     initialTab: AddFoodTab,
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     /** Opens Food detail for the id, for the meal chosen here. */
     onOpenFood: (foodId: String, slot: MealSlot) -> Unit,
-    /** Opens the nutrition label of a drink (Food detail). */
-    onOpenDrink: (foodId: String) -> Unit,
-    /** Opens the customise screen for a drink (or edits a saved "My drink"). */
-    onCustomiseDrink: (foodId: String) -> Unit,
+    /** Opens the Drinks page for the meal chosen here: what is logged there goes into that meal. */
+    onOpenDrinksForMeal: (MealSlot) -> Unit,
     onOpenAiSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AddFoodViewModel = hiltViewModel(),
@@ -147,7 +152,11 @@ fun LogFoodScreen(
     // Saved recipes are found here too (kept in their own view model, so the food search is untouched).
     val recipeVm: RecipeSearchViewModel = hiltViewModel()
     val recipes by recipeVm.state.collectAsStateWithLifecycle()
-    val pendingRecipe by recipeVm.pending.collectAsStateWithLifecycle()
+    // Meal templates log in one tap, through the same path as the Meal templates screen.
+    val templatesVm: MealTemplatesViewModel = hiltViewModel()
+    val templates by templatesVm.templates.collectAsStateWithLifecycle()
+    val templateVerdicts by templatesVm.verdicts.collectAsStateWithLifecycle()
+    val templateState by templatesVm.state.collectAsStateWithLifecycle()
     // The text field owns its own state (a TextFieldState): the keyboard edits it directly and nothing the view models
     // compute is ever fed back into it, so fast typing cannot lose letters (Q1-3, Q5a-3). The view models get the words
     // and debounce them; the lists below follow `queryText`, which waits for a pause in typing so a burst of keys does
@@ -163,14 +172,12 @@ fun LogFoodScreen(
     val queryText = search.settled
     LaunchedEffect(Unit) { recipeVm.setQuery(search.text) }
     var mealSlot by rememberSaveable { mutableStateOf(slot) }
-    var slotMenu by remember { mutableStateOf(false) }
-    // Words typed in Search that carry across to the Drinks tab ("coke"), so it opens already searching them.
-    var drinksQuery by rememberSaveable { mutableStateOf("") }
-    val openDrinks: (String) -> Unit = { q -> drinksQuery = q; viewModel.selectTab(AddFoodTab.DRINKS) }
-    // "Add a drink that is not here" on the Drinks tab opens My Foods and Drinks' form already set to a drink.
-    var createDrink by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(initialTab) { viewModel.selectTab(initialTab) }
+    // Scan, Photo and Quick calories sit on top of the search: back returns to it (unless Log food was opened on that mode).
+    androidx.activity.compose.BackHandler(enabled = state.tab != AddFoodTab.SEARCH && state.tab != initialTab) {
+        viewModel.selectTab(AddFoodTab.SEARCH)
+    }
 
     // Adopts a USDA or Open Food Facts result into the person's foods, then opens its detail.
     val openEntity: (FoodEntity) -> Unit = { food -> onOpenFood(food.id, mealSlot) }
@@ -181,36 +188,14 @@ fun LogFoodScreen(
                 .fillMaxSize()
                 .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
         ) {
-            // One scrolling row of pills: the meal, then Search, Drinks, My Foods and Drinks, Scan and Quick add. Photo (AI) is the camera
-            // button beside the search field; its pill only shows while the photo flow is open, so you can see where you are.
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (state.tab != AddFoodTab.DRINKS) {
-                    Box {
-                        SourcePill(slotWord(mealSlot), null, false, { slotMenu = true }, trailing = IntakeIcons.ChevronDown, soft = true)
-                        DropdownMenu(expanded = slotMenu, onDismissRequest = { slotMenu = false }) {
-                            MealSlot.MEALS.forEach { s ->
-                                DropdownMenuItem(text = { Text(slotWord(s)) }, onClick = { mealSlot = s; slotMenu = false })
-                            }
-                        }
-                    }
-                }
-                SourcePill("Search", IntakeIcons.Search, state.tab == AddFoodTab.SEARCH, { viewModel.selectTab(AddFoodTab.SEARCH) })
-                SourcePill("Drinks", IntakeIcons.Cup, state.tab == AddFoodTab.DRINKS, { drinksQuery = ""; viewModel.selectTab(AddFoodTab.DRINKS) })
-                SourcePill(AddFoodTab.MY_FOODS.label, null, state.tab == AddFoodTab.MY_FOODS, { viewModel.selectTab(AddFoodTab.MY_FOODS) })
-                SourcePill("Scan", IntakeIcons.Scan, state.tab == AddFoodTab.BARCODE, { viewModel.selectTab(AddFoodTab.BARCODE) })
-                SourcePill("Quick add", null, state.tab == AddFoodTab.QUICK_ADD, { viewModel.selectTab(AddFoodTab.QUICK_ADD) })
-                if (state.tab == AddFoodTab.PHOTO) {
-                    SourcePill("Photo", IntakeIcons.Camera, true, { }, ai = true)
-                }
+            // A meal the person did not pick is named in one quiet line, with a way to change it.
+            LogFoodHeader.of(mealChosen, slotWord(mealSlot)).mealLine?.let { line ->
+                MealLine(line, mealSlot, onPick = { mealSlot = it })
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.tab) {
-                    AddFoodTab.SEARCH -> SearchTab(
+                    AddFoodTab.SEARCH, AddFoodTab.MY_FOODS -> SearchTab(
                         state = state,
                         query = queryText,
                         field = search.box,
@@ -223,25 +208,18 @@ fun LogFoodScreen(
                         onLogMenu = { row -> viewModel.logMenuItem(row, mealSlot, loggedAtMillis) },
                         recipes = recipes,
                         onLogRecipe = { row -> recipeVm.requestLog(row, mealSlot, loggedAtMillis) },
-                        onOpenDrinks = openDrinks,
+                        templates = templates,
+                        templateVerdicts = templateVerdicts,
+                        onLogTemplate = { t -> templatesVm.logNow(t, mealSlot, loggedAtMillis) },
+                        onOpenMoreDrinks = { onOpenDrinksForMeal(mealSlot) },
                         onOpenPhoto = { viewModel.selectTab(AddFoodTab.PHOTO) },
-                        onOpenMine = { viewModel.selectTab(AddFoodTab.MY_FOODS) },
+                        onOpenScan = { viewModel.selectTab(AddFoodTab.BARCODE) },
+                        onOpenQuickAdd = { viewModel.selectTab(AddFoodTab.QUICK_ADD) },
                         onToggleFavorite = viewModel::toggleFavorite,
                         onCreate = { f ->
                             viewModel.createFood(f.name, f.brand, f.servingGrams, f.servingLabel, f.kcal, f.protein, f.carbs, f.fat, drink = f.drink, allergenKeys = f.allergenKeys, onCreated = openEntity)
                         },
                     )
-
-                    AddFoodTab.DRINKS -> androidx.compose.runtime.key(drinksQuery) {
-                        // The drinks page itself: same sheet, sizes, search and My drinks as ever, now inside Log food.
-                        DrinksScreen(
-                            contentPadding = PaddingValues(0.dp),
-                            onOpenFood = onOpenDrink,
-                            onCustomise = onCustomiseDrink,
-                            initialQuery = drinksQuery,
-                            onCreateDrink = { createDrink = true; viewModel.selectTab(AddFoodTab.MY_FOODS) },
-                        )
-                    }
 
                     AddFoodTab.BARCODE -> BarcodeTab(
                         state = state,
@@ -280,21 +258,6 @@ fun LogFoodScreen(
                             )
                         },
                     )
-
-                    AddFoodTab.MY_FOODS -> MyFoodsTab(
-                        state = state,
-                        startWithDrinkForm = createDrink,
-                        onFormClosed = { createDrink = false },
-                        recipes = recipes.all,
-                        recipesLoaded = recipes.loaded,
-                        onLogRecipe = { row -> recipeVm.requestLog(row, mealSlot, loggedAtMillis) },
-                        onOpen = openEntity,
-                        onQuickAdd = { food -> viewModel.quickAddDefault(food, mealSlot, loggedAtMillis) },
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onCreate = { f ->
-                            viewModel.createFood(f.name, f.brand, f.servingGrams, f.servingLabel, f.kcal, f.protein, f.carbs, f.fat, drink = f.drink, allergenKeys = f.allergenKeys, onCreated = openEntity)
-                        },
-                    )
                 }
             }
             if (com.zeroindex.intake.domain.allergen.AllergenBadgeVisibility.showCheckNote(com.zeroindex.intake.ui.allergen.LocalAllergenProfileEmpty.current)) {
@@ -310,6 +273,35 @@ fun LogFoodScreen(
         }
     }
 
+    PendingLogSheets(state, viewModel, recipeVm, mealSlot, loggedAtMillis, onQuickAddLogged = onBack)
+
+    // A template that matches the allergen profile waits here, exactly as on the Meal templates screen.
+    templateState.pending?.let { p ->
+        AllergenWarningSheet(
+            onFindSwap = com.zeroindex.intake.ui.allergen.rememberFindSwap(mealSlot.name),
+            foodName = p.summary.template.name,
+            scan = p.check.scan,
+            ingredientText = p.check.allFoods.joinToString(", "),
+            onDismiss = templatesVm::dismissPending,
+            onLogAnyway = templatesVm::confirmPending,
+        )
+    }
+}
+
+/**
+ * The allergen sheets for a log that is waiting on an answer: a saved recipe, then a food, quick add or menu item. Nothing is
+ * written until it is answered (SPEC §7.2). Shared by Log food and My Foods and Drinks.
+ */
+@Composable
+internal fun PendingLogSheets(
+    state: AddFoodUiState,
+    viewModel: AddFoodViewModel,
+    recipeVm: RecipeSearchViewModel,
+    mealSlot: MealSlot,
+    loggedAtMillis: Long,
+    onQuickAddLogged: () -> Unit,
+) {
+    val pendingRecipe by recipeVm.pending.collectAsStateWithLifecycle()
     // A recipe serving that matches the allergen profile waits here, exactly as a food does.
     pendingRecipe?.let { pending ->
         AllergenWarningSheet(
@@ -340,8 +332,34 @@ fun LogFoodScreen(
                 }
             },
             onDismiss = viewModel::dismissPendingLog,
-            onLogAnyway = { viewModel.confirmPendingLog(mealSlot, loggedAtMillis) { if (pending.food == null) onBack() } },
+            onLogAnyway = { viewModel.confirmPendingLog(mealSlot, loggedAtMillis) { if (pending.food == null) onQuickAddLogged() } },
         )
+    }
+}
+
+/** "Adding to Lunch · Change": where this goes, quiet text that opens the meal picker. Not a tab. */
+@Composable
+private fun MealLine(line: String, current: MealSlot, onPick: (MealSlot) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(horizontal = IntakeSpacing.ScreenGutter)) {
+        Row(
+            Modifier
+                .heightIn(min = 40.dp)
+                .clip(IntakeShape.Pill)
+                .clickable(onClickLabel = "Change meal") { open = true },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("$line \u00b7 ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(LogFoodHeader.CHANGE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MealSlot.MEALS.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(slotWord(s), fontWeight = if (s == current) androidx.compose.ui.text.font.FontWeight.SemiBold else null) },
+                    onClick = { onPick(s); open = false },
+                )
+            }
+        }
     }
 }
 
@@ -501,9 +519,13 @@ private fun SearchTab(
     onLogMenu: (MenuRow) -> Unit,
     recipes: RecipeSearchUi,
     onLogRecipe: (RecipeRowUi) -> Unit,
-    onOpenDrinks: (String) -> Unit,
+    templates: List<TemplateSummary>,
+    templateVerdicts: Map<String, RowAllergen>,
+    onLogTemplate: (TemplateSummary) -> Unit,
+    onOpenMoreDrinks: () -> Unit,
     onOpenPhoto: () -> Unit,
-    onOpenMine: () -> Unit,
+    onOpenScan: () -> Unit,
+    onOpenQuickAdd: () -> Unit,
     onToggleFavorite: (FoodEntity) -> Unit,
     onCreate: (NewFoodForm) -> Unit,
 ) {
@@ -516,7 +538,6 @@ private fun SearchTab(
             note = "Enter the numbers for one serving as they appear on the label.",
             initialName = field.text.toString().trim(),
             portionUnit = state.portionUnit,
-            initialDrink = state.queryMatchesDrinks && state.localResults.isEmpty() && state.refResults.isEmpty(),
             onCancel = { creating = false },
             onCreate = { form ->
                 onCreate(form)
@@ -529,7 +550,7 @@ private fun SearchTab(
     // Read through derivedStateOf so only a change between empty and not empty (not every key) recomposes the icon.
     val hasText by remember(field) { androidx.compose.runtime.derivedStateOf { field.text.isNotEmpty() } }
     Column(Modifier.fillMaxSize()) {
-        // The search field and, beside it, the Photo (AI) button: in the same row, so neither can cover the other.
+        // The search field and, beside it, the Photo (AI) and Scan buttons: in the same row, so none can cover another.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -537,7 +558,7 @@ private fun SearchTab(
         ) {
             TextField(
                 state = field,
-                placeholder = { Text("Search foods", style = MaterialTheme.typography.bodyLarge, maxLines = 1) },
+                placeholder = { Text("Search", style = MaterialTheme.typography.bodyLarge, maxLines = 1) },
                 leadingIcon = { Icon(IntakeIcons.Search, contentDescription = null, modifier = Modifier.size(IconSize.Default)) },
                 trailingIcon = {
                     if (hasText) {
@@ -558,18 +579,12 @@ private fun SearchTab(
                 ),
                 modifier = Modifier.weight(1f),
             )
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = IntakeShape.Pill,
-                modifier = Modifier
-                    .heightIn(min = IntakeSpacing.TouchTarget)
-                    .clip(IntakeShape.Pill)
-                    .clickable(onClickLabel = "Estimate a meal from a photo (AI)", onClick = onOpenPhoto),
-            ) {
-                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(IntakeIcons.Camera, contentDescription = "Photo estimate", modifier = Modifier.size(IconSize.Default))
-                    IntakeChip("AI", tone = ChipTone.Ai, small = true)
-                }
+            SearchActionPill(onClickLabel = "Estimate a meal from a photo (AI)", onClick = onOpenPhoto) {
+                Icon(IntakeIcons.Camera, contentDescription = "Photo estimate", modifier = Modifier.size(IconSize.Default))
+                IntakeChip("AI", tone = ChipTone.Ai, small = true)
+            }
+            SearchActionPill(onClickLabel = "Scan a barcode", onClick = onOpenScan) {
+                Icon(IntakeIcons.Scan, contentDescription = "Scan a barcode", modifier = Modifier.size(IconSize.Default))
             }
         }
 
@@ -589,47 +604,19 @@ private fun SearchTab(
                 Box(Modifier.fillMaxSize())
                 return@Column
             }
-            // Saved recipes that are not in Recent recipes still get listed: every saved recipe can be found here.
-            val recentRecipeIds = recipes.recents.map { it.recipe.id }.toSet()
-            val otherRecipes = recipes.all.filter { it.recipe.id !in recentRecipeIds }
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                if (state.recents.isEmpty() && recipes.recents.isEmpty() && otherRecipes.isEmpty()) {
-                    item(key = "no-recents") {
-                        Column(Modifier.padding(horizontal = IntakeSpacing.ScreenGutter)) {
-                            EmptyState(
-                                title = "Nothing logged yet",
-                                body = "Search your foods and drinks and the offline USDA database. Both work with no internet and no key. What you log often lands here.",
-                            )
-                        }
-                    }
-                }
-                if (state.recents.isNotEmpty()) {
-                    item(key = "h-recent") { SourceHeader("Recent") }
-                    itemsIndexed(items = state.recents, key = { _, it -> "recent-${it.id}" }) { i, food ->
-                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = state.recents.size)
-                    }
-                }
-                if (recipes.recents.isNotEmpty()) {
-                    item(key = "h-recent-recipes") { RecipeSourceHeader("Recent recipes") }
-                    itemsIndexed(items = recipes.recents, key = { _, it -> "recent-recipe-${it.recipe.id}" }) { i, row -> RecipeLogRow(row, onLogRecipe, i, recipes.recents.size) }
-                }
-                if (otherRecipes.isNotEmpty()) {
-                    item(key = "h-saved-recipes") { RecipeSourceHeader(if (recipes.recents.isEmpty()) "Saved recipes" else "Other saved recipes") }
-                    itemsIndexed(items = otherRecipes, key = { _, it -> "saved-recipe-${it.recipe.id}" }) { i, row -> RecipeLogRow(row, onLogRecipe, i, otherRecipes.size) }
-                }
-                if (state.favorites.isNotEmpty()) {
-                    item(key = "h-fav") { SourceHeader("Favourites") }
-                    itemsIndexed(items = state.favorites.take(6), key = { _, it -> "fav-${it.id}" }) { i, food ->
-                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = minOf(6, state.favorites.size))
-                    }
-                }
-                item(key = "see-mine") {
-                    LineButton(
-                        onClick = onOpenMine,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 12.dp).heightIn(min = IntakeSpacing.TouchTarget),
-                    ) { Text("Open My Foods and Drinks") }
-                }
-            }
+            LogFoodHomeList(
+                state = state,
+                recipes = recipes,
+                templates = templates,
+                templateVerdicts = templateVerdicts,
+                onOpen = onOpen,
+                onQuickAdd = onQuickAdd,
+                onToggleFavorite = onToggleFavorite,
+                onLogRecipe = onLogRecipe,
+                onLogTemplate = onLogTemplate,
+                onOpenMoreDrinks = onOpenMoreDrinks,
+                onOpenQuickAdd = onOpenQuickAdd,
+            )
             return@Column
         }
 
@@ -656,15 +643,8 @@ private fun SearchTab(
         val showOff = sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Off
         // Sources in order: this phone, the offline USDA database, Open Food Facts, the USDA API.
         LazyColumn(state = resultsState, modifier = Modifier.fillMaxSize()) {
-            // The same words also find drinks (almond milk is a drink here, not a food): a row at the top, before the
-            // foods that only share a word with them, opens Drinks on the same search.
-            if (state.queryMatchesDrinks && !nothingYet) {
-                item(key = "drinks-top") {
-                    DrinksRow("Drinks matching \"${query.trim()}\" are logged from Drinks", title = "Drinks: ${query.trim()}") { onOpenDrinks(query.trim()) }
-                }
-            }
             if (showMine && state.localResults.isNotEmpty()) {
-                item(key = "h-local") { SourceHeader("My Foods and Drinks") }
+                item(key = "h-local") { SourceHeader("On this phone") }
                 itemsIndexed(items = state.localResults, key = { _, it -> "l-${it.id}" }) { i, food ->
                     FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = state.localResults.size)
                 }
@@ -763,22 +743,7 @@ private fun SearchTab(
                     )
                 }
             }
-            if (nothingYet && !offLoading && state.queryMatchesDrinks) {
-                // The words only find drinks. Foods and drinks are separate searches, so say where they went.
-                item(key = "drinks-only") {
-                    Column(Modifier.padding(IntakeSpacing.ScreenGutter)) {
-                        Text("Drinks are logged from Drinks", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "\"$typed\" matches drinks, not foods. Drinks count toward water as well as calories, so they have their own tab.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Button(onClick = { onOpenDrinks(typed) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Search Drinks for \"$typed\"") }
-                        LineButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Not in Drinks: create \"$typed\"") }
-                    }
-                }
-            } else if (nothingYet && !offLoading) {
+            if (nothingYet && !offLoading) {
                 item(key = "create") {
                     Column(Modifier.padding(IntakeSpacing.ScreenGutter)) {
                         Text(
@@ -796,8 +761,6 @@ private fun SearchTab(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp).heightIn(min = IntakeSpacing.TouchTarget),
                     ) { Text("Not here? Create \"$typed\"") }
                 }
-                // Database drinks are listed in Drinks, so the way across stays at the foot of every result list.
-                item(key = "drinks-row") { DrinksRow("Looking for a drink? Search Drinks for \"$typed\"") { onOpenDrinks(typed) } }
             }
         }
     }
@@ -808,30 +771,9 @@ private enum class SourceFilter(val label: String) {
     All("All sources"), Mine("Mine"), Recipes("Recipes"), Usda("USDA"), Off("OFF"),
 }
 
-/** "Log a drink", at the foot of Search (the frame's last row): the way across to the Drinks page and its search. */
-@Composable
-private fun DrinksRow(note: String, title: String = "Log a drink", onOpenDrinks: () -> Unit) {
-    Surface(
-        onClick = onOpenDrinks,
-        color = Color.Transparent,
-        shape = IntakeShape.Card,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp),
-    ) {
-        Row(Modifier.padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(IntakeIcons.Cup, contentDescription = null, modifier = Modifier.size(IconSize.Default))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            RowChevron()
-        }
-    }
-}
-
 /** My Foods and Drinks: favourites, what was entered by hand (foods and custom drinks), and "Add a food or drink by hand". */
 @Composable
-private fun MyFoodsTab(
+internal fun MyFoodsTab(
     state: AddFoodUiState,
     /** Opens straight on the create form with "This is a drink" on (from Drinks > Add a drink that is not here). */
     startWithDrinkForm: Boolean,
@@ -1398,43 +1340,147 @@ private fun NumberField(
     )
 }
 
-/**
- * One of the pills in the top row (`.pill`): `card` fill, ink when selected, 44 dp tall. [soft] is the meal picker, [ai] adds the
- * AI chip (Photo estimates by AI, so it carries the label), [trailing] a small chevron.
- */
+/** A round-ended button beside the search field (Photo, Scan): `card` fill, 44 dp tall. */
 @Composable
-private fun SourcePill(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
-    selected: Boolean,
-    onClick: () -> Unit,
-    trailing: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    soft: Boolean = false,
-    ai: Boolean = false,
-) {
+private fun SearchActionPill(onClickLabel: String, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Surface(
-        color = when {
-            selected -> MaterialTheme.colorScheme.primary
-            soft -> MaterialTheme.intake.soft
-            else -> MaterialTheme.colorScheme.surface
-        },
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.surface,
         shape = IntakeShape.Pill,
         modifier = Modifier
             .heightIn(min = IntakeSpacing.TouchTarget)
             .clip(IntakeShape.Pill)
-            .clickable(onClick = onClick)
-            .semantics { role = Role.RadioButton; this.selected = selected },
+            .clickable(onClickLabel = onClickLabel, onClick = onClick),
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp),
+            Modifier.widthIn(min = IntakeSpacing.TouchTarget).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            content = content,
+        )
+    }
+}
+
+/**
+ * What Log food lists before anything is typed, in [LogFoodHome]'s order and only where there is something: recent foods, the
+ * person's own foods, drinks (with "More drinks"), meal templates, saved recipes and "Quick calories". Each food row's "+" logs
+ * one serving into the chosen meal, behind the quick-tap guard; a template's logs the whole template.
+ */
+@Composable
+private fun LogFoodHomeList(
+    state: AddFoodUiState,
+    recipes: RecipeSearchUi,
+    templates: List<TemplateSummary>,
+    templateVerdicts: Map<String, RowAllergen>,
+    onOpen: (FoodEntity) -> Unit,
+    onQuickAdd: (FoodEntity) -> Unit,
+    onToggleFavorite: (FoodEntity) -> Unit,
+    onLogRecipe: (RecipeRowUi) -> Unit,
+    onLogTemplate: (TemplateSummary) -> Unit,
+    onOpenMoreDrinks: () -> Unit,
+    onOpenQuickAdd: () -> Unit,
+) {
+    val isDrink = { f: FoodEntity -> com.zeroindex.intake.domain.drinks.DrinkRule.isStoredDrink(f.drinkCategory) }
+    val recentFoods = remember(state.recents) { LogFoodHome.recentFoods(state.recents, isDrink) }
+    val yours = remember(state.favorites, state.customFoods, recentFoods) {
+        LogFoodHome.yourFoods(state.favorites, state.customFoods, recentFoods.mapTo(HashSet()) { it.id }, { it.id }, isDrink)
+    }
+    val drinks = remember(state.recents, state.favorites, state.myDrinks) {
+        LogFoodHome.drinks(state.recents, state.favorites, state.myDrinks, { it.id }, isDrink)
+    }
+    val recipeRows = remember(recipes.recents, recipes.all) {
+        val recentIds = recipes.recents.mapTo(HashSet()) { it.recipe.id }
+        (recipes.recents + recipes.all.filter { it.recipe.id !in recentIds }).take(LogFoodHome.RECIPES_LIMIT)
+    }
+    val shownTemplates = remember(templates) { templates.take(LogFoodHome.TEMPLATES_LIMIT) }
+    val sections = LogFoodHome.sections(recentFoods.size, yours.size, shownTemplates.size, recipeRows.size)
+
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        sections.forEach { section ->
+            when (section) {
+                LogFoodHome.Section.RECENT -> {
+                    item(key = "h-recent") { SourceHeader("Recent") }
+                    itemsIndexed(items = recentFoods, key = { _, it -> "recent-${it.id}" }) { i, food ->
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = recentFoods.size)
+                    }
+                }
+                LogFoodHome.Section.YOURS -> {
+                    item(key = "h-yours") { SourceHeader("Your foods") }
+                    itemsIndexed(items = yours, key = { _, it -> "yours-${it.id}" }) { i, food ->
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, index = i, count = yours.size)
+                    }
+                }
+                LogFoodHome.Section.DRINKS -> {
+                    item(key = "h-drinks") { SourceHeader("Drinks") }
+                    itemsIndexed(items = drinks, key = { _, it -> "drink-${it.id}" }) { i, food ->
+                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, index = i, count = drinks.size)
+                    }
+                    item(key = "more-drinks") {
+                        LineButton(
+                            onClick = onOpenMoreDrinks,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp).heightIn(min = IntakeSpacing.TouchTarget),
+                        ) { Text("More drinks") }
+                    }
+                }
+                LogFoodHome.Section.TEMPLATES -> {
+                    item(key = "h-templates") { SourceHeader("Meal templates") }
+                    itemsIndexed(items = shownTemplates, key = { _, it -> "tpl-${it.template.id}" }) { i, t ->
+                        TemplateLogRow(t, templateVerdicts[t.template.id], onLogTemplate, i, shownTemplates.size)
+                    }
+                }
+                LogFoodHome.Section.RECIPES -> {
+                    item(key = "h-recipes-home") { RecipeSourceHeader("Recipes") }
+                    itemsIndexed(items = recipeRows, key = { _, it -> "home-recipe-${it.recipe.id}" }) { i, row -> RecipeLogRow(row, onLogRecipe, i, recipeRows.size) }
+                }
+                LogFoodHome.Section.QUICK_CALORIES -> item(key = "quick-calories") {
+                    Surface(
+                        onClick = onOpenQuickAdd,
+                        color = Color.Transparent,
+                        shape = IntakeShape.Card,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 16.dp),
+                    ) {
+                        Row(Modifier.padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Quick calories", style = MaterialTheme.typography.titleSmall)
+                                Text("Type in calories and macros", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            RowChevron()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A meal template in the lists before typing: its name over "3 items · 520 kcal", the allergen chip, and a "+" that logs all of it. */
+@Composable
+private fun TemplateLogRow(summary: TemplateSummary, allergen: RowAllergen?, onLog: (TemplateSummary) -> Unit, index: Int, count: Int) {
+    val name = summary.template.name
+    val items = summary.items.size
+    Column(Modifier.groupRow(index, count)) {
+        GroupDivider(index)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = IntakeSpacing.ListRowMinHeight)
+                .padding(start = IntakeSpacing.ListRowPadH, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(IconSize.Small))
-            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            if (ai) IntakeChip("AI", tone = ChipTone.Ai, small = true)
-            if (trailing != null) Icon(trailing, contentDescription = null, modifier = Modifier.size(IconSize.Small))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
+                Text(
+                    "$items ${if (items == 1) "item" else "items"} \u00b7 ${summary.kcal.roundToInt()} kcal",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                allergen?.let {
+                    Spacer(Modifier.size(4.dp))
+                    RowAllergenChip(it)
+                }
+            }
+            RowPlus("Log $name") { onLog(summary) }
         }
     }
 }

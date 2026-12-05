@@ -94,6 +94,8 @@ class NutritionActions(
      * [atMillis]: the chosen day's time, so logging from a past day lands on that day.
      */
     val onLogFood: (mode: String, slot: String, atMillis: Long) -> Unit,
+    /** A meal row's add button: Log food for that meal, which the person picked. Defaults to [onLogFood] on Search. */
+    val onAddToMeal: (slot: String, atMillis: Long) -> Unit = { slot, at -> onLogFood("SEARCH", slot, at) },
     /** Opens the per-meal screen for a `MealSlot` name on a local day (`LocalDate.toEpochDay`). */
     val onOpenMeal: (slot: String, epochDay: Long) -> Unit,
     val onSwap: (slot: String?) -> Unit,
@@ -183,7 +185,7 @@ fun NutritionHomeScreen(
                 actions = actions,
                 onLogIt = viewModel::logNextMeal,
                 onOpenMeal = { actions.onOpenMeal(it.name, state.date.toEpochDay()) },
-                onAddFood = { actions.onLogFood("SEARCH", it.name, viewModel.loggingMillis(it)) },
+                onAddFood = { actions.onAddToMeal(it.name, viewModel.loggingMillis(it)) },
             )
         }
     }

@@ -72,15 +72,23 @@ data class SlotRowUi(
 }
 
 /**
- * The rows of the Nutrition tab's meals card: breakfast, lunch, dinner and snacks, then a Drinks row. Drinks are their own
- * row and are never attached to a meal, so a drink logged in a meal slot still counts there and a drink logged in Drinks
- * counts only in Drinks. The rows add up to the day's total.
+ * The rows of the Nutrition tab's meals card: breakfast, lunch, dinner and snacks, then a Drinks row. A drink is listed once,
+ * in Drinks, whichever meal it was logged for ([drinkIds] are the day's drink entries), and its name says the meal ("Coffee
+ * with Lunch"). The rows add up to the day's total.
  */
-internal fun nutritionSlotRows(rows: List<FoodLogEntity>): List<SlotRowUi> = (MealSlot.MEALS + MealSlot.DRINKS).map { slot ->
-    val mine = rows.filter { it.mealSlot == slot }.sortedBy { it.loggedAt }
+internal fun nutritionSlotRows(rows: List<FoodLogEntity>, drinkIds: Set<String> = emptySet()): List<SlotRowUi> = (MealSlot.MEALS + MealSlot.DRINKS).map { slot ->
+    val slotOf = { e: FoodLogEntity -> e.mealSlot }
+    val linked = { e: FoodLogEntity -> e.id in drinkIds }
+    val mine = (
+        if (slot == MealSlot.DRINKS) com.zeroindex.intake.domain.nutrition.DiaryGrouping.drinks(rows, slotOf, linked)
+        else com.zeroindex.intake.domain.nutrition.DiaryGrouping.inMeal(rows, slot, slotOf, linked)
+        ).sortedBy { it.loggedAt }
     SlotRowUi(
         slot = slot,
-        foods = mine.map { it.foodNameAtLog },
+        foods = mine.map { e ->
+            if (slot == MealSlot.DRINKS) listOfNotNull(e.foodNameAtLog, com.zeroindex.intake.domain.nutrition.DiaryGrouping.mealLabel(e.mealSlot)).joinToString(" ")
+            else e.foodNameAtLog
+        },
         kcal = mine.sumOf { it.kcal.roundToInt() },
         protein = mine.sumOf { it.protein },
         carbs = mine.sumOf { it.carbs },
@@ -155,7 +163,9 @@ class NutritionHomeViewModel @Inject constructor(
         }
     }
 
-    private val slotRows = selectedDate.flatMapLatest { foodLog.observeDay(it) }.map { nutritionSlotRows(it) }
+    private val slotRows = selectedDate.flatMapLatest { d ->
+        combine(foodLog.observeDay(d), foodLog.observeDrinkLogIds(d)) { rows, drinkIds -> nutritionSlotRows(rows, drinkIds) }
+    }
 
     private val dashboard: Flow<DashboardModel?> = combine(
         dayEntries,

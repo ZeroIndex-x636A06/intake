@@ -36,6 +36,15 @@ class FoodLogRepository @Inject constructor(
         return foodLogDao.observeInRange(range.startInclusive, range.endExclusive)
     }
 
+    /**
+     * The ids of the day's food-log rows that are drinks, whatever meal they were logged for. A drink's calories live in an
+     * ordinary food-log row linked from its water row, so this is how the diary tells a drink from a food (no schema change).
+     */
+    fun observeDrinkLogIds(date: LocalDate): Flow<Set<String>> {
+        val range = clock.rangeFor(date)
+        return hydrationDao.observeFoodLogIdsInRange(range.startInclusive, range.endExclusive).map { it.toSet() }
+    }
+
     fun observeDayTotals(date: LocalDate): Flow<Macros> {
         val range = clock.rangeFor(date)
         return foodLogDao.observeTotalsInRange(range.startInclusive, range.endExclusive).map {
