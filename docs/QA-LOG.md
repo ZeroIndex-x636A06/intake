@@ -2625,3 +2625,107 @@ Findings, being fixed for the next build:
 Other ANRs were emulator load: a cold-start `BOOT_COMPLETED`, and traces with the main thread idle in `nativePollOnce`.
 
 **Pass 32 summary.** The pass 31 fixes hold on the emulator (rest bubble docking and opacity, cardio start, single tap, Health Connect line). Findings Q32-1 to Q32-6 are open for the next build. 0 FATAL. Not seen here: a phone, the Samsung Now Bar, audio, the watch.
+
+## Pass 33 — Preview 26120420, fixes in 26120504 (2026-12-05)
+Emulator `phone30` (Android 11, guest GPU). Screenshots in `design/qa/pass33/`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Cold start Today (3 runs) | **Pass.** No new ANR. |
+| Tour step 5 | **Pass.** Sits below the header. |
+| Tour after Done | **Pass.** No restart. |
+| Tour replay and Skip | **Pass.** Second replay and Skip both work. |
+| Log food placeholder | **Pass.** "Search foods" fits. |
+| Cook timer notification | **Pass.** Appears and clears within 5 s of cancel. |
+| Offline zip search | **Pass.** Says "No connection". |
+| Rest bubble | **Pass.** Docks below "+ Add exercise". |
+| One tap | **Pass.** One tap adds one row. |
+| Insights, cardio, allergens, drinks | **Pass.** All render. |
+| Smoke | **Pass.** 0 FATAL. |
+
+**Not testable:** two cook timers at once (only one recipe has a timed step).
+
+Findings, fixed in 26120504:
+- **Q33-1** The dock bar showed faint text through it. Its fill was 0.98 alpha; it is now opaque below API 31.
+- **Q33-2** The first tour replay did not go to Today.
+- **Q33-3** A replay sometimes started a shortened tour (17 steps) because cards had not registered yet.
+- **Q33-4** ANRs during long-press and scroll. Most traces showed the main thread idle (emulator); one was in Compose layout on the active workout screen.
+- **Q33-5** The offline zip error repeated "Saved options still work".
+- **Q33-6** The offline zip error showed an unrelated "Open AI settings" button.
+
+User feedback between passes 33 and 34 (built into 26120504): the tour outline must move and resize with the scroll, the tour must cover each section, and Log food is redesigned (no tab row, "Add to <Meal>", drinks loggable with a meal, a separate Drinks section in the diary with a "with <Meal>" label).
+
+## Pass 34 — Log food redesign and 26-step tour (preview 26120504, 2026-12-05)
+Screenshots in `design/qa/pass34/`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Log food from Today | **Pass.** Shows "Adding to <meal> · Change". |
+| Log food from a meal "+" | **Pass.** Shows "Add to Lunch". |
+| Coffee into Lunch | **Pass.** One food_log row plus a linked hydration row; counted once. |
+| "More drinks" | **Pass.** Logs into the meal. |
+| Standalone water | **Pass.** No meal label. |
+| Custom drink | **Pass.** Created in My Foods and Drinks. |
+| Scan button, templates, quick calories | **Pass.** |
+| Tour | **Pass.** Starts from replay; every step outlines a real element; try-its leave real data unchanged; Done does not restart. |
+| Pill bar, zip copy, rest bubble | **Pass.** Pill bar is solid; zip copy fixed; rest bubble OK. |
+| Smoke | **Pass.** 0 new FATAL. |
+
+**Not testable:** whether the tour outline moves with the scroll (screen capture was too slow on this emulator).
+
+Findings, fixed in 26120507:
+- **Q34-1** The diary Drinks row was styled like the meal rows.
+- **Q34-2** The tour count changed from 26 to 25 mid-tour (the Plan step dropped out).
+- **Q34-3** Custom drinks were missing from the Drinks section of Log food, and the serving had no volume.
+- **Q34-4** The create form switched units without converting, the drink toggle was ambiguous, and the detail page was titled "Food".
+- **Q34-5** A template drink logged with no hydration row.
+- **Q34-6** Tooltips overlapped tall targets.
+- **Q34-7** Library Drinks copy was stale.
+- **Q34-8** Try-it buttons looked disabled.
+- **Q34-9** No snackbar after one-tap logs; "P 100%" shown on a 2 kcal entry; empty gap on the camera-off card.
+
+## Pass 35 — Retest of the pass 34 fixes (preview 26120507, 2026-12-05)
+Screenshots in `design/qa/pass35/`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Diary Drinks card | **Pass.** Sits below the meals; editing a drink amount rescales its hydration row. |
+| "This is a drink" switch | **Pass.** Detail page titled "Drink". |
+| Custom drink in Log food | **Pass.** Appears in Drinks with a cup marker. |
+| Template almond milk | **Pass.** Gets a hydration row. |
+| Snackbars | **Pass.** Shown for Recent, Log food drinks and the Drinks screen. |
+| Camera-off icon, Library copy | **Pass.** |
+| Tour | **Pass.** Stays at "N of 26"; tooltips never cover the target; outlines clip correctly on tall cards; try-it buttons enabled; real data unchanged. |
+| Regression sweep | **Pass.** 0 FATAL; one ANR with the main thread idle (emulator). |
+
+Findings, fixed in 26120509:
+- **Q35-1** 240 ml to tbsp showed "16.23".
+- **Q35-2** Undo did not take effect in 4 of 6 tries.
+- **Q35-3** The "Checking…" chip stuck on common drinks in Log food (they were never scanned).
+- **Q35-4** The offline zip error appeared below the fold.
+- **Q35-5** The Quick calories snackbar was not visible; it was dropped while the meal bar showed.
+
+## Pass 36 — Retest of the pass 35 fixes (preview 26120509, 2026-12-05)
+Screenshots in `design/qa/pass36/`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Undo, five paths | **Pass.** Recent "+", Log food drink, Drinks screen My drinks, Drinks main list and Quick calories; 2 to 3 attempts each. Undo soft-deleted exactly the written food_log row and its linked hydration row, with no extra rows. The earlier failures were Undo taps that landed late on the "+" under the snackbar. |
+| Unit switch | **Pass.** Shows 16.25 tbsp, 1 cup and 48 tsp. |
+| "Checking…" on open | **Pass.** No stuck chips. |
+| Zip error | **Pass.** Shows directly under Search. |
+| Diary Drinks card, pill bar | **Pass.** |
+| Tour | **Pass.** 1, 12 and 26 of 26; no restart. |
+| One tap | **Pass.** One tap, one row. |
+| Database counts and smoke | **Pass.** Counts back to baseline; 0 app FATAL. |
+
+**Not conclusive:** the macro split is hidden for a lone tiny entry.
+
+Findings, being fixed for the next build:
+- **Q36-1** The Undo snackbar overlaps the last row's "+" on Log food, so a late tap adds a row.
+- **Q36-2** "Checking…" chips flash briefly after the drinks list reorders.
+- **Q36-3** The Quick calories field loses typing unless it is focused.
+- **Q36-4** A stale "Remove …?" confirm dialog reappeared after the process was relaunched.
+- **Q36-5** Two ANRs with the main thread busy in Compose (Segmented in `Controls.kt`, called from `FoodTabHost`; and a vector `rotateZ` draw) on a CPU-starved emulator; one trace had the main thread idle (emulator).
+
+**Passes 33 to 36 summary.** Pass 33 found six issues, pass 34 nine, pass 35 five and pass 36 five. The pass 34 and 35 fixes were retested and hold on the emulator; pass 36 confirmed the Undo path soft-deletes only the written rows. Q36-1 to Q36-5 are open for the next build. 0 app FATAL across the four passes. Not seen here: a phone, two cook timers at once, the Samsung Now Bar, audio, the watch.
