@@ -57,6 +57,7 @@ import com.zeroindex.intake.ui.motion.rememberStaggerGate
 import com.zeroindex.intake.ui.motion.staggerIn
 import com.zeroindex.intake.ui.navigation.TabRootScreen
 import com.zeroindex.intake.ui.navigation.TopLevelDestination
+import com.zeroindex.intake.ui.onboarding.LocalTourState
 import com.zeroindex.intake.ui.onboarding.TourScrollHook
 import com.zeroindex.intake.ui.onboarding.TourTargetsPresent
 import com.zeroindex.intake.ui.onboarding.tourTarget
@@ -254,13 +255,16 @@ private fun TodayContent(
     onDismissInsight: (AiInsightEntity) -> Unit,
 ) {
     val s = state.settings
+    // While the tour runs, the water and Next up cards show even if switched off in Settings, so the tour has the same
+    // steps for everyone. Switching back is automatic when the tour ends.
+    val touring = LocalTourState.current?.running == true
     // Tour: these exist even while a lazy item is scrolled out of view.
     TourTargetsPresent(
         buildSet {
             add(TourIds.RING)
             add(TourIds.ADD_FOOD)
-            if (state.isToday && extras.focus != null) add(TourIds.COACH)
-            if (state.hydration != null && s.todayCardWater) add(TourIds.WATER)
+            if (state.isToday && (s.todayCardNext || touring)) add(TourIds.COACH)
+            if (state.hydration != null && (s.todayCardWater || touring)) add(TourIds.WATER)
             if (state.isToday && (extras.baseline != null || extras.workout !is WorkoutCardState.Loading)) add(TourIds.WORKOUT)
         },
     )
@@ -287,7 +291,7 @@ private fun TodayContent(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                mainItems(state, extras, actions, extrasViewModel, ringEvents, gate, today, onSelectDay, onWaterMinus, onWaterPlus, onDismissInsight)
+                mainItems(state, extras, actions, extrasViewModel, ringEvents, gate, today, onSelectDay, onWaterMinus, onWaterPlus, onDismissInsight, touring)
             }
             LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 mealItems(state, gate, onAddToSlot, onEntryLongPress, onEntrySwipedToCopy, onSaveTemplate, actions.onOpenDrinks)
@@ -303,8 +307,8 @@ private fun TodayContent(
                 if (extras.exportDue) add("export-reminder")
             }
             add("calories")
-            if (s.todayCardNext && state.isToday) add("next-up")
-            if (s.todayCardWater && state.hydration != null) add("water")
+            if ((s.todayCardNext || touring) && state.isToday) add("next-up")
+            if ((s.todayCardWater || touring) && state.hydration != null) add("water")
         }
         val hasBaseline = extras.baseline != null
         TourScrollHook(listState, itemIndexOf = { id -> TourScrollMap.indexOf(tourKeys, TourScrollMap.todayKey(id, hasBaseline)) })
@@ -314,7 +318,7 @@ private fun TodayContent(
             contentPadding = PaddingValues(top = top, bottom = bottom, start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            mainItems(state, extras, actions, extrasViewModel, ringEvents, gate, today, onSelectDay, onWaterMinus, onWaterPlus, onDismissInsight)
+            mainItems(state, extras, actions, extrasViewModel, ringEvents, gate, today, onSelectDay, onWaterMinus, onWaterPlus, onDismissInsight, touring)
             mealItems(state, gate, onAddToSlot, onEntryLongPress, onEntrySwipedToCopy, onSaveTemplate, actions.onOpenDrinks)
         }
     }
@@ -333,6 +337,7 @@ private fun LazyListScope.mainItems(
     onWaterMinus: (com.zeroindex.intake.data.db.entity.HydrationLogEntity) -> Unit,
     onWaterPlus: (com.zeroindex.intake.data.db.entity.HydrationLogEntity) -> Unit,
     onDismissInsight: (AiInsightEntity) -> Unit,
+    touring: Boolean,
 ) {
     val s = state.settings
     var order = 0
@@ -391,7 +396,7 @@ private fun LazyListScope.mainItems(
             logModifier = Modifier.tourTarget(TourIds.ADD_FOOD),
         )
     }
-    if (s.todayCardNext && state.isToday) {
+    if ((s.todayCardNext || touring) && state.isToday) {
         val focus = extras.focus
         val at = order++
         item(key = "next-up") {
@@ -417,13 +422,14 @@ private fun LazyListScope.mainItems(
                 onStart = actions.onOpenTrain,
                 onResume = actions.onResumeWorkout,
                 onMakeProgram = actions.onMakeProgram,
-                modifier = Modifier.staggerIn(gate, "next", at),
+                // The tour's "Next up" step points at the coach row, or at the whole card when there is no coach row today.
+                modifier = Modifier.staggerIn(gate, "next", at).then(if (focus == null) Modifier.tourTarget(TourIds.COACH) else Modifier),
                 focusModifier = Modifier.tourTarget(TourIds.COACH),
                 workoutModifier = if (extras.baseline != null) Modifier else Modifier.tourTarget(TourIds.WORKOUT),
             )
         }
     }
-    if (s.todayCardWater) {
+    if (s.todayCardWater || touring) {
         state.hydration?.let { day ->
             val at = order++
             item(key = "water") {

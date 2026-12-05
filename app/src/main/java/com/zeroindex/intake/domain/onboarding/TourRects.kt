@@ -19,6 +19,10 @@ object TourRects {
         )
     }
 
+    /** The smallest rectangle that holds every one of [rects]; null for none. A target made of several parts is drawn as this. */
+    fun union(rects: Collection<PxRect>): PxRect? =
+        rects.reduceOrNull { a, b -> PxRect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+
     /** [rect] grown by [amount] on every side. */
     fun inflate(rect: PxRect, amount: Float): PxRect =
         PxRect(rect.left - amount, rect.top - amount, rect.right + amount, rect.bottom + amount)

@@ -80,4 +80,12 @@ class TourRectsTest {
         assertEquals("overview", TourScrollMap.itemKey(TourIds.FOOD_MORE))
         assertNull(TourScrollMap.itemKey(TourIds.PILL))
     }
+
+    @Test
+    fun unionHoldsEveryPart() {
+        val u = TourRects.union(listOf(PxRect(10f, 100f, 200f, 160f), PxRect(20f, 300f, 220f, 600f)))!!
+        assertEquals(PxRect(10f, 100f, 220f, 600f), u)
+        assertEquals(PxRect(1f, 2f, 3f, 4f), TourRects.union(listOf(PxRect(1f, 2f, 3f, 4f))))
+        assertNull(TourRects.union(emptyList()))
+    }
 }

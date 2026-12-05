@@ -155,7 +155,7 @@ fun RecipesScreen(
                 )
             }
         }
-        item(key = "mine-head") { androidx.compose.foundation.layout.Box(Modifier.tourTarget(TourIds.RECIPE_MINE)) { SectionLine("My recipes", note = if (loadedRecipes == null) "" else "${recipes.size} saved") } }
+        item(key = "mine-head") { androidx.compose.foundation.layout.Box(Modifier.tourTarget(TourIds.RECIPE_MINE, "head")) { SectionLine("My recipes", note = if (loadedRecipes == null) "" else "${recipes.size} saved") } }
         if (recipes.isNotEmpty()) {
             item(key = "recipe-search") {
                 androidx.compose.material3.OutlinedTextField(
@@ -175,6 +175,8 @@ fun RecipesScreen(
         if (loadedRecipes != null && recipes.isEmpty()) {
             item(key = "no-recipes") {
                 EmptyState(
+                    // With no recipes the tour outlines the heading and this card together.
+                    modifier = Modifier.tourTarget(TourIds.RECIPE_MINE, "first"),
                     title = "No recipes yet",
                     body = "Add one by hand or import one from a link. Saved recipes log a serving in one tap.",
                     icon = IntakeIcons.Book,
@@ -187,7 +189,9 @@ fun RecipesScreen(
         itemsIndexed(shown.chunked(columns), key = { _, row -> row.first().id }) { index, row ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.GridGap2),
-                modifier = Modifier.height(IntrinsicSize.Max).staggerIn(gate, row.first().id, index),
+                modifier = Modifier.height(IntrinsicSize.Max).staggerIn(gate, row.first().id, index)
+                    // The tour outlines the My recipes heading and the first row of recipes together.
+                    .then(if (index == 0) Modifier.tourTarget(TourIds.RECIPE_MINE, "first") else Modifier),
             ) {
                 row.forEach { recipe ->
                     RecipeCard(

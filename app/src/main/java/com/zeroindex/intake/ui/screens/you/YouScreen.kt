@@ -177,7 +177,7 @@ fun YouScreen(
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
     ) {
         item(key = "header") {
-            IntakeCard(Modifier.clickable(onClickLabel = "Open Profile & goals", onClick = onEditProfile)) {
+            IntakeCard(Modifier.tourTarget(TourIds.YOU_HEADER).clickable(onClickLabel = "Open Profile & goals", onClick = onEditProfile)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AvatarDisc(s.displayName, large = true, photo = photoFile, photoVersion = photoVersion)
                     Spacer(Modifier.width(16.dp))
@@ -197,7 +197,7 @@ fun YouScreen(
         }
 
         item(key = "profile-photo") {
-            IntakeCard(modifier = Modifier.tourTarget(TourIds.YOU_PHOTO)) {
+            IntakeCard {
                 Text("Profile photo", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Shown in the circle at the top right. Kept on this phone only.",

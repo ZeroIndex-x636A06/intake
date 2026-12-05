@@ -115,7 +115,7 @@ private fun PlanTourKeys(hasPlan: Boolean, hasNotice: Boolean): List<String> =
     buildList {
         add("head")
         if (hasNotice) add("notice")
-        if (hasPlan) add("strip")
+        if (hasPlan) add("strip") else add("noplan")
     }
 
 /**
@@ -195,7 +195,7 @@ fun PlanScreen(
         com.zeroindex.intake.ui.onboarding.TourScrollHook(listState, itemIndexOf = { id ->
             com.zeroindex.intake.domain.onboarding.TourScrollMap.indexOf(
                 PlanTourKeys(hasPlan = activePlan != null, hasNotice = notice != null),
-                com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id),
+                com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id, hasPlan = activePlan != null),
             )
         })
         LazyColumn(
@@ -279,6 +279,8 @@ fun PlanScreen(
             if (activePlan == null) {
                 item(key = "noplan") {
                     EmptyState(
+                        // The tour points here when there is no plan, so its Plan step has a target for everyone.
+                        modifier = Modifier.tourTarget(TourIds.PLAN_WEEK),
                         title = "No meal plan yet",
                         body = "A plan can be any length, from one week to two years, and can repeat. Make one by hand or import a file.",
                         action = {
