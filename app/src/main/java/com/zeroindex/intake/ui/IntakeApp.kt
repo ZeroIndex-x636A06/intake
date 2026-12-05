@@ -149,6 +149,10 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
     val snackbar = remember { SnackbarHostState() }
     com.zeroindex.intake.ui.task.TaskPermissionHost()
     if (messages != null) {
+        val showing = snackbar.currentSnackbarData
+        LaunchedEffect(showing) { messages.snackbarChanged(showing != null) }
+    }
+    if (messages != null) {
         val open by messages.openRequest.collectAsState()
         LaunchedEffect(open) {
             if (open == com.zeroindex.intake.work.CoachNotifier.OPEN_COACH) {

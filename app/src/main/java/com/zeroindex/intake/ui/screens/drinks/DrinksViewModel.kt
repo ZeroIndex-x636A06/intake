@@ -354,6 +354,7 @@ class DrinksViewModel @Inject constructor(
 
     /** One tap on a size: the allergen check first, then the one drink flow (water row and food row together). */
     fun log(food: FoodEntity, ml: Double) {
+        if (!messages.logTapAllowed()) return
         viewModelScope.launch {
             val scan = allergens.scan(food)
             if (scan.hasAnything) {
@@ -370,7 +371,11 @@ class DrinksViewModel @Inject constructor(
      * The quick sizes: plain water at that size, through the same one drink flow as every other drink (water row and food row
      * together), so it counts the same as water logged anywhere else. With the seeded Water removed it is a hydration-only row.
      */
+    /** True while a snackbar is up: the list keeps room for its last row above it. */
+    val snackbarVisible: StateFlow<Boolean> get() = messages.snackbarVisible
+
     fun addWater(ml: Double) {
+        if (!messages.logTapAllowed()) return
         viewModelScope.launch {
             val water = drinks.findFood(com.zeroindex.intake.data.seed.DrinkSeed.idFor("Water"))?.takeIf { it.deletedAt == null }
             if (water != null) {

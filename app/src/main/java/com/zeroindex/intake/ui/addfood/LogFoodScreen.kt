@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
@@ -151,6 +152,7 @@ fun LogFoodScreen(
     viewModel: AddFoodViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarUp by viewModel.snackbarVisible.collectAsStateWithLifecycle()
     // Saved recipes are found here too (kept in their own view model, so the food search is untouched).
     val recipeVm: RecipeSearchViewModel = hiltViewModel()
     val recipes by recipeVm.state.collectAsStateWithLifecycle()
@@ -188,7 +190,11 @@ fun LogFoodScreen(
         Column(
             modifier
                 .fillMaxSize()
-                .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
+                // While a snackbar is up, the last row can still be scrolled above it (it covers the "+" of the row below).
+                .padding(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + if (snackbarUp) com.zeroindex.intake.ui.SnackbarClearance else 0.dp,
+                ),
         ) {
             // A meal the person did not pick is named in one quiet line, with a way to change it.
             LogFoodHeader.of(mealChosen, slotWord(mealSlot)).mealLine?.let { line ->
@@ -1099,6 +1105,9 @@ private fun QuickAddTab(onQuickAdd: (String, Double, Double, Double, Double) -> 
     var protein by remember { mutableStateOf("") }
     var carbs by remember { mutableStateOf("") }
     var fat by remember { mutableStateOf("") }
+    // Typing goes straight into Calories (the keyboard opens with it); a field that must be tapped first lost typed input.
+    val kcalFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { kcalFocus.requestFocus() } }
 
     val kcalError = QuickAddLimits.problem(QuickAddField.KCAL, kcal)
     val proteinError = QuickAddLimits.problem(QuickAddField.PROTEIN, protein)
@@ -1123,7 +1132,7 @@ private fun QuickAddTab(onQuickAdd: (String, Double, Double, Double, Double) -> 
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NumberField(kcal, { kcal = it }, "Calories", Modifier.weight(1f), error = kcalError)
+            NumberField(kcal, { kcal = it }, "Calories", Modifier.weight(1f).focusRequester(kcalFocus), error = kcalError)
             NumberField(protein, { protein = it }, "Protein g", Modifier.weight(1f), error = proteinError)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
