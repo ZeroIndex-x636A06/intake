@@ -25,6 +25,8 @@ import com.zeroindex.intake.R
 import com.zeroindex.intake.ui.components.IconTile
 import com.zeroindex.intake.ui.components.ListCard
 import com.zeroindex.intake.ui.components.ListDivider
+import com.zeroindex.intake.domain.onboarding.TourIds
+import com.zeroindex.intake.ui.onboarding.tourTarget
 import com.zeroindex.intake.ui.theme.IconSize
 import com.zeroindex.intake.ui.theme.IntakeIcons
 import com.zeroindex.intake.ui.theme.IntakeSpacing
@@ -48,6 +50,15 @@ enum class LibraryEntry(@StringRes val titleRes: Int, @StringRes val subRes: Int
     MY_FOODS(R.string.library_my_foods_title, R.string.library_my_foods_sub),
     DRINKS(R.string.library_drinks_title, R.string.library_drinks_sub),
 }
+
+/** The tour target of a row, for the rows the tour points at. */
+private val LibraryEntry.tourId: String?
+    get() = when (this) {
+        LibraryEntry.TEMPLATES -> TourIds.LIB_TEMPLATES
+        LibraryEntry.EATING_OUT -> TourIds.LIB_EATING_OUT
+        LibraryEntry.MY_FOODS -> TourIds.LIB_FOODS
+        else -> null
+    }
 
 private fun LibraryEntry.icon(): ImageVector = when (this) {
     LibraryEntry.TEMPLATES -> IntakeIcons.Clipboard
@@ -92,7 +103,7 @@ fun LibraryScreen(
                 Column {
                     LibraryEntry.entries.forEachIndexed { index, entry ->
                         if (index > 0) ListDivider()
-                        LibraryRow(entry, onClick = { entry.open(actions) })
+                        LibraryRow(entry, onClick = { entry.open(actions) }, modifier = entry.tourId?.let { Modifier.tourTarget(it) } ?: Modifier)
                     }
                 }
             }
@@ -101,9 +112,9 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LibraryRow(entry: LibraryEntry, onClick: () -> Unit) {
+private fun LibraryRow(entry: LibraryEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = IntakeSpacing.ListRowMinHeight)
             .clickable(role = Role.Button, onClick = onClick)

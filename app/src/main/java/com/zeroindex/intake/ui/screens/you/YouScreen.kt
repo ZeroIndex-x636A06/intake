@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.you
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import com.zeroindex.intake.domain.time.DateText
 import com.zeroindex.intake.domain.units.KcalFormat
 import com.zeroindex.intake.domain.units.format
@@ -162,7 +164,10 @@ fun YouScreen(
     val photoFile = remember(photoVersion) { viewModel.profilePhotoFile() }
     val source = com.zeroindex.intake.ui.screens.photos.rememberPhotoSource(viewModel::captureFile, viewModel::setProfilePhoto)
     val year = LocalDate.now().year
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.zeroindex.intake.ui.onboarding.TourScrollHook(listState, itemIndexOf = { id -> com.zeroindex.intake.domain.onboarding.TourScrollMap.indexOf(listOf("header", "profile-photo"), com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id)) })
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 4.dp,
@@ -192,7 +197,7 @@ fun YouScreen(
         }
 
         item(key = "profile-photo") {
-            IntakeCard {
+            IntakeCard(modifier = Modifier.tourTarget(TourIds.YOU_PHOTO)) {
                 Text("Profile photo", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Shown in the circle at the top right. Kept on this phone only.",

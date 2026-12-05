@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.navigation
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
@@ -154,6 +156,8 @@ fun IntakeNavHost(
             Unit
         }
         val goToToday = { openTab(TopLevelDestination.TODAY) }
+        // Replaying the tour: pop every pushed screen, land on the Today root, every time (not only after a first try).
+        val replayTour: () -> Unit = { com.zeroindex.intake.ui.tourNavigate(navController, com.zeroindex.intake.domain.onboarding.TourArea.TODAY) }
 
         // ---- Welcome flow ----
         composable<Route.Onboarding> {
@@ -468,7 +472,10 @@ fun IntakeNavHost(
                 "You",
                 back,
                 actions = {
-                    IconButton(onClick = { navController.navigate(Route.Settings) }) {
+                    IconButton(
+                        onClick = { navController.navigate(Route.Settings) },
+                        modifier = Modifier.tourTarget(TourIds.YOU_SETTINGS),
+                    ) {
                         Icon(com.zeroindex.intake.ui.theme.IntakeIcons.Settings, contentDescription = "Settings")
                     }
                 },
@@ -480,7 +487,7 @@ fun IntakeNavHost(
                     onChangeSetting = { group, focus -> openSettings(group, focus) },
                     onOpenPhotos = { navController.navigate(Route.ProgressPhotos) },
                     onOpenCompare = { navController.navigate(Route.PhotoCompare) },
-                    onReplayTour = goToToday,
+                    onReplayTour = replayTour,
                     onOpenScriptDocs = { openScriptReference("README", null) },
                     onOpenPrivacy = { navController.navigate(Route.Privacy) },
                 )
@@ -500,7 +507,7 @@ fun IntakeNavHost(
                 onOpenScriptReference = openScriptReference,
                 onOpenPrivacy = { navController.navigate(Route.Privacy) },
                 onOpenWelcome = { navController.navigate(Route.Onboarding) },
-                onGoToToday = goToToday,
+                onGoToToday = replayTour,
             )
         }
         composable<Route.Privacy> { PushedScreen("What leaves this phone", back) { pad -> PrivacyScreen(pad) } }

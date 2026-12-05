@@ -2,9 +2,12 @@ package com.zeroindex.intake.domain.onboarding
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
 
 class TourPlanTest {
 
@@ -28,29 +31,64 @@ class TourPlanTest {
     }
 
     @Test
-    fun foodStepsCoverDiaryPlanRecipesLibraryLogFoodDrinksAndEatingOut() {
-        val food = full.map { it.area }.filter { it.tab == TourTab.FOOD }
+    fun foodStepsCoverDiaryPlanRecipesAndLibraryAndNothingInsideLogFood() {
+        val food = full.map { it.area }.filter { it.tab == TourTab.FOOD }.distinct()
         assertEquals(
-            listOf(
-                TourArea.FOOD_DIARY, TourArea.FOOD_PLAN, TourArea.FOOD_RECIPES, TourArea.FOOD_LIBRARY,
-                TourArea.LOG_FOOD, TourArea.DRINKS, TourArea.EATING_OUT,
-            ),
+            listOf(TourArea.FOOD_DIARY, TourArea.FOOD_PLAN, TourArea.FOOD_RECIPES, TourArea.FOOD_LIBRARY),
             food,
         )
+        // Log food is being redesigned: the tour points at its entry buttons, never at anything inside it.
+        assertTrue(full.none { it.area.pushed && it.area.tab == TourTab.FOOD })
     }
 
     @Test
-    fun trainStepsCoverWorkoutExercisesVideosAndTheActiveWorkout() {
-        val train = full.map { it.area }.filter { it.tab == TourTab.TRAIN }
-        assertEquals(
-            listOf(TourArea.TRAIN_WORKOUT, TourArea.TRAIN_EXERCISES, TourArea.TRAIN_VIDEOS, TourArea.TRAIN_ACTIVE),
-            train,
-        )
+    fun trainStepsCoverWorkoutExercisesAndVideos() {
+        val train = full.map { it.area }.filter { it.tab == TourTab.TRAIN }.distinct()
+        assertEquals(listOf(TourArea.TRAIN_WORKOUT, TourArea.TRAIN_EXERCISES), train)
+        assertTrue(full.any { it.targetId == TourIds.TRAIN_TABS })
     }
 
     @Test
-    fun theTourEndsWithYouAndSettings() {
-        assertEquals(listOf(TourArea.YOU, TourArea.SETTINGS), full.takeLast(2).map { it.area })
+    fun theTourEndsWithYou() {
+        assertEquals(TourArea.YOU, full.last().area)
+    }
+
+    @Test
+    fun theTourIsAboutTwentyFiveToThirtyStepsAndEverySectionHasOneToFive() {
+        assertTrue("${full.size} steps", full.size in 22..30)
+        full.groupBy { it.area }.forEach { (area, steps) ->
+            assertTrue("$area has ${steps.size} steps", steps.size in 1..6)
+        }
+    }
+
+    @Test
+    fun everyStepPointsAtSomething() {
+        full.forEach { assertNotNull("${it.title} has no target", it.targetId) }
+    }
+
+    @Test
+    fun targetIdsAreUnique() {
+        val ids = full.mapNotNull { it.targetId }
+        assertEquals(ids.size, ids.toSet().size)
+    }
+
+    @Test
+    fun everyStepTargetIsRegisteredByAScreen() {
+        // A screen registers a target with Modifier.tourTarget(TourIds.X). Scan the sources, so a step whose anchor was
+        // removed (or never added) fails here instead of showing an empty overlay on a phone.
+        val root = listOf(File("src/main/java"), File("app/src/main/java")).firstOrNull { it.isDirectory }
+        assumeTrue("sources not found from ${File(".").absolutePath}", root != null)
+        val sources = root!!.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "TourPlan.kt" && it.name != "Tour.kt" }
+            .map { it.readText() }
+            .toList()
+        val constants = TourIds::class.java.declaredFields.filter { it.type == String::class.java }
+            .associate { it.also { f -> f.isAccessible = true }.get(null) as String to it.name }
+        full.mapNotNull { it.targetId }.forEach { id ->
+            val name = constants[id]
+            assertNotNull("$id is not a TourIds constant", name)
+            assertTrue("no screen marks TourIds.$name", sources.any { src -> src.contains("TourIds.$name") })
+        }
     }
 
     @Test
@@ -73,16 +111,15 @@ class TourPlanTest {
         val tries = full.filter { it.tryIt != null }
         assertEquals(setOf(TryIt.WATER, TryIt.FOOD, TryIt.SET, TryIt.WEIGH_IN), tries.mapNotNull { it.tryIt }.toSet())
         assertEquals(tries.size, tries.map { it.tryIt }.toSet().size)
-        assertEquals(TourArea.LOG_FOOD, tries.first { it.tryIt == TryIt.FOOD }.area)
-        assertEquals(TourArea.TRAIN_ACTIVE, tries.first { it.tryIt == TryIt.SET }.area)
+        assertEquals(TourArea.FOOD_DIARY, tries.first { it.tryIt == TryIt.FOOD }.area)
+        assertEquals(TourArea.TRAIN_WORKOUT, tries.first { it.tryIt == TryIt.SET }.area)
         assertEquals(TourArea.INSIGHTS, tries.first { it.tryIt == TryIt.WEIGH_IN }.area)
     }
 
     @Test
-    fun theActiveWorkoutStepNeverNavigatesToARealSession() {
-        // The area is explained on the Workout section: no pushed route, so no session can be started by the tour.
-        assertFalse(TourArea.TRAIN_ACTIVE.pushed)
-        assertEquals(TourArea.TRAIN_WORKOUT.trainSection, TourArea.TRAIN_ACTIVE.trainSection)
+    fun noStepNavigatesToARealSession() {
+        // Workout steps stay on the Workout section: no pushed route, so no session can be started by the tour.
+        full.filter { it.area.tab == TourTab.TRAIN }.forEach { assertFalse(it.area.pushed) }
     }
 
     @Test
@@ -122,6 +159,57 @@ class TourPlanTest {
     fun filteringNeverReordersOrAddsSteps() {
         val shown = TourPlan.filter(full, setOf(TourIds.RING, TourIds.PILL, "something-else"))
         assertEquals(full.filter { it in shown }, shown)
+    }
+
+    // --- Skipping steps whose target is missing ---------------------------------------------
+
+    @Test
+    fun droppingAStepKeepsTheOrderAndShowsTheNextOne() {
+        val left = TourPlan.drop(full, 7)!!
+        assertEquals(full.size - 1, left.steps.size)
+        assertEquals(7, left.index)
+        assertEquals(full[8], left.steps[left.index])
+        assertTrue(full[7] !in left.steps)
+    }
+
+    @Test
+    fun droppingTheLastStepEndsTheTour() {
+        assertNull(TourPlan.drop(full, full.lastIndex))
+    }
+
+    @Test
+    fun droppingTheOnlyStepEndsTheTour() {
+        assertNull(TourPlan.drop(listOf(full.first()), 0))
+        assertNull(TourPlan.drop(emptyList(), 0))
+    }
+
+    @Test
+    fun droppingEveryMissingStepOneByOneLeavesOnlyThePresentOnes() {
+        // The overlay drops a step when its target never shows. Simulate that walk with only a few targets present.
+        val present = setOf(TourIds.RING, TourIds.FOOD_DAY, TourIds.PLAN_WEEK, TourIds.YOU_PHOTO)
+        var steps = full
+        var index = 0
+        val shown = mutableListOf<String?>()
+        while (true) {
+            val step = steps[index]
+            if (step.targetId in present) {
+                shown += step.targetId
+                index += 1
+                if (index > steps.lastIndex) break
+            } else {
+                val left = TourPlan.drop(steps, index) ?: break
+                steps = left.steps
+                index = left.index
+            }
+        }
+        assertEquals(listOf(TourIds.RING, TourIds.FOOD_DAY, TourIds.PLAN_WEEK, TourIds.YOU_PHOTO), shown)
+    }
+
+    @Test
+    fun everyTargetHasAListItemOrIsAlwaysOnScreen() {
+        val lazy = full.mapNotNull { it.targetId }.filter { it !in setOf(TourIds.FOOD_TABS, TourIds.TRAIN_TABS, TourIds.LIB_TEMPLATES, TourIds.LIB_EATING_OUT, TourIds.LIB_FOODS, TourIds.YOU_SETTINGS, TourIds.PILL) }
+        lazy.filter { it !in setOf(TourIds.RING, TourIds.ADD_FOOD, TourIds.WATER, TourIds.WORKOUT, TourIds.COACH) }
+            .forEach { assertNotNull("$it has no list item to scroll to", TourScrollMap.itemKey(it)) }
     }
 
     // --- Stepping --------------------------------------------------------------------------

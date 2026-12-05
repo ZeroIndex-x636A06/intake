@@ -9,6 +9,34 @@ object TourIds {
     const val PILL = "pill"
     const val COACH = "coach"
 
+    // Food tab
+    const val FOOD_TABS = "food-tabs"
+    const val FOOD_DAY = "food-day"
+    const val FOOD_RING = "food-ring"
+    const val FOOD_MORE = "food-more"
+    const val FOOD_ADD = "food-add"
+    const val PLAN_WEEK = "plan-week"
+    const val PLAN_OPTIONS = "plan-options"
+    const val RECIPE_HUNTER = "recipe-hunter"
+    const val RECIPE_MINE = "recipe-mine"
+    const val LIB_TEMPLATES = "lib-templates"
+    const val LIB_EATING_OUT = "lib-eating-out"
+    const val LIB_FOODS = "lib-foods"
+
+    // Train tab
+    const val TRAIN_TODAY = "train-today"
+    const val TRAIN_OTHER = "train-other"
+    const val TRAIN_CARDIO = "train-cardio"
+    const val TRAIN_TABS = "train-tabs"
+
+    // Insights
+    const val INSIGHTS_DAYS = "insights-days"
+    const val INSIGHTS_METRIC = "insights-metric"
+
+    // You
+    const val YOU_PHOTO = "you-photo"
+    const val YOU_SETTINGS = "you-settings"
+
     /** The pinned top bar. Not a tour step: its bottom edge is where a scrolled target may start. */
     const val TOP_BAR = "top-bar"
 }
@@ -34,18 +62,10 @@ enum class TourArea(
     FOOD_PLAN(TourTab.FOOD, foodSegment = 1),
     FOOD_RECIPES(TourTab.FOOD, foodSegment = 2),
     FOOD_LIBRARY(TourTab.FOOD, foodSegment = 3),
-    LOG_FOOD(TourTab.FOOD, pushed = true),
-    DRINKS(TourTab.FOOD, pushed = true),
-    EATING_OUT(TourTab.FOOD, pushed = true),
     TRAIN_WORKOUT(TourTab.TRAIN, trainSection = 0),
     TRAIN_EXERCISES(TourTab.TRAIN, trainSection = 1),
-    TRAIN_VIDEOS(TourTab.TRAIN, trainSection = 2),
-
-    /** "During a workout": explained on the Workout section; a real session is never started by the tour. */
-    TRAIN_ACTIVE(TourTab.TRAIN, trainSection = 0),
     INSIGHTS(TourTab.INSIGHTS),
     YOU(null, pushed = true),
-    SETTINGS(null, pushed = true),
 }
 
 /** A "try it" the bubble offers on a step. It only ever writes to the [TourSandbox], never to the person's data. */
@@ -82,66 +102,90 @@ object TourSteps {
         ),
         // --- Food ---
         TourStep(
-            TourArea.FOOD_DIARY, null, "Food: Diary",
-            "Everything you ate, meal by meal, with calories, protein and allergen warnings. Swipe or tap a day to look back.",
+            TourArea.FOOD_DIARY, TourIds.FOOD_TABS, "Food",
+            "Four parts: Diary, Plan, Recipes and Library. Tap a name to switch.",
         ),
         TourStep(
-            TourArea.FOOD_PLAN, null, "Food: Plan",
-            "Your meal plan for the week. Import one, build one, swap a meal, or log a planned meal in one tap.",
+            TourArea.FOOD_DIARY, TourIds.FOOD_DAY, "Diary: pick a day",
+            "Use the arrows to look back a day. Tap the date to jump to any day. Tap Today to come back.",
         ),
         TourStep(
-            TourArea.FOOD_RECIPES, null, "Food: Recipes",
-            "Your recipes with live macros and allergen checks. Add your own, import from a web page, or open Cook mode.",
+            TourArea.FOOD_DIARY, TourIds.FOOD_RING, "Diary: your day",
+            "The ring shows calories left, with protein, carbs and fat below. Press and hold the pie button to see the split.",
         ),
         TourStep(
-            TourArea.FOOD_LIBRARY, null, "Food: Library",
-            "Meal templates, your shopping list, saved menus, eating out, and your own foods and drinks.",
+            TourArea.FOOD_DIARY, TourIds.FOOD_MORE, "Diary: more nutrients",
+            "Tap More nutrients to see caffeine, alcohol and water.",
         ),
         TourStep(
-            TourArea.LOG_FOOD, null, "Log food",
-            "Search the food database, scan a barcode, snap a photo, or type quick calories. Allergen warnings show before you log. Try a log below: it is a demo.",
+            TourArea.FOOD_DIARY, TourIds.FOOD_ADD, "Diary: add food",
+            "Tap + on a meal to log food for it. Tap the meal itself to see what is in it. Try a log below: it is a demo.",
             tryIt = TryIt.FOOD,
         ),
         TourStep(
-            TourArea.DRINKS, null, "Drinks",
-            "Water, coffee, juice and more, with sizes. Drinks count toward your water and your calories.",
+            TourArea.FOOD_PLAN, TourIds.PLAN_WEEK, "Plan: your week",
+            "Pick a week, then tap a day to see its meals. Log a planned meal in one tap.",
         ),
         TourStep(
-            TourArea.EATING_OUT, null, "Eating out",
-            "Find places nearby and pick items that fit what is left today. Menus you import stay on this phone.",
+            TourArea.FOOD_PLAN, TourIds.PLAN_OPTIONS, "Plan: options",
+            "Tap the three dots to start a new plan or import one. Plans lists the plans you have.",
+        ),
+        TourStep(
+            TourArea.FOOD_RECIPES, TourIds.RECIPE_HUNTER, "Recipes: Recipe Hunter",
+            "Tap to find recipes that fit your macros and allergens. It uses AI only when you ask.",
+        ),
+        TourStep(
+            TourArea.FOOD_RECIPES, TourIds.RECIPE_MINE, "Recipes: yours",
+            "Your saved recipes live here. Tap one to open it, cook it, or log a serving.",
+        ),
+        TourStep(
+            TourArea.FOOD_LIBRARY, TourIds.LIB_TEMPLATES, "Library: meal templates",
+            "Save a meal you eat often and log it in one tap.",
+        ),
+        TourStep(
+            TourArea.FOOD_LIBRARY, TourIds.LIB_EATING_OUT, "Library: eating out",
+            "Find places nearby and pick items that fit what is left today.",
+        ),
+        TourStep(
+            TourArea.FOOD_LIBRARY, TourIds.LIB_FOODS, "Library: foods and drinks",
+            "My Foods and Drinks is where you add your own. Drinks has water, coffee and more, with sizes.",
         ),
         // --- Train ---
         TourStep(
-            TourArea.TRAIN_WORKOUT, null, "Train: Workout",
-            "Start today's workout from your program, or begin an empty one. Programs and the calculators are in the top bar.",
-        ),
-        TourStep(
-            TourArea.TRAIN_EXERCISES, null, "Train: Exercises",
-            "Every exercise with the muscles it works, your history and your best sets. Filter by what equipment you have.",
-        ),
-        TourStep(
-            TourArea.TRAIN_VIDEOS, null, "Train: Videos",
-            "Workout videos you can watch, or turn into a workout. Turning one into a workout uses AI only if you tap it.",
-        ),
-        TourStep(
-            TourArea.TRAIN_ACTIVE, null, "During a workout",
-            "Each exercise lists its sets. Enter weight and reps, then tap Log set; the rest timer starts on its own. Try a set below: it is a demo.",
+            TourArea.TRAIN_WORKOUT, TourIds.TRAIN_TODAY, "Train: today",
+            "Tap Start to begin today's workout. In a workout, type weight and reps, then tap Log set. Try a set below: it is a demo.",
             tryIt = TryIt.SET,
+        ),
+        TourStep(
+            TourArea.TRAIN_WORKOUT, TourIds.TRAIN_OTHER, "Train: other ways to start",
+            "No plan today? Start an empty workout, pick a day from a program, or reuse one you saved.",
+        ),
+        TourStep(
+            TourArea.TRAIN_WORKOUT, TourIds.TRAIN_CARDIO, "Train: cardio",
+            "Log a run, ride or swim with a timer, or add one after the fact.",
+        ),
+        TourStep(
+            TourArea.TRAIN_EXERCISES, TourIds.TRAIN_TABS, "Train: exercises and videos",
+            "Exercises lists every move with your history and best sets. Videos turns a workout video into a session.",
         ),
         // --- Insights ---
         TourStep(
-            TourArea.INSIGHTS, null, "Insights",
-            "Weight trend, calories, protein and training volume over time. Weigh in a few mornings a week and your trend appears. Try a weigh-in below: it is a demo.",
+            TourArea.INSIGHTS, TourIds.INSIGHTS_DAYS, "Insights: food diary days",
+            "Each dot is a day. Filled means you logged food. Tap the tile to see more.",
+        ),
+        TourStep(
+            TourArea.INSIGHTS, TourIds.INSIGHTS_METRIC, "Insights: your trends",
+            "Tap any card to open its history. Weigh in a few mornings a week and your trend appears. Try a weigh-in below: it is a demo.",
             tryIt = TryIt.WEIGH_IN,
         ),
-        // --- You and Settings ---
+        // --- You ---
         TourStep(
-            TourArea.YOU, null, "You",
-            "Your profile, goals, backups and help. Replay this tour or run setup again from here, any time.",
+            TourArea.YOU, TourIds.YOU_PHOTO, "You",
+            "Your profile, goals and photo. Add a photo and it shows in the circle at the top right. Replay this tour from here any time.",
         ),
         TourStep(
-            TourArea.SETTINGS, null, "Settings",
-            "Units, reminders, allergens, Health Connect, sync and AI. Everything is off or local until you turn it on. Search at the top finds any setting.",
+            TourArea.YOU, TourIds.YOU_SETTINGS, "Settings",
+            "The gear opens Settings: units, reminders, allergens, sync and AI. Search at the top finds any setting.",
         ),
     )
 
@@ -156,6 +200,20 @@ object TourPlan {
      */
     fun filter(steps: List<TourStep>, availableTargets: Set<String>): List<TourStep> =
         steps.filter { it.area != TourArea.TODAY || it.targetId == null || it.targetId in availableTargets }
+
+    /** The plan after a step was dropped: [index] is the step to show now. */
+    data class Dropped(val steps: List<TourStep>, val index: Int)
+
+    /**
+     * Removes the step at [index] (its target is not on screen: no data, or the feature is hidden). The step that followed it
+     * becomes current. Null when nothing is left to show, either because no steps remain or because the dropped step was the
+     * last one, so the tour is over.
+     */
+    fun drop(steps: List<TourStep>, index: Int): Dropped? {
+        val rest = steps.filterIndexed { i, _ -> i != index }
+        if (index !in steps.indices || index > rest.lastIndex) return null
+        return Dropped(rest, index)
+    }
 
     /** The next index, or null when the tour has run out of steps. */
     fun advance(index: Int, size: Int): Int? = (index + 1).takeIf { it < size }
@@ -188,6 +246,26 @@ object TourScrollMap {
         TourIds.WATER -> "water"
         TourIds.COACH -> "next-up"
         TourIds.WORKOUT -> if (hasBaseline) "baseline" else "next-up"
+        else -> null
+    }
+
+    /**
+     * The lazy item key that holds each target on the Food, Train, Insights and You screens. A screen passes its own ordered
+     * list of keys to [indexOf], so an id its list does not hold gives null.
+     */
+    fun itemKey(targetId: String): String? = when (targetId) {
+        TourIds.FOOD_DAY -> "day"
+        TourIds.FOOD_RING, TourIds.FOOD_MORE -> "overview"
+        TourIds.FOOD_ADD -> "meals"
+        TourIds.PLAN_OPTIONS -> "head"
+        TourIds.PLAN_WEEK -> "strip"
+        TourIds.RECIPE_HUNTER -> "hunter"
+        TourIds.RECIPE_MINE -> "mine-head"
+        TourIds.TRAIN_TODAY -> "today"
+        TourIds.TRAIN_OTHER, TourIds.TRAIN_CARDIO -> "other"
+        TourIds.INSIGHTS_DAYS -> "bento"
+        TourIds.INSIGHTS_METRIC -> "weight"
+        TourIds.YOU_PHOTO -> "profile-photo"
         else -> null
     }
 

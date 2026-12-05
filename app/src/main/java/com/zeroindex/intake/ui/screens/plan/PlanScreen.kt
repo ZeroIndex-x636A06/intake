@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.plan
 
+import com.zeroindex.intake.ui.onboarding.tourTarget
+import com.zeroindex.intake.domain.onboarding.TourIds
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -108,6 +110,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The lazy item keys the tour can scroll to on the Plan screen, in the order the items are added. */
+private fun PlanTourKeys(hasPlan: Boolean, hasNotice: Boolean): List<String> =
+    buildList {
+        add("head")
+        if (hasNotice) add("notice")
+        if (hasPlan) add("strip")
+    }
+
 /**
  * Food > Meal plans (SPEC §9): the meal plan week by week, with import and export. Layout
  * follows the mockup's `plan()` and `parking()`. Recipes, Recipe Hunter and Plan B have their
@@ -181,7 +191,15 @@ fun PlanScreen(
 
     ProvideCheckLabelTerms(checkTerms) {
     Box(modifier.fillMaxSize()) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        com.zeroindex.intake.ui.onboarding.TourScrollHook(listState, itemIndexOf = { id ->
+            com.zeroindex.intake.domain.onboarding.TourScrollMap.indexOf(
+                PlanTourKeys(hasPlan = activePlan != null, hasNotice = notice != null),
+                com.zeroindex.intake.domain.onboarding.TourScrollMap.itemKey(id),
+            )
+        })
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = contentPadding.calculateTopPadding(),
@@ -208,6 +226,7 @@ fun PlanScreen(
                             icon = IntakeIcons.More,
                             contentDescription = "Plan options",
                             onClick = { planMenu = true },
+                            modifier = Modifier.tourTarget(TourIds.PLAN_OPTIONS),
                         )
                         DropdownMenu(expanded = planMenu, onDismissRequest = { planMenu = false }) {
                             DropdownMenuItem(text = { Text("New plan") }, onClick = { planMenu = false; planForm = PlanFormTarget.New })
@@ -228,7 +247,7 @@ fun PlanScreen(
             }
             if (activePlan != null) {
                 item(key = "strip") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.tourTarget(TourIds.PLAN_WEEK)) {
                         WeekStrip(
                             viewed = week, now = current, length = length, planned = planned,
                             onSelect = viewModel::selectWeek, onAdd = viewModel::addWeek,
