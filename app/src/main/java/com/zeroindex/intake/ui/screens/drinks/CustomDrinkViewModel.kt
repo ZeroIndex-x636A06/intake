@@ -192,14 +192,16 @@ class CustomDrinkViewModel @Inject constructor(
     fun dismissPending() = edit { it.copy(pending = null) }
 
     private suspend fun write(draft: CustomDrinkDraft, name: String, onLogged: () -> Unit, overrideNote: String? = null) {
+        val token = com.zeroindex.intake.domain.log.LogUndoToken()
         val logged = drinks.logCustom(draft)
+        token.complete(com.zeroindex.intake.domain.log.LogUndoTarget.drink(logged.hydration.id, logged.foodLog?.id))
         if (overrideNote != null) logged.foodLog?.let { foodLog.markOverridden(it, overrideNote) }
         val volume = CustomDrinkFood.result(draft).totalVolumeMl
         messages.post(
             AppMessage(
                 text = com.zeroindex.intake.domain.log.LogConfirmation.text(name),
                 actionLabel = "Undo",
-                onAction = { drinks.delete(logged.hydration.id) },
+                onAction = { drinks.undoLog(token) },
             ),
         )
         onLogged()

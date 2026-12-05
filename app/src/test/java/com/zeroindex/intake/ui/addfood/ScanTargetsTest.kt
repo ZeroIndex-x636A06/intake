@@ -33,6 +33,12 @@ class ScanTargetsTest {
     ) = ScanTargets.of(recents, favorites, local, mine, emptyList(), tab, off, search, emptyList())
 
     @Test
+    fun `the home lists, drinks included, are scanned so their chips resolve`() {
+        val t = ScanTargets.of(emptyList(), emptyList(), emptyList(), emptyList(), listOf(food("mine"), food("cola")), AddFoodTab.SEARCH, OffUiState.Hidden, SearchState.Idle, emptyList())
+        assertThat(t.foods.map { it.id }).containsExactly("mine", "cola")
+    }
+
+    @Test
     fun `a food on screen twice is scanned once`() {
         val milk = food("milk")
         val t = targets(recents = listOf(milk, food("oats")), favorites = listOf(milk), local = listOf(food("milk")))

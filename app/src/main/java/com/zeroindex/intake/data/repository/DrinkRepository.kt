@@ -136,6 +136,20 @@ class DrinkRepository @Inject constructor(
 
     suspend fun delete(hydrationId: String) = logger.delete(hydrationId, clock.nowMillis())
 
+    /** The Undo of a "Logged ..." snackbar: soft-deletes exactly what that log wrote (see [LogUndoTarget]), waiting for its ids. */
+    suspend fun undoLog(token: com.zeroindex.intake.domain.log.LogUndoToken) {
+        val now = clock.nowMillis()
+        for (step in token.await().steps()) {
+            when (step.kind) {
+                com.zeroindex.intake.domain.log.LogUndoTarget.Kind.HYDRATION -> logger.delete(step.id, now)
+                com.zeroindex.intake.domain.log.LogUndoTarget.Kind.FOOD_LOG -> {
+                    foodLogDao.softDelete(step.id, now)
+                    hydrationDao.softDeleteByFoodLog(step.id, now)
+                }
+            }
+        }
+    }
+
     suspend fun restore(hydrationId: String) = logger.restore(hydrationId, clock.nowMillis())
 
     private suspend fun overrideFor(type: DrinkType) = hydrationPrefs.current().drinkOverrides[type]

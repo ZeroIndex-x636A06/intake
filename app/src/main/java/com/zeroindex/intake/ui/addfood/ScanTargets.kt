@@ -19,7 +19,7 @@ internal data class ScanTargets(val foods: List<FoodEntity>, val refs: List<RefF
             favorites: List<FoodEntity>,
             localResults: List<FoodEntity>,
             mine: List<FoodEntity>,
-            /** The person's own foods and drinks shown before anything is typed. */
+            /** The person's own foods and drinks, and the common drinks of the Drinks section, shown before anything is typed. */
             home: List<FoodEntity>,
             tab: AddFoodTab,
             off: OffUiState,

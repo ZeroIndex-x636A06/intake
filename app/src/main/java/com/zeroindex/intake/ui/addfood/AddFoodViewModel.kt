@@ -20,6 +20,8 @@ import com.zeroindex.intake.domain.units.PortionUnit
 import com.zeroindex.intake.ui.AppMessage
 import com.zeroindex.intake.ui.AppMessages
 import com.zeroindex.intake.domain.log.LogConfirmation
+import com.zeroindex.intake.domain.log.LogUndoTarget
+import com.zeroindex.intake.domain.log.LogUndoToken
 import com.zeroindex.intake.ui.allergen.chipDetail
 import com.zeroindex.intake.ui.allergen.recipeChipDetail
 import com.zeroindex.intake.ui.allergen.traceChipLabel
@@ -459,7 +461,7 @@ class AddFoodViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private val rowAllergens = combine(
         combine(lists, extras, searchState, tab, everythingFlow) { l, e, s, t, all ->
-            ScanTargets.of(l.recents, l.favorites, l.localResults, all.foods, all.customFoods + all.myDrinks, t, e.off, s, e.refResults)
+            ScanTargets.of(l.recents, l.favorites, l.localResults, all.foods, all.customFoods + all.myDrinks + all.commonDrinks, t, e.off, s, e.refResults)
         }.distinctUntilChanged(),
         allergenRepository.observeAvoidedAllergens().distinctUntilChanged(),
         allergenRepository.observeAliases(),
@@ -663,7 +665,9 @@ class AddFoodViewModel @Inject constructor(
             pendingLog.value = PendingLog(null, label, null, macros, scan)
         } else {
             val entry = foodLogRepository.quickAdd(label, macros, slot, at)
-            messages.post(AppMessage(LogConfirmation.text(label), LogConfirmation.UNDO, logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
+            // Quick calories leaves Log food at once (onLogged), taking the meal bar with it, so this snackbar is the only
+            // confirmation and is never held back for the bar.
+            messages.post(AppMessage(LogConfirmation.text(label), LogConfirmation.UNDO) { foodLogRepository.softDelete(entry.id) })
             onLogged()
         }
     }
@@ -704,7 +708,7 @@ class AddFoodViewModel @Inject constructor(
                         servingGrams = pending.menuServingGrams,
                     ).let { entry ->
                         foodLogRepository.markOverridden(entry, note)
-                        messages.post(AppMessage(LogConfirmation.text(pending.name), LogConfirmation.UNDO, logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
+                        messages.post(AppMessage(LogConfirmation.text(pending.name), LogConfirmation.UNDO) { foodLogRepository.softDelete(entry.id) })
                     }
             }
             onLogged()
@@ -716,9 +720,11 @@ class AddFoodViewModel @Inject constructor(
     /** A drink goes through the one drink flow (hydration row and food-log row together); everything else is a food log. */
     private suspend fun logOne(food: FoodEntity, amount: Double, slot: MealSlot, at: Long, overrideNote: String? = null) {
         if (food.drinkCategory != null) {
+            val token = LogUndoToken()
             val logged = drinkRepository.log(food, amount, at, slot)
+            token.complete(LogUndoTarget.drink(logged.hydration.id, logged.foodLog?.id))
             if (overrideNote != null) logged.foodLog?.let { foodLogRepository.markOverridden(it, overrideNote) }
-            messages.post(AppMessage(LogConfirmation.text(food.name), LogConfirmation.UNDO) { drinkRepository.delete(logged.hydration.id) })
+            messages.post(AppMessage(LogConfirmation.text(food.name), LogConfirmation.UNDO) { drinkRepository.undoLog(token) })
         } else {
             val entry = foodLogRepository.logFood(food, amount, slot, at)
             if (overrideNote != null) foodLogRepository.markOverridden(entry, overrideNote)

@@ -376,9 +376,10 @@ class DrinksViewModel @Inject constructor(
             if (water != null) {
                 write(water, ml)
             } else {
+                val token = com.zeroindex.intake.domain.log.LogUndoToken()
                 val row = drinks.logOfType(com.zeroindex.intake.domain.hydration.DrinkType.WATER, ml, System.currentTimeMillis(), null)
-                val unit = settingsRepository.settings.first().volumeUnit
-                messages.post(AppMessage(com.zeroindex.intake.domain.log.LogConfirmation.text("water"), "Undo") { drinks.delete(row.id) })
+                token.complete(com.zeroindex.intake.domain.log.LogUndoTarget.water(row.id))
+                messages.post(AppMessage(com.zeroindex.intake.domain.log.LogConfirmation.text("water"), "Undo") { drinks.undoLog(token) })
             }
         }
     }
@@ -399,13 +400,15 @@ class DrinksViewModel @Inject constructor(
     }
 
     private suspend fun write(food: FoodEntity, ml: Double, overrideNote: String? = null) {
+        val token = com.zeroindex.intake.domain.log.LogUndoToken()
         val logged = drinks.log(food, ml, at = if (loggedAtMillis > 0) loggedAtMillis else clock.nowMillis(), slot = mealSlot)
+        token.complete(com.zeroindex.intake.domain.log.LogUndoTarget.drink(logged.hydration.id, logged.foodLog?.id))
         if (overrideNote != null) logged.foodLog?.let { foodLog.markOverridden(it, overrideNote) }
         messages.post(
             AppMessage(
                 text = com.zeroindex.intake.domain.log.LogConfirmation.text(food.name),
                 actionLabel = com.zeroindex.intake.domain.log.LogConfirmation.UNDO,
-                onAction = { drinks.delete(logged.hydration.id) },
+                onAction = { drinks.undoLog(token) },
             ),
         )
     }

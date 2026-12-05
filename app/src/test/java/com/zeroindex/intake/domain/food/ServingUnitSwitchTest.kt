@@ -8,9 +8,21 @@ import org.junit.Test
 class ServingUnitSwitchTest {
     @Test
     fun `a volume converts to another volume`() {
-        assertThat(ServingUnitSwitch.convert("240", MeasureUnit.MILLILITRE, MeasureUnit.TABLESPOON)).isEqualTo("16.23")
+        assertThat(ServingUnitSwitch.convert("240", MeasureUnit.MILLILITRE, MeasureUnit.TABLESPOON)).isEqualTo("16.25")
         assertThat(ServingUnitSwitch.convert("240", MeasureUnit.MILLILITRE, MeasureUnit.LITRE)).isEqualTo("0.24")
         assertThat(ServingUnitSwitch.convert("1", MeasureUnit.LITRE, MeasureUnit.MILLILITRE)).isEqualTo("1000")
+    }
+
+    @Test
+    fun `converted amounts are rounded to tidy kitchen values`() {
+        assertThat(ServingUnitSwitch.convert("240", MeasureUnit.MILLILITRE, MeasureUnit.CUP)).isEqualTo("1")
+        assertThat(ServingUnitSwitch.convert("100", MeasureUnit.MILLILITRE, MeasureUnit.TEASPOON)).isEqualTo("20.25")
+        assertThat(ServingUnitSwitch.convert("1", MeasureUnit.MILLILITRE, MeasureUnit.TEASPOON)).isEqualTo("0.25")
+        assertThat(ServingUnitSwitch.convert("240", MeasureUnit.MILLILITRE, MeasureUnit.FLUID_OUNCE)).isEqualTo("8.1")
+        assertThat(ServingUnitSwitch.convert("1", MeasureUnit.FLUID_OUNCE, MeasureUnit.MILLILITRE)).isEqualTo("30")
+        assertThat(ServingUnitSwitch.convert("1", MeasureUnit.OUNCE, MeasureUnit.GRAM)).isEqualTo("28")
+        assertThat(ServingUnitSwitch.convert("100", MeasureUnit.GRAM, MeasureUnit.OUNCE)).isEqualTo("3.53")
+        assertThat(ServingUnitSwitch.convert("500", MeasureUnit.GRAM, MeasureUnit.POUND)).isEqualTo("1.1")
     }
 
     @Test

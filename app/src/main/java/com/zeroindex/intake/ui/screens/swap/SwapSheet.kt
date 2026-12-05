@@ -412,6 +412,20 @@ internal fun NearbyCard(
                     IntakeSwitch(checked = nearby.useAi && nearby.hasKey, onCheckedChange = onToggleAi, enabled = nearby.hasKey)
                 }
             }
+            // The error card sits right under the zip field's Search button while the zip form is open, so a failed search is seen
+            // where it was started; otherwise it keeps its place below the results.
+            val errorCard: @Composable () -> Unit = {
+                nearby.error?.let {
+                    ErrorState(title = "Search did not finish", body = com.zeroindex.intake.domain.nearby.ZipLookup.withSavedNote(it)) {
+                        if (nearby.offerAiFallback) {
+                            Button(onClick = onSearchWithAi, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Search with AI instead") }
+                            Text("Runs only because you tapped it, on your own key (a cent or so).", style = MaterialTheme.typography.labelMedium)
+                        }
+                        if (nearby.errorIsAi && !nearby.hasKey) TextButton(onClick = onOpenAiSettings) { Text("Open AI settings") }
+                    }
+                }
+            }
+            val errorUnderZip = !working && !nearby.searching && useZip
             when {
                 working -> {
                     LoadingState(listOf(NearbyPipeline.summary(pipeline)))
@@ -463,6 +477,7 @@ internal fun NearbyCard(
                                 modifier = Modifier.heightIn(min = 56.dp),
                             ) { Text("Search") }
                         }
+                        errorCard()
                         Text(
                             if (zipIsFree) {
                                 "The zip code is looked up with a free place search (no key), then the free map search runs from that place. Only the zip code is sent, once, when you tap Search."
@@ -514,15 +529,7 @@ internal fun NearbyCard(
             if (!working && !nearby.searching && pipeline.stage != SearchStage.IDLE && pipeline.stage != SearchStage.FAILED) {
                 Text(NearbyPipeline.summary(pipeline), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            nearby.error?.let {
-                ErrorState(title = "Search did not finish", body = com.zeroindex.intake.domain.nearby.ZipLookup.withSavedNote(it)) {
-                    if (nearby.offerAiFallback) {
-                        Button(onClick = onSearchWithAi, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Search with AI instead") }
-                        Text("Runs only because you tapped it, on your own key (a cent or so).", style = MaterialTheme.typography.labelMedium)
-                    }
-                    if (nearby.errorIsAi && !nearby.hasKey) TextButton(onClick = onOpenAiSettings) { Text("Open AI settings") }
-                }
-            }
+            if (!errorUnderZip) errorCard()
             if (!nearby.searching) {
                 // The reason comes from the counts, so it can never contradict the summary line above it.
                 NearbyPipeline.emptyReason(pipeline)?.let { EmptyState(title = it.title, body = it.body) }
