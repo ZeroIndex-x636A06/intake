@@ -34,7 +34,7 @@ object TourIds {
     const val INSIGHTS_METRIC = "insights-metric"
 
     // You
-    const val YOU_PHOTO = "you-photo"
+    const val YOU_HEADER = "you-header"
     const val YOU_SETTINGS = "you-settings"
 
     /** The pinned top bar. Not a tour step: its bottom edge is where a scrolled target may start. */
@@ -72,8 +72,9 @@ enum class TourArea(
 enum class TryIt { WATER, FOOD, SET, WEIGH_IN }
 
 /**
- * One step. [targetId] null means a centred card over the area (nothing is spotlighted). A step with a target that cannot
- * be found falls back to a centred card too, except on Today where it is dropped (its cards are optional).
+ * One step. [targetId] null means a centred card over the area (nothing is spotlighted). Every step names a target that
+ * is always on screen, whatever the person's data (see [TourAlwaysPresent]); a step whose target still never shows after
+ * the screen has settled is dropped as a safety net.
  */
 data class TourStep(
     val area: TourArea,
@@ -95,7 +96,7 @@ object TourSteps {
             tryIt = TryIt.WATER,
         ),
         TourStep(TourArea.TODAY, TourIds.WORKOUT, "Your workout", "Your baseline week or today's workout shows up here."),
-        TourStep(TourArea.TODAY, TourIds.COACH, "One thing today", "One thing to do today. A small suggestion that changes with your week."),
+        TourStep(TourArea.TODAY, TourIds.COACH, "Next up", "Your next planned meal, today's workout and one small suggestion that changes with your week."),
         TourStep(
             TourArea.TODAY, TourIds.PILL, "Moving around",
             "Today, Food, Train, Insights. Tap one. The + in the middle logs food, water, weight and more. Your profile and Settings are behind the circle at the top right.",
@@ -123,8 +124,8 @@ object TourSteps {
             tryIt = TryIt.FOOD,
         ),
         TourStep(
-            TourArea.FOOD_PLAN, TourIds.PLAN_WEEK, "Plan: your week",
-            "Pick a week, then tap a day to see its meals. Log a planned meal in one tap.",
+            TourArea.FOOD_PLAN, TourIds.PLAN_WEEK, "Plan: your meals",
+            "This is your meal plan. With one, pick a week, tap a day to see its meals and log a planned meal in one tap. Without one, make a plan or import a file here.",
         ),
         TourStep(
             TourArea.FOOD_PLAN, TourIds.PLAN_OPTIONS, "Plan: options",
@@ -136,7 +137,7 @@ object TourSteps {
         ),
         TourStep(
             TourArea.FOOD_RECIPES, TourIds.RECIPE_MINE, "Recipes: yours",
-            "Your saved recipes live here. Tap one to open it, cook it, or log a serving.",
+            "Your saved recipes live here, with the first one below. Tap a recipe to open it, cook it, or log a serving.",
         ),
         TourStep(
             TourArea.FOOD_LIBRARY, TourIds.LIB_TEMPLATES, "Library: meal templates",
@@ -180,8 +181,8 @@ object TourSteps {
         ),
         // --- You ---
         TourStep(
-            TourArea.YOU, TourIds.YOU_PHOTO, "You",
-            "Your profile, goals and photo. Add a photo and it shows in the circle at the top right. Replay this tour from here any time.",
+            TourArea.YOU, TourIds.YOU_HEADER, "You",
+            "This is your profile: name, basics and goals. Tap the card to edit it. A photo you add below shows in the circle at the top right. Replay this tour from here any time.",
         ),
         TourStep(
             TourArea.YOU, TourIds.YOU_SETTINGS, "Settings",
@@ -191,6 +192,30 @@ object TourSteps {
 
     /** The Today part only, for tests and for a "just Today" replay. */
     val today: List<TourStep> = full.filter { it.area == TourArea.TODAY }
+}
+
+/**
+ * The targets each screen always registers, whatever the person's data or settings: a screen that has nothing to show for
+ * one (no meal plan, no recipes) puts the id on its empty-state card instead. The step count the bubble shows is then
+ * the same for everyone. The test `everyStepNamesATargetItsScreenAlwaysRegisters` holds the steps to this list.
+ */
+object TourAlwaysPresent {
+    val byArea: Map<TourArea, Set<String>> = mapOf(
+        // The water and Next up cards are shown for the length of the tour even when switched off in Settings.
+        TourArea.TODAY to setOf(TourIds.RING, TourIds.ADD_FOOD, TourIds.WATER, TourIds.WORKOUT, TourIds.COACH, TourIds.PILL),
+        TourArea.FOOD_DIARY to setOf(TourIds.FOOD_TABS, TourIds.FOOD_DAY, TourIds.FOOD_RING, TourIds.FOOD_MORE, TourIds.FOOD_ADD),
+        // The week strip with a plan, the "No meal plan yet" card without one.
+        TourArea.FOOD_PLAN to setOf(TourIds.PLAN_WEEK, TourIds.PLAN_OPTIONS),
+        // The My recipes heading, plus the first recipe card or the "No recipes yet" card.
+        TourArea.FOOD_RECIPES to setOf(TourIds.RECIPE_HUNTER, TourIds.RECIPE_MINE),
+        TourArea.FOOD_LIBRARY to setOf(TourIds.LIB_TEMPLATES, TourIds.LIB_EATING_OUT, TourIds.LIB_FOODS),
+        TourArea.TRAIN_WORKOUT to setOf(TourIds.TRAIN_TODAY, TourIds.TRAIN_OTHER, TourIds.TRAIN_CARDIO),
+        TourArea.TRAIN_EXERCISES to setOf(TourIds.TRAIN_TABS),
+        TourArea.INSIGHTS to setOf(TourIds.INSIGHTS_DAYS, TourIds.INSIGHTS_METRIC),
+        TourArea.YOU to setOf(TourIds.YOU_HEADER, TourIds.YOU_SETTINGS),
+    )
+
+    fun isAlwaysPresent(step: TourStep): Boolean = step.targetId == null || step.targetId in byArea[step.area].orEmpty()
 }
 
 object TourPlan {
@@ -253,19 +278,19 @@ object TourScrollMap {
      * The lazy item key that holds each target on the Food, Train, Insights and You screens. A screen passes its own ordered
      * list of keys to [indexOf], so an id its list does not hold gives null.
      */
-    fun itemKey(targetId: String): String? = when (targetId) {
+    fun itemKey(targetId: String, hasPlan: Boolean = true): String? = when (targetId) {
         TourIds.FOOD_DAY -> "day"
         TourIds.FOOD_RING, TourIds.FOOD_MORE -> "overview"
         TourIds.FOOD_ADD -> "meals"
         TourIds.PLAN_OPTIONS -> "head"
-        TourIds.PLAN_WEEK -> "strip"
+        TourIds.PLAN_WEEK -> if (hasPlan) "strip" else "noplan"
         TourIds.RECIPE_HUNTER -> "hunter"
         TourIds.RECIPE_MINE -> "mine-head"
         TourIds.TRAIN_TODAY -> "today"
         TourIds.TRAIN_OTHER, TourIds.TRAIN_CARDIO -> "other"
         TourIds.INSIGHTS_DAYS -> "bento"
         TourIds.INSIGHTS_METRIC -> "weight"
-        TourIds.YOU_PHOTO -> "profile-photo"
+        TourIds.YOU_HEADER -> "header"
         else -> null
     }
 

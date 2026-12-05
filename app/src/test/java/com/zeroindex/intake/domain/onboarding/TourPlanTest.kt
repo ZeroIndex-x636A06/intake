@@ -186,7 +186,7 @@ class TourPlanTest {
     @Test
     fun droppingEveryMissingStepOneByOneLeavesOnlyThePresentOnes() {
         // The overlay drops a step when its target never shows. Simulate that walk with only a few targets present.
-        val present = setOf(TourIds.RING, TourIds.FOOD_DAY, TourIds.PLAN_WEEK, TourIds.YOU_PHOTO)
+        val present = setOf(TourIds.RING, TourIds.FOOD_DAY, TourIds.PLAN_WEEK, TourIds.YOU_HEADER)
         var steps = full
         var index = 0
         val shown = mutableListOf<String?>()
@@ -202,7 +202,7 @@ class TourPlanTest {
                 index = left.index
             }
         }
-        assertEquals(listOf(TourIds.RING, TourIds.FOOD_DAY, TourIds.PLAN_WEEK, TourIds.YOU_PHOTO), shown)
+        assertEquals(listOf(TourIds.RING, TourIds.FOOD_DAY, TourIds.PLAN_WEEK, TourIds.YOU_HEADER), shown)
     }
 
     @Test
@@ -210,6 +210,32 @@ class TourPlanTest {
         val lazy = full.mapNotNull { it.targetId }.filter { it !in setOf(TourIds.FOOD_TABS, TourIds.TRAIN_TABS, TourIds.LIB_TEMPLATES, TourIds.LIB_EATING_OUT, TourIds.LIB_FOODS, TourIds.YOU_SETTINGS, TourIds.PILL) }
         lazy.filter { it !in setOf(TourIds.RING, TourIds.ADD_FOOD, TourIds.WATER, TourIds.WORKOUT, TourIds.COACH) }
             .forEach { assertNotNull("$it has no list item to scroll to", TourScrollMap.itemKey(it)) }
+    }
+
+    @Test
+    fun everyStepNamesATargetItsScreenAlwaysRegisters() {
+        // A target that depends on the person's data would be dropped for some people and the "n of N" count would change
+        // mid-tour. Each screen registers these ids whatever the data (the empty-state card stands in when there is none).
+        full.forEach { assertTrue("${it.title}: ${it.targetId} is not always present on ${it.area}", TourAlwaysPresent.isAlwaysPresent(it)) }
+    }
+
+    @Test
+    fun theAlwaysPresentListNamesOnlyRealIds() {
+        val ids = TourIds::class.java.declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String }.toSet()
+        TourAlwaysPresent.byArea.values.flatten().forEach { assertTrue("$it is not a TourIds constant", it in ids) }
+    }
+
+    @Test
+    fun theStepCountIsFixedAndEveryTargetIsUsedByOneStep() {
+        assertEquals(26, full.size)
+        val targets = full.mapNotNull { it.targetId }
+        assertEquals(targets.size, targets.toSet().size)
+    }
+
+    @Test
+    fun thePlanStepScrollsToTheNoPlanCardWhenThereIsNoPlan() {
+        assertEquals("strip", TourScrollMap.itemKey(TourIds.PLAN_WEEK, hasPlan = true))
+        assertEquals("noplan", TourScrollMap.itemKey(TourIds.PLAN_WEEK, hasPlan = false))
     }
 
     // --- Stepping --------------------------------------------------------------------------

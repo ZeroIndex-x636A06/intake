@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.zeroindex.intake.domain.onboarding.BubblePlacement
 import com.zeroindex.intake.domain.onboarding.DemoDay
 import com.zeroindex.intake.domain.onboarding.DemoPresets
+import com.zeroindex.intake.domain.onboarding.PxPoint
 import com.zeroindex.intake.domain.onboarding.PxRect
 import com.zeroindex.intake.domain.onboarding.TourArea
 import com.zeroindex.intake.domain.onboarding.TourIds
@@ -84,6 +84,7 @@ import com.zeroindex.intake.domain.onboarding.TourSettle
 import com.zeroindex.intake.domain.onboarding.TourStep
 import com.zeroindex.intake.domain.onboarding.TourSteps
 import com.zeroindex.intake.domain.onboarding.TryIt
+import com.zeroindex.intake.ui.components.AccentButton
 import com.zeroindex.intake.ui.motion.LocalReduceMotion
 import com.zeroindex.intake.ui.motion.Motion
 import com.zeroindex.intake.ui.theme.IntakeShape
@@ -120,6 +121,9 @@ interface TourScroller {
 @Stable
 class TourState {
     private val bounds = mutableStateMapOf<String, Rect>()
+
+    /** The parts of a target made of several elements (see [Modifier.tourTarget]); [bounds] holds their union. */
+    private val parts = HashMap<String, MutableMap<String, Rect>>()
     private val declared = mutableStateMapOf<Any, Set<String>>()
     private val sandbox = TourSandbox()
 
@@ -164,15 +168,27 @@ class TourState {
     /** Milliseconds since a target last registered or moved; a screen still laying out keeps this small. */
     internal fun msSinceActivity(): Long = (System.nanoTime() - lastActivityNanos) / 1_000_000L
 
-    internal fun register(id: String, rect: Rect) {
-        if (bounds[id] != rect) {
-            bounds[id] = rect
+    internal fun register(id: String, rect: Rect, part: String = "") {
+        val all = parts.getOrPut(id) { HashMap() }
+        all[part] = rect
+        val union = TourRects.union(all.values.map { PxRect(it.left, it.top, it.right, it.bottom) }) ?: return
+        val merged = Rect(union.left, union.top, union.right, union.bottom)
+        if (bounds[id] != merged) {
+            bounds[id] = merged
             lastActivityNanos = System.nanoTime()
         }
     }
 
-    internal fun unregister(id: String) {
-        bounds.remove(id)
+    internal fun unregister(id: String, part: String = "") {
+        val all = parts[id]
+        all?.remove(part)
+        if (all.isNullOrEmpty()) {
+            parts.remove(id)
+            bounds.remove(id)
+        } else {
+            val union = TourRects.union(all.values.map { PxRect(it.left, it.top, it.right, it.bottom) })!!
+            bounds[id] = Rect(union.left, union.top, union.right, union.bottom)
+        }
     }
 
     internal fun declare(owner: Any, ids: Set<String>) {
@@ -232,26 +248,39 @@ class TourState {
     }
 
     /**
-     * Brings [id] into the band between [topLimit] and [bottomLimit] with one smooth scroll, centred in the band. A card
-     * that is already fully inside the band does not move. A card that is not composed yet is reached with one
-     * animated scroll to its item, followed by (at most) one short correction. Returns false when the target never shows.
+     * Brings [id] into the band between [topLimit] and [bottomLimit] with one smooth scroll, leaving room for the bubble
+     * (see [BubblePlacement.scrollShift]). A target that already has room never moves. A card that is not composed yet is
+     * reached with one animated scroll to its item, followed by (at most) one short correction. [bubbleHeight] is the
+     * bubble's height now; the pass after the first scroll reads it again, so a wrong first guess is corrected. [pad] is how
+     * far the outline sticks out around the target. Returns false when the target never shows.
      */
-    internal suspend fun bringIntoView(id: String, topLimit: Float, bottomLimit: Float): Boolean {
+    internal suspend fun bringIntoView(
+        id: String,
+        topLimit: Float,
+        bottomLimit: Float,
+        pad: Float,
+        gap: Float,
+        bubbleHeight: () -> Float,
+    ): Boolean {
         var r = bounds[id]
         if (r == null) {
             val list = scroller
             val at = list?.indexOf(id)
             if (list == null || at == null) return false
-            // Aim a quarter of the band down from the top; the correction below centres it exactly.
+            // Aim a quarter of the band down from the top; the correction below places it exactly.
             list.scrollToItem(at, -((bottomLimit - topLimit) * 0.25f).toInt())
             r = waitForBounds(id) ?: return false
         }
         r = settleOn(id) ?: r
-        // A target inside the pinned top bar (the Settings gear) is always in view: scrolling would only move the list.
+        // The dock and the pinned top bar never scroll: a target in either is always in view.
+        if (id == TourIds.PILL) return true
         val bar = bounds[TourIds.TOP_BAR]
         if (bar != null && r.top >= bar.top && r.bottom <= bar.bottom) return true
-        val shift = TourScrollMap.shiftToCentre(r.top, r.bottom, topLimit, bottomLimit)
-        if (abs(shift) > MIN_SHIFT_PX) {
+        repeat(2) {
+            val now = bounds[id] ?: return false
+            val outline = TourRects.inflate(PxRect(now.left, now.top, now.right, now.bottom), pad)
+            val shift = BubblePlacement.scrollShift(outline, topLimit, bottomLimit, bubbleHeight(), gap)
+            if (abs(shift) <= MIN_SHIFT_PX) return true
             scroller?.scrollBy(shift)
             settleOn(id)
         }
@@ -295,15 +324,18 @@ class TourState {
 
 val LocalTourState = staticCompositionLocalOf<TourState?> { null }
 
-/** Marks this element as something the tour can point at. Does nothing outside a tour host. */
-fun Modifier.tourTarget(id: String): Modifier = composed {
+/**
+ * Marks this element as something the tour can point at. Does nothing outside a tour host. Give two or more elements the
+ * same [id] with different [part] names to point at them together: the outline covers all of them (their union).
+ */
+fun Modifier.tourTarget(id: String, part: String = ""): Modifier = composed {
     val tour = LocalTourState.current
     if (tour == null) {
         Modifier
     } else {
-        DisposableEffect(tour, id) { onDispose { tour.unregister(id) } }
+        DisposableEffect(tour, id, part) { onDispose { tour.unregister(id, part) } }
         Modifier.onGloballyPositioned { coordinates ->
-            if (coordinates.isAttached) tour.register(id, coordinates.boundsInRoot())
+            if (coordinates.isAttached) tour.register(id, coordinates.boundsInRoot(), part)
         }
     }
 }
@@ -367,6 +399,10 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
     val bottomInset = WindowInsets.systemBars.getBottom(density).toFloat()
     val edge = with(density) { 12.dp.toPx() }
     val pad = with(density) { 8.dp.toPx() }
+    val gap = with(density) { 16.dp.toPx() }
+    val margin = with(density) { 16.dp.toPx() }
+    // The bubble's current size, written by its layout and read when a step settles.
+    val metrics = remember { BubbleMetrics() }
 
     // The outline. It follows [focusId]'s live bounds on every frame, so it rides along with a scrolling list. When the step
     // changes it blends from [focusFrom] (where it was) to the live rectangle, size and position together; [progress] is that
@@ -376,11 +412,19 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
     val progress = remember { Animatable(1f) }
     var shownIndex by remember { mutableIntStateOf(-1) }
     var shownArea by remember { mutableStateOf<TourArea?>(null) }
+    // Where the bubble goes, decided once when the step's target has settled (never per frame, so it cannot flip sides while
+    // the outline moves). A target too tall to leave room for the bubble is outlined down to [clipBottom] only.
+    var settled by remember { mutableStateOf<Settled?>(null) }
+    var clipBottom by remember { mutableStateOf<Float?>(null) }
+    val clipProgress = remember { Animatable(0f) }
 
     // Read in draw and layout, never in composition: the live rectangle changes every frame during a scroll.
     val outline: () -> PxRect? = {
         val live = focusId?.let { tour.boundsOf(it) }?.let { PxRect(it.left, it.top, it.right, it.bottom) }
-        TourRects.displayed(focusFrom, live, progress.value)?.let { TourRects.inflate(it, pad) }
+        TourRects.displayed(focusFrom, live, progress.value)?.let { TourRects.inflate(it, pad) }?.let { r ->
+            val cut = clipBottom
+            if (cut == null) r else r.copy(bottom = r.bottom + (minOf(r.bottom, cut) - r.bottom) * clipProgress.value)
+        }
     }
     // An outline with no earlier one to travel from fades in instead.
     val outlineAlpha: () -> Float = { if (focusFrom == null) progress.value else 1f }
@@ -391,6 +435,8 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
             shownArea = null
             focusId = null
             focusFrom = null
+            settled = null
+            clipBottom = null
             return@LaunchedEffect
         }
         if (step == null || container == IntSize.Zero) return@LaunchedEffect
@@ -398,6 +444,7 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
         if (TourPlan.needsNavigation(shownArea, step.area)) {
             focusId = null
             focusFrom = null
+            clipBottom = null
             shownIndex = -1
             tour.navigator?.invoke(step.area)
             kotlinx.coroutines.delay(if (reduce) NAV_SETTLE_REDUCED_MS else NAV_SETTLE_MS)
@@ -407,6 +454,7 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
         if (targetId == null) {
             focusId = null
             focusFrom = null
+            clipBottom = null
             shownIndex = tour.index
             return@LaunchedEffect
         }
@@ -420,6 +468,8 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
             if (tour.boundsOf(targetId) == null) snapshotFlow { tour.boundsOf(targetId) }.first { it != null }
             focusFrom = outline()
             focusId = targetId
+            clipBottom = null
+            clipProgress.snapTo(0f)
             if (reduce) {
                 progress.snapTo(1f)
             } else {
@@ -427,7 +477,8 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
                 progress.animateTo(1f, tween(OUTLINE_MILLIS, easing = Motion.Standard))
             }
         }
-        var ok = tour.bringIntoView(targetId, topLimit, bottomLimit)
+        val bubbleHeight = { metrics.height }
+        var ok = tour.bringIntoView(targetId, topLimit, bottomLimit, pad, gap, bubbleHeight)
         // A target that is not there yet may only be slow to lay out: keep looking until the screen has settled.
         var waited = 0L
         while (!(ok && tour.boundsOf(targetId) != null) &&
@@ -435,10 +486,27 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
         ) {
             kotlinx.coroutines.delay(RETRY_MS)
             waited += RETRY_MS
-            ok = tour.bringIntoView(targetId, topLimit, bottomLimit)
+            ok = tour.bringIntoView(targetId, topLimit, bottomLimit, pad, gap, bubbleHeight)
         }
-        if (ok && tour.boundsOf(targetId) != null) {
+        val finalBounds = tour.boundsOf(targetId)
+        if (ok && finalBounds != null) {
+            // The target has settled: decide the bubble's side from here and keep it for the step.
+            val spot = BubblePlacement.decide(
+                target = TourRects.inflate(PxRect(finalBounds.left, finalBounds.top, finalBounds.right, finalBounds.bottom), pad),
+                bandTop = topLimit,
+                bandBottom = bottomLimit,
+                screenWidth = container.width.toFloat(),
+                bubbleWidth = metrics.width,
+                bubbleHeight = metrics.height,
+                gap = gap,
+                margin = margin,
+            )
+            settled = Settled(tour.index, spot, topLimit, bottomLimit)
             shownIndex = tour.index
+            if (spot.clipped) {
+                clipBottom = spot.visible.bottom
+                if (reduce) clipProgress.snapTo(1f) else clipProgress.animateTo(1f, tween(CLIP_MILLIS, easing = Motion.Standard))
+            }
         } else {
             // Still not there after the screen settled (no data, or the feature is hidden): skip the step.
             focusJob.cancel()
@@ -457,7 +525,8 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
             Scrim(outline, outlineAlpha)
             Bubble(
                 tour = tour,
-                outline = outline,
+                settled = { settled?.takeIf { it.index == tour.index } },
+                metrics = metrics,
                 ready = shownIndex == tour.index,
                 topInset = topInset,
                 bottomInset = bottomInset,
@@ -466,6 +535,7 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
     }
 }
 
+private const val CLIP_MILLIS = 200
 private const val RETRY_MS = 150L
 private const val NAV_SETTLE_MS = 450L
 private const val NAV_SETTLE_REDUCED_MS = 150L
@@ -508,10 +578,22 @@ private fun Scrim(outline: () -> PxRect?, alpha: () -> Float) {
     }
 }
 
+/** The bubble's size in pixels as last laid out. Plain fields: read by the step's coroutine, never by composition. */
+private class BubbleMetrics {
+    var width = 0f
+    var height = 0f
+    var x = Float.NaN
+    var y = Float.NaN
+}
+
+/** A step's target at rest: the bubble's side and the band it sits in, fixed for the step. */
+private class Settled(val index: Int, val spot: BubblePlacement.Spot, val bandTop: Float, val bandBottom: Float)
+
 @Composable
 private fun Bubble(
     tour: TourState,
-    outline: () -> PxRect?,
+    settled: () -> Settled?,
+    metrics: BubbleMetrics,
     ready: Boolean,
     topInset: Float,
     bottomInset: Float,
@@ -531,29 +613,42 @@ private fun Bubble(
         val placeable = card.measure(
             Constraints(maxWidth = min(maxWidth, constraints.maxWidth - 2 * margin.toInt()).coerceAtLeast(0)),
         )
-        val x: Int
-        val y: Int
-        // The card follows the same moving outline as the cut-out.
-        val spot = outline()
-        if (spot == null) {
+        metrics.width = placeable.width.toFloat()
+        metrics.height = placeable.height.toFloat()
+        val screenW = constraints.maxWidth.toFloat()
+        val screenH = constraints.maxHeight.toFloat()
+        val at = settled()
+        val step = tour.currentStep
+        val pos: PxPoint = when {
             // A step with no target: the card sits in the middle of the screen over the dimmed area.
-            x = ((constraints.maxWidth - placeable.width) / 2).coerceAtLeast(0)
-            y = ((constraints.maxHeight - placeable.height) / 2).coerceAtLeast(topInset.toInt())
-        } else {
-            val at = BubblePlacement.place(
-                target = spot,
-                screenWidth = constraints.maxWidth.toFloat(),
-                screenHeight = constraints.maxHeight.toFloat(),
+            step != null && step.targetId == null -> PxPoint(
+                ((screenW - placeable.width) / 2f).coerceAtLeast(0f),
+                ((screenH - placeable.height) / 2f).coerceAtLeast(topInset),
+            )
+            // Settled: beside, above or below the target, decided once, centred with the same side margins every time.
+            at != null -> BubblePlacement.position(
+                spot = at.spot,
+                screenWidth = screenW,
                 bubbleWidth = placeable.width.toFloat(),
                 bubbleHeight = placeable.height.toFloat(),
+                bandTop = at.bandTop,
+                bandBottom = at.bandBottom,
                 gap = gap,
                 margin = margin,
-                topInset = topInset,
-                bottomInset = bottomInset,
             )
-            x = at.x.toInt()
-            y = at.y.toInt()
+            // Travelling to a new target: the bubble waits where it was and moves once, when the outline arrives.
+            !metrics.x.isNaN() -> PxPoint(metrics.x, metrics.y)
+            else -> PxPoint(
+                BubblePlacement.centredX(screenW, placeable.width.toFloat(), margin),
+                ((screenH - placeable.height) / 2f).coerceAtLeast(topInset),
+            )
         }
+        if (at != null) {
+            metrics.x = pos.x
+            metrics.y = pos.y
+        }
+        val x = pos.x.toInt()
+        val y = pos.y.coerceAtMost((screenH - bottomInset - placeable.height).coerceAtLeast(topInset)).toInt()
         layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(x, y) }
     }
 }
@@ -654,7 +749,8 @@ private fun TryItPanel(tryIt: TryIt, demo: DemoDay, actions: TourLogActions) {
                     ) { actions.logWeighIn(kg) }
                 }
             }
-            OutlinedButton(onClick = panel.onClick, shape = IntakeShape.Button, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            // The same filled, full-contrast button as the app's other main actions: this one works, so it must not look off.
+            AccentButton(onClick = panel.onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(panel.label)
             }
             Text(
