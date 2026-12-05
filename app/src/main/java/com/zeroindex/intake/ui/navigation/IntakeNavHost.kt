@@ -644,6 +644,7 @@ fun IntakeNavHost(
                     onOpenFood = { id -> navController.navigate(Route.FoodDetail(id, args.slot, args.atMillis)) },
                     onCustomise = { id -> navController.navigate(Route.CustomDrink(id)) },
                     onCreateDrink = { navController.navigate(Route.MyFoods(newDrink = true)) },
+                    dayLine = com.zeroindex.intake.domain.nutrition.LogFoodHeader.dayText(args.atMillis)?.let { "For $it" },
                 )
             }
         }

@@ -197,8 +197,18 @@ fun LogFoodScreen(
                 ),
         ) {
             // A meal the person did not pick is named in one quiet line, with a way to change it.
-            LogFoodHeader.of(mealChosen, slotWord(mealSlot)).mealLine?.let { line ->
+            val header = LogFoodHeader.of(mealChosen, slotWord(mealSlot), loggedAtMillis)
+            header.mealLine?.let { line ->
                 MealLine(line, mealSlot, onPick = { mealSlot = it })
+            }
+            // A day that is not today is named, so a past day is never logged to by mistake.
+            header.dayLine?.let { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = IntakeSpacing.ScreenGutter, vertical = 8.dp),
+                )
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {

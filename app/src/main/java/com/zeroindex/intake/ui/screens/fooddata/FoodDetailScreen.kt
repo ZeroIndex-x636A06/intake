@@ -218,6 +218,9 @@ fun FoodDetailScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
         ) {
+            com.zeroindex.intake.domain.nutrition.LogFoodHeader.dayText(atMillis)?.let {
+                Text("For $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             // The picture (when the food has one) sits on a `soft` block with the menu at the corner.
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f)) {

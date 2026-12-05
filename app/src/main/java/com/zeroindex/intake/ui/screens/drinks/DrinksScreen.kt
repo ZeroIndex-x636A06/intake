@@ -117,6 +117,8 @@ fun DrinksScreen(
     initialQuery: String = "",
     /** Opens the form that makes a drink that is in no database (a creamer): Log food's My Foods and Drinks. Null hides the button. */
     onCreateDrink: (() -> Unit)? = null,
+    /** "For Tue, Dec 1" when the drink is for a meal on a day that is not today; null otherwise. */
+    dayLine: String? = null,
     viewModel: DrinksViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -151,6 +153,9 @@ fun DrinksScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
     ) {
+        dayLine?.let { line ->
+            item(key = "day-line") { Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         item(key = "summary") { SummaryStrip(state, unit) }
 
         // The quick sizes, always in view: one tap adds that much plain water (the same flow as any drink below).
