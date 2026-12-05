@@ -515,12 +515,12 @@ internal fun NearbyCard(
                 Text(NearbyPipeline.summary(pipeline), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             nearby.error?.let {
-                ErrorState(title = "Search did not finish", body = "$it Saved options still work.") {
+                ErrorState(title = "Search did not finish", body = com.zeroindex.intake.domain.nearby.ZipLookup.withSavedNote(it)) {
                     if (nearby.offerAiFallback) {
                         Button(onClick = onSearchWithAi, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Search with AI instead") }
                         Text("Runs only because you tapped it, on your own key (a cent or so).", style = MaterialTheme.typography.labelMedium)
                     }
-                    if (!nearby.hasKey) TextButton(onClick = onOpenAiSettings) { Text("Open AI settings") }
+                    if (nearby.errorIsAi && !nearby.hasKey) TextButton(onClick = onOpenAiSettings) { Text("Open AI settings") }
                 }
             }
             if (!nearby.searching) {

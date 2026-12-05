@@ -53,6 +53,8 @@ data class NearbyState(
     val searching: Boolean = false,
     val status: String? = null,
     val error: String? = null,
+    /** [error] came from the AI service (a missing key, a refused call), so "Open AI settings" can help. False for a lost connection or a zip code that was not found. */
+    val errorIsAi: Boolean = false,
     /** When the last search finished, UTC millis, or null if there has not been one. */
     val foundAt: Long? = null,
     val costUsd: Double? = null,
@@ -122,7 +124,7 @@ class SwapViewModel @Inject constructor(
 
     /** The map service failed and the person tapped "Search with AI instead". */
     fun searchWithAi() {
-        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, error = null, offerAiFallback = false, status = "Finding where you are…")) }
+        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, error = null, errorIsAi = false, offerAiFallback = false, status = "Finding where you are…")) }
         viewModelScope.launch {
             val area = finder.currentArea()
             if (area == null) {
@@ -175,7 +177,7 @@ class SwapViewModel @Inject constructor(
     /** "Search near me": one location fix, rounded to about a kilometre, used for this search only. */
     fun searchNearby() {
         if (host.running) return
-        _state.update { it.copy(notice = null, nearby = it.nearby.copy(error = null, status = null)) }
+        _state.update { it.copy(notice = null, nearby = it.nearby.copy(error = null, errorIsAi = false, status = null)) }
         viewModelScope.launch {
             _state.update { it.copy(nearby = it.nearby.copy(pipeline = PipelineState(stage = com.zeroindex.intake.domain.nearby.SearchStage.LOCATING))) }
             val area = finder.currentArea()
@@ -190,7 +192,7 @@ class SwapViewModel @Inject constructor(
     fun searchPostalCode(code: String) {
         val trimmed = code.trim()
         if (trimmed.length < 3) return
-        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, error = null)) }
+        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, error = null, errorIsAi = false)) }
         viewModelScope.launch { run(SearchArea.PostalCode(trimmed)) }
     }
 
@@ -208,7 +210,7 @@ class SwapViewModel @Inject constructor(
                 publish()
             }
             .onFailure { e ->
-                _state.update { it.copy(nearby = it.nearby.copy(searching = false, status = null, error = (e as? AiError)?.message ?: "The search failed.")) }
+                _state.update { it.copy(nearby = it.nearby.copy(searching = false, status = null, error = (e as? AiError)?.message ?: "The search failed.", errorIsAi = e is AiError)) }
             }
     }
 

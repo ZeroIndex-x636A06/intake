@@ -541,20 +541,19 @@ fun IntakeNavHost(
         }
         composable<Route.LogFood> { entry ->
             val args = entry.toRoute<Route.LogFood>()
-            // Links from before Drinks and My Foods and Drinks had their own screens still land in the right place.
-            val redirected = args.mode == "DRINKS" || args.mode == "MY_FOODS"
-            if (redirected) {
-                androidx.compose.runtime.LaunchedEffect(entry) {
-                    if (args.mode == "DRINKS") {
-                        navController.navigate(Route.Drinks) { popUpTo<Route.LogFood> { inclusive = true } }
-                    } else {
-                        navController.navigate(Route.MyFoods()) { popUpTo<Route.LogFood> { inclusive = true } }
+            val slot = args.slot?.let { n -> MealSlot.entries.firstOrNull { it.name == n } } ?: defaultMealSlot(java.time.LocalTime.now().hour)
+            // The title says the meal when the person picked it; otherwise the screen offers "Change" (LogFoodHeader).
+            PushedScreen(com.zeroindex.intake.domain.nutrition.LogFoodHeader.of(args.mealChosen, slotWord(slot)).title, back) { pad ->
+                // Links from before Drinks and My Foods and Drinks had their own screens still land in the right place.
+                if (args.mode == "DRINKS" || args.mode == "MY_FOODS") {
+                    androidx.compose.runtime.LaunchedEffect(entry) {
+                        if (args.mode == "DRINKS") {
+                            navController.navigate(Route.Drinks) { popUpTo<Route.LogFood> { inclusive = true } }
+                        } else {
+                            navController.navigate(Route.MyFoods()) { popUpTo<Route.LogFood> { inclusive = true } }
+                        }
                     }
-                }
-            } else {
-                val slot = args.slot?.let { n -> MealSlot.entries.firstOrNull { it.name == n } } ?: defaultMealSlot(java.time.LocalTime.now().hour)
-                // The title says the meal when the person picked it; otherwise the screen offers "Change" (LogFoodHeader).
-                PushedScreen(com.zeroindex.intake.domain.nutrition.LogFoodHeader.of(args.mealChosen, slotWord(slot)).title, back) { pad ->
+                } else {
                     // The time to log at: the one the caller passed (Today's selected day), else now, fixed for this visit.
                     val at = remember(entry) { if (args.atMillis > 0) args.atMillis else System.currentTimeMillis() }
                     LogFoodScreen(

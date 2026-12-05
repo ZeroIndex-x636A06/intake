@@ -188,7 +188,7 @@ class HealthierNearbyViewModel @Inject constructor(
 
     /** The map service failed and the person tapped "Search with AI instead". */
     fun searchWithAi() {
-        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, error = null, offerAiFallback = false, status = "Finding where you are…")) }
+        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, error = null, errorIsAi = false, offerAiFallback = false, status = "Finding where you are…")) }
         viewModelScope.launch {
             val area = finder.currentArea()
             if (area == null) {
@@ -218,7 +218,7 @@ class HealthierNearbyViewModel @Inject constructor(
     /** One location fix, rounded to about a kilometre, used for this search only. */
     fun searchNearby() {
         if (results.state.value.running) return
-        _state.update { it.copy(notice = null, nearby = it.nearby.copy(error = null, status = null)) }
+        _state.update { it.copy(notice = null, nearby = it.nearby.copy(error = null, errorIsAi = false, status = null)) }
         viewModelScope.launch {
             _state.update { it.copy(nearby = it.nearby.copy(pipeline = PipelineState(stage = SearchStage.LOCATING))) }
             val area = finder.currentArea()
@@ -237,7 +237,7 @@ class HealthierNearbyViewModel @Inject constructor(
     fun searchPostalCode(code: String) {
         val trimmed = code.trim()
         if (trimmed.length < 3 || results.state.value.running) return
-        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, status = "Looking up that zip code…", error = null)) }
+        _state.update { it.copy(notice = null, nearby = it.nearby.copy(searching = true, status = "Looking up that zip code…", error = null, errorIsAi = false)) }
         viewModelScope.launch {
             val (outcome, places) = weather.geocodeWithOutcome(trimmed)
             val place = places.firstOrNull()
@@ -268,7 +268,7 @@ class HealthierNearbyViewModel @Inject constructor(
                 }
             }
             .onFailure { e ->
-                _state.update { it.copy(nearby = it.nearby.copy(searching = false, status = null, error = (e as? AiError)?.message ?: "The search failed.")) }
+                _state.update { it.copy(nearby = it.nearby.copy(searching = false, status = null, error = (e as? AiError)?.message ?: "The search failed.", errorIsAi = e is AiError)) }
             }
     }
 

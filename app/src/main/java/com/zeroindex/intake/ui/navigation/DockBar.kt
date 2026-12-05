@@ -65,20 +65,23 @@ internal fun dockColors(): DockColors {
 /** Dock fill over a blurred backdrop: the dock colour at this alpha, so the frosted content shows through. */
 private const val FrostedAlpha = 0.72f
 
-/** Fill where blur is not available (below API 31): nearly opaque, so text scrolling behind it does not show through. */
-private const val FallbackAlpha = 0.98f
+/**
+ * Fill where blur is not available (below API 31): fully opaque. At 0.98 the bar still let 2% of what is behind it through,
+ * which is enough for dark text on the light page to read as a ghost over the near-black bar (QA pass 33).
+ */
+private const val FallbackAlpha = 1f
 
 /**
  * The dock surface: the `dock` colour, or, with a [hazeState] (the screen content is its source), a frosted version of it. The
- * blur needs API 31; below that Haze is skipped and the bar is [FallbackAlpha] of the same colour.
+ * blur needs API 31; below that Haze is skipped and the bar is the plain opaque colour.
  */
 internal fun Modifier.dockSurface(container: Color, hazeState: HazeState?): Modifier =
     if (hazeState == null) {
         background(container, IntakeShape.Pill)
     } else if (Build.VERSION.SDK_INT < 31) {
         // Haze would use its RenderScript path here, which applies the frosted tint (not fallbackTint) and left text readable
-        // through the bar on API 30. Skip it: a plain nearly opaque fill.
-        background(container.copy(alpha = FallbackAlpha), IntakeShape.Pill)
+        // through the bar on API 30. Skip it: a plain opaque fill.
+        background(container, IntakeShape.Pill)
     } else {
         clip(IntakeShape.Pill).hazeEffect(
             state = hazeState,

@@ -26,4 +26,11 @@ class ZipLookupTest {
         assertThat(o).isEqualTo(ZipLookupOutcome.FOUND)
         assertThat(ZipLookup.message(o)).isNull()
     }
+
+    @Test
+    fun `the saved options note is said once`() {
+        val offline = ZipLookup.message(ZipLookupOutcome.NO_CONNECTION)!!
+        assertThat(ZipLookup.withSavedNote(offline).split("Saved options still work.").size - 1).isEqualTo(1)
+        assertThat(ZipLookup.withSavedNote("Could not get a location fix.")).isEqualTo("Could not get a location fix. Saved options still work.")
+    }
 }
