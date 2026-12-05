@@ -26,6 +26,7 @@ Watch for:
 
 ## Week 1: Chicken and rice bowls
 Protein: chicken
+At: 6:30pm
 Servings: 4
 Time: 35 min
 

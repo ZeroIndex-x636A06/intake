@@ -2,6 +2,16 @@
 
 package com.zeroindex.intake.ui.screens.recipe
 
+import com.zeroindex.intake.domain.food.ServingDisplay
+import com.zeroindex.intake.domain.units.MeasureConverter
+import com.zeroindex.intake.domain.units.MeasureUnit
+import com.zeroindex.intake.domain.units.Measured
+import com.zeroindex.intake.ui.components.UnitChips
+import com.zeroindex.intake.ui.components.IntakeChip
+import com.zeroindex.intake.ui.components.ChipTone
+import com.zeroindex.intake.ui.components.LineButton
+import com.zeroindex.intake.ui.theme.IntakeSpacing
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,10 +31,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -41,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,10 +66,8 @@ import com.zeroindex.intake.domain.recipe.PageNutrition
 import com.zeroindex.intake.domain.recipe.RecipeEditing
 import com.zeroindex.intake.ui.allergen.CheckLabelChip
 import com.zeroindex.intake.ui.components.IntakeCard
-import com.zeroindex.intake.ui.components.PillTone
 import com.zeroindex.intake.ui.components.SandNote
-import com.zeroindex.intake.ui.components.StatusPill
-import com.zeroindex.intake.ui.components.SubHead
+import com.zeroindex.intake.ui.components.SubCopy
 import com.zeroindex.intake.ui.theme.IntakeShape
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -100,11 +108,26 @@ class RecipeEditorViewModel @Inject constructor(
     private var nextKey = 0
     private var started = false
 
+    /** What the person edits, as it stood when the editor opened: [hasUnsavedChanges] compares against it. */
+    private var baseline: List<Any?>? = null
+
+    private fun editable(s: EditorState): List<Any?> = listOf(s.name, s.servings, s.minutes, s.stepsText, s.ingredients, s.notes)
+
+    private fun markBaseline() { baseline = editable(_state.value) }
+
+    /** True when the editor holds typed changes that are not saved, so leaving needs a "Discard changes?" answer. */
+    fun hasUnsavedChanges(): Boolean {
+        val s = _state.value
+        val base = baseline ?: return false
+        return s.savedId == null && editable(s) != base
+    }
+
     fun start(recipeId: String?) {
         if (started) return
         started = true
         if (recipeId == null) {
             _state.update { it.copy(loaded = true) }
+            markBaseline()
             return
         }
         viewModelScope.launch {
@@ -131,6 +154,7 @@ class RecipeEditorViewModel @Inject constructor(
                     notes = r.notes.orEmpty(),
                 )
             }
+            markBaseline()
             rescan()
         }
     }
@@ -198,6 +222,27 @@ class RecipeEditorViewModel @Inject constructor(
     fun clearError() = _state.update { it.copy(error = null) }
 }
 
+/**
+ * Back from the recipe editor, from the system back and the top bar alike. With typed changes that are not saved it asks
+ * "Discard changes?" first (Keep editing or Discard); with none it leaves at once. Returns the back action to give the top bar.
+ */
+@Composable
+fun rememberRecipeEditorBack(viewModel: RecipeEditorViewModel, onLeave: () -> Unit): () -> Unit {
+    var asking by remember { mutableStateOf(false) }
+    val back: () -> Unit = { if (viewModel.hasUnsavedChanges()) asking = true else onLeave() }
+    BackHandler { back() }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Discard changes?") },
+            text = { Text("This recipe has changes that are not saved.") },
+            confirmButton = { TextButton(onClick = { asking = false; onLeave() }) { Text("Discard") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep editing") } },
+        )
+    }
+    return back
+}
+
 @Composable
 fun RecipeEditorScreen(
     recipeId: String?,
@@ -217,10 +262,10 @@ fun RecipeEditorScreen(
     val macros = RecipeEditing.macros(state.ingredients, servings)
 
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(contentPadding).padding(horizontal = 16.dp),
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(contentPadding).padding(horizontal = IntakeSpacing.ScreenGutter),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SubHead(if (state.id == null) "New recipe" else "Edit recipe", "Add the ingredients and steps. Nothing is filled in for you.")
+        SubCopy("Add the ingredients and steps. Nothing is filled in for you.")
         OutlinedTextField(state.name, viewModel::setName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -250,14 +295,14 @@ fun RecipeEditorScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { adding = true }, shape = IntakeShape.Button,
+            LineButton(
+                onClick = { adding = true },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) { Text("Add ingredients") }
         }
 
         MacroSummary(macros, servings, state.carried)
-        AllergenChips(state.scan)
+        AllergenChips(state.scan, ingredientLineCount = state.ingredients.size, readLineCount = state.ingredients.count { it.allergenTags.isNotBlank() })
 
         OutlinedTextField(
             state.stepsText, viewModel::setSteps,
@@ -270,7 +315,7 @@ fun RecipeEditorScreen(
 
         state.error?.let { SandNote(it) }
         Button(
-            onClick = viewModel::save, shape = IntakeShape.Button,
+            onClick = viewModel::save,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         ) { Text(if (state.id == null) "Save recipe" else "Save changes") }
         Spacer(Modifier.height(24.dp))
@@ -294,7 +339,9 @@ private fun IngredientRow(d: IngredientDraft, onEdit: () -> Unit, onRemove: () -
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(d.line, style = MaterialTheme.typography.bodyMedium)
             Text(
-                if (d.hasNutrition) "Counted in the macros" else "Not counted: needs grams and macros per 100 g",
+                (d.notCountedReason ?: "Counted in the macros") +
+                    // An amount entered in another unit shows the grams the maths used ("about" when the density is not known).
+                    (d.grams?.takeIf { d.enteredText != null && it > 0.0 }?.let { " · ${if (d.approximate) "about " else ""}${it.roundToInt()} g" } ?: ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -350,12 +397,20 @@ internal fun MacroSummary(
 
 /** The local engine's verdict for the ingredients, as chips. Never softened by anything on the page. */
 @Composable
-internal fun AllergenChips(scan: AllergenScanResult) {
+internal fun AllergenChips(scan: AllergenScanResult, ingredientLineCount: Int = 1, readLineCount: Int = 0) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when {
-            scan.contains.isNotEmpty() -> StatusPill("Contains ${scan.contains.map { it.matchedTerm }.distinct().joinToString()}", tone = PillTone.Bad)
-            scan.mayContain.isNotEmpty() -> StatusPill("May contain ${scan.mayContain.map { it.matchedTerm }.distinct().joinToString()}", tone = PillTone.Wait)
-            scan.checkLabel.isEmpty() -> StatusPill("Passed allergen check")
+            scan.contains.isNotEmpty() -> IntakeChip("Contains ${com.zeroindex.intake.domain.allergen.ChipWords.ingredientTerms(scan.contains)}", tone = ChipTone.Bad)
+            scan.mayContain.isNotEmpty() -> IntakeChip("May contain ${com.zeroindex.intake.domain.allergen.ChipWords.allergenNames(scan.mayContain)}", tone = ChipTone.Warn)
+            // Nothing with no ingredient data reads as passed: an empty recipe says only the name was checked.
+            scan.checkLabel.isEmpty() -> {
+                val basis = com.zeroindex.intake.domain.allergen.AllergenEvidence.recipeClearBasis(ingredientLineCount, readLineCount)
+                if (basis.isCaution) {
+                    com.zeroindex.intake.ui.allergen.AllergenChip(com.zeroindex.intake.domain.swap.SwapAllergen.CHECK_LABEL, label = basis.chipText)
+                } else {
+                    IntakeChip(com.zeroindex.intake.domain.allergen.AllergenEvidence.ClearBasis.LABEL_READ.chipText, tone = ChipTone.Ok, icon = com.zeroindex.intake.ui.theme.IntakeIcons.Check)
+                }
+            }
         }
         scan.checkLabel.distinctBy { it.matchedTerm }.take(6).forEach { CheckLabelChip(it.reason) }
         if (scan.contains.isNotEmpty() || scan.mayContain.isNotEmpty()) {
@@ -384,9 +439,10 @@ private fun IngredientSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
             Text(if (initial == null) "Add ingredients" else "Edit ingredient", style = MaterialTheme.typography.titleMedium)
-            PrimaryTabRow(selectedTabIndex = tab) {
-                listOf("From my foods", "Type it", "Paste a list").forEachIndexed { i, label ->
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label, maxLines = 1) })
+            // Scrollable, so "From my foods" is never cut to "From my" on a narrow sheet.
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
+                listOf("From my foods and drinks", "Type it", "Paste a list").forEachIndexed { i, label ->
+                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label, maxLines = 1, softWrap = false) })
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -407,7 +463,7 @@ private fun IngredientSheet(
                     )
                     OutlinedTextField(text, { text = it }, minLines = 5, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                     Button(
-                        onClick = { onPasteLines(text, groupOrNull) }, enabled = text.isNotBlank(), shape = IntakeShape.Button,
+                        onClick = { onPasteLines(text, groupOrNull) }, enabled = text.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
                     ) { Text("Add these") }
                 }
@@ -417,40 +473,88 @@ private fun IngredientSheet(
     }
 }
 
+/** The amount of an ingredient typed in any unit: the number, the unit chips and what it comes to in grams (marked "about" for a volume with no known density). */
+@Composable
+private fun AmountInput(
+    amountText: String,
+    onAmount: (String) -> Unit,
+    unit: MeasureUnit,
+    onUnit: (MeasureUnit) -> Unit,
+    options: List<MeasureUnit>,
+    foodName: String?,
+    measured: Measured?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            amountText, { onAmount(it.filter { c -> c.isDigit() || c == '.' }) },
+            label = { Text(if (foodName != null) "Amount of $foodName (${unit.label})" else "Amount (${unit.label})") },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+        )
+        UnitChips(options = options, selected = unit, onSelect = onUnit)
+        measured?.let {
+            Text(
+                (if (it.approximate) "About " else "") + "${it.grams.roundToInt()} g" +
+                    if (it.approximate) " (water's density: this food's own is not known)" else "",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun PickFood(initial: IngredientDraft?, newKey: () -> String, search: suspend (String) -> List<FoodEntity>, onSave: (IngredientDraft) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<FoodEntity>>(emptyList()) }
     var chosen by remember { mutableStateOf<FoodEntity?>(null) }
-    var grams by remember { mutableStateOf(initial?.grams?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()) }
+    // Any unit: the entered amount and unit are kept for display, the grams (below) are what the nutrition uses.
+    var unit by remember { mutableStateOf(MeasureUnit.fromStored(initial?.enteredUnit) ?: MeasureUnit.GRAM) }
+    var amountText by remember {
+        mutableStateOf(
+            (initial?.enteredAmount?.takeIf { initial.enteredUnit != null } ?: initial?.grams)?.let { MeasureConverter.number(it) }.orEmpty(),
+        )
+    }
     LaunchedEffect(query) { results = search(query) }
-    OutlinedTextField(query, { query = it }, label = { Text("Search foods") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(query, { query = it }, label = { Text("Search foods and drinks") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     results.take(12).forEach { f ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { chosen = f; if (grams.isBlank()) grams = f.servingSizeGrams.roundToInt().toString() }, verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable {
+                chosen = f
+                if (amountText.isBlank()) { unit = MeasureUnit.GRAM; amountText = f.servingSizeGrams.roundToInt().toString() }
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.bodyMedium)
-                Text("${f.kcalPer100g.roundToInt()} kcal per 100 g", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${f.kcalPer100g.roundToInt()} kcal per 100 ${if (f.drinkCategory != null) "ml" else "g"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (chosen?.id == f.id) Text("Picked", style = MaterialTheme.typography.labelMedium)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
     chosen?.let { f ->
-        OutlinedTextField(
-            grams, { grams = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Grams of ${f.name}") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
+        val density = MeasureConverter.densityOfFood(f.servingLabel, f.servingSizeGrams, f.drinkCategory != null)
+        val pieceGrams = MeasureConverter.pieceGramsFromServing(ServingDisplay.counted(f.servingLabel)?.count, f.servingSizeGrams)
+        val options = MeasureUnit.offered(hasPiece = pieceGrams != null, hasServing = true)
+        // A unit the newly picked food cannot use (piece of a food with no count) falls back to grams.
+        val usable = if (unit in options) unit else MeasureUnit.GRAM
+        val typed = amountText.toDoubleOrNull()
+        val measured = typed?.let { MeasureConverter.toGrams(it, usable, density, pieceGrams, f.servingSizeGrams) }
+        AmountInput(amountText, { amountText = it }, usable, { unit = it }, options, f.name, measured, Modifier.padding(top = 8.dp))
         Button(
             onClick = {
                 onSave(
                     IngredientDraft(
-                        key = initial?.key ?: newKey(), name = f.name, foodId = f.id, grams = grams.toDoubleOrNull(),
+                        key = initial?.key ?: newKey(), name = f.name, foodId = f.id, grams = measured?.grams,
                         kcalPer100g = f.kcalPer100g, proteinPer100g = f.proteinPer100g, carbsPer100g = f.carbsPer100g,
                         fatPer100g = f.fatPer100g, allergenTags = f.allergenTags,
+                        // A gram amount stays plain grams; any other unit is kept as entered.
+                        enteredAmount = typed?.takeIf { usable != MeasureUnit.GRAM }, enteredUnit = usable.name.takeIf { usable != MeasureUnit.GRAM },
+                        approximate = measured?.approximate == true,
                     ),
                 )
             },
-            enabled = (grams.toDoubleOrNull() ?: 0.0) > 0.0, shape = IntakeShape.Button,
+            enabled = measured != null,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
         ) { Text("Add") }
     }
@@ -460,21 +564,29 @@ private fun PickFood(initial: IngredientDraft?, newKey: () -> String, search: su
 private fun TypedIngredient(initial: IngredientDraft?, newKey: () -> String, onSave: (IngredientDraft) -> Unit) {
     fun fmt(v: Double?) = v?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    var qty by remember { mutableStateOf(initial?.quantityText.orEmpty()) }
-    var grams by remember { mutableStateOf(fmt(initial?.grams)) }
+    // The unit chips cover every weight and volume; "as written" is only for a count word the chips do not have ("2 cloves").
+    var qty by remember { mutableStateOf(if (initial?.enteredUnit == null) initial?.quantityText.orEmpty() else "") }
+    var unit by remember { mutableStateOf(MeasureUnit.fromStored(initial?.enteredUnit) ?: MeasureUnit.GRAM) }
+    var amountText by remember {
+        mutableStateOf((initial?.enteredAmount?.takeIf { initial.enteredUnit != null } ?: initial?.grams)?.let { MeasureConverter.number(it) }.orEmpty())
+    }
     var kcal by remember { mutableStateOf(fmt(initial?.kcalPer100g)) }
     var protein by remember { mutableStateOf(fmt(initial?.proteinPer100g)) }
     var carbs by remember { mutableStateOf(fmt(initial?.carbsPer100g)) }
     var fat by remember { mutableStateOf(fmt(initial?.fatPer100g)) }
     val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
     fun clean(s: String) = s.filter { it.isDigit() || it == '.' }
+    // No food is matched here, so a volume has no density of its own: water's is used and marked approximate.
+    val typed = amountText.toDoubleOrNull()
+    val measured = typed?.let { MeasureConverter.toGrams(it, unit) }
     OutlinedTextField(name, { name = it }, label = { Text("Ingredient") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-        OutlinedTextField(qty, { qty = it }, label = { Text("Amount as written") }, singleLine = true, modifier = Modifier.weight(1f))
-        OutlinedTextField(grams, { grams = clean(it) }, label = { Text("Grams") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
-    }
+    AmountInput(amountText, { amountText = it }, unit, { unit = it }, MeasureUnit.COMMON, null, measured, Modifier.padding(top = 6.dp))
+    OutlinedTextField(
+        qty, { qty = it }, label = { Text("Or as written, e.g. 2 cloves (optional)") }, singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+    )
     Text(
-        "Optional: macros per 100 g. With grams and all four, this ingredient counts in the totals.",
+        "Optional: macros per 100 g. With an amount and all four, this ingredient counts in the totals.",
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -488,14 +600,15 @@ private fun TypedIngredient(initial: IngredientDraft?, newKey: () -> String, onS
             onSave(
                 IngredientDraft(
                     key = initial?.key ?: newKey(), name = name.trim(), foodId = null, quantityText = qty.trim(),
-                    grams = grams.toDoubleOrNull(), kcalPer100g = kcal.toDoubleOrNull(), proteinPer100g = protein.toDoubleOrNull(),
+                    grams = measured?.grams, kcalPer100g = kcal.toDoubleOrNull(), proteinPer100g = protein.toDoubleOrNull(),
                     carbsPer100g = carbs.toDoubleOrNull(), fatPer100g = fat.toDoubleOrNull(),
+                    enteredAmount = typed?.takeIf { unit != MeasureUnit.GRAM }, enteredUnit = unit.name.takeIf { typed != null && unit != MeasureUnit.GRAM },
+                    approximate = measured?.approximate == true,
                 ),
             )
         },
         enabled = name.isNotBlank() && (kcal.toDoubleOrNull() ?: 0.0) <= 900.0 &&
             ((protein.toDoubleOrNull() ?: 0.0) + (carbs.toDoubleOrNull() ?: 0.0) + (fat.toDoubleOrNull() ?: 0.0)) <= 100.5,
-        shape = IntakeShape.Button,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
     ) { Text(if (initial == null) "Add" else "Save") }
 }

@@ -10,10 +10,14 @@ import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.data.training.ExerciseFilter
 import com.zeroindex.intake.data.training.ExerciseHistory
 import com.zeroindex.intake.data.training.ExerciseHistoryCalc
+import com.zeroindex.intake.domain.training.SubmitGate
+import com.zeroindex.intake.domain.training.SwapRanking
 import com.zeroindex.intake.domain.units.WeightUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +33,8 @@ data class ExerciseBrowseState(
     val muscle: String? = null,
     val equipment: String? = null,
     val showHidden: Boolean = false,
+    /** The "My equipment" chip: only exercises you can do with what you own (Settings > Training). */
+    val myEquipment: Boolean = false,
     val equipmentOptions: List<String> = emptyList(),
     val weightUnit: WeightUnit = WeightUnit.KILOGRAMS,
 )
@@ -48,6 +54,7 @@ class ExerciseLibraryViewModel @Inject constructor(
     private val muscle = MutableStateFlow<String?>(null)
     private val equipment = MutableStateFlow<String?>(null)
     private val showHidden = MutableStateFlow(false)
+    private val myEquipment = MutableStateFlow(false)
 
     private val source: Flow<List<ExerciseEntity>> = combine(
         repository.observeExercises(),
@@ -58,14 +65,18 @@ class ExerciseLibraryViewModel @Inject constructor(
     val state: StateFlow<ExerciseBrowseState> = combine(
         source,
         repository.observeExercises(),
-        combine(query, muscle, equipment, showHidden) { q, m, e, h -> arrayOf<Any?>(q, m, e, h) },
+        combine(query, muscle, equipment, showHidden, myEquipment) { q, m, e, h, mine -> arrayOf<Any?>(q, m, e, h, mine) },
         settingsRepository.settings,
     ) { list, visible, filters, settings ->
         val q = filters[0] as String
         val m = filters[1] as String?
         val e = filters[2] as String?
+        val mine = filters[4] as Boolean
+        val owned = settings.profile.equipment
+        val ownedItems = settings.profile.effectiveEquipmentItems
         ExerciseBrowseState(
-            shown = ExerciseFilter.apply(list, q, m, e),
+            shown = ExerciseFilter.apply(list, q, m, e).filter { !mine || SwapRanking.owns(it.name, it.equipment, owned, ownedItems) },
+            myEquipment = mine,
             total = visible.size,
             query = q,
             muscle = m,
@@ -74,7 +85,11 @@ class ExerciseLibraryViewModel @Inject constructor(
             equipmentOptions = ExerciseFilter.equipmentOf(visible),
             weightUnit = settings.weightUnit,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExerciseBrowseState())
+    }
+        // Filtering and sorting the whole catalog is not UI work: after a save the library re-emits several times, and doing it
+        // on the main thread was part of the stall while the exercise was being added.
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExerciseBrowseState())
 
     init {
         // An empty or short library makes every builder useless, so top it up once.
@@ -85,10 +100,17 @@ class ExerciseLibraryViewModel @Inject constructor(
     fun setMuscle(value: String?) { muscle.value = value }
     fun setEquipment(value: String?) { equipment.value = value }
     fun setShowHidden(value: Boolean) { showHidden.value = value }
+    fun setMyEquipment(value: Boolean) { myEquipment.value = value }
 
-    /** Adds a custom exercise from the form. */
-    fun add(form: ExerciseForm, onAdded: (ExerciseEntity) -> Unit = {}) = viewModelScope.launch {
-        onAdded(
+    private val saveGate = SubmitGate()
+
+    /**
+     * Adds a custom exercise from the form. One save at a time: a second call while one is running is ignored, so a double tap
+     * cannot create two exercises. [onFinished] runs when the save ends, worked or not (the form uses it to stop its spinner).
+     */
+    fun add(form: ExerciseForm, onFinished: () -> Unit = {}, onAdded: (ExerciseEntity) -> Unit = {}) = viewModelScope.launch {
+        if (!saveGate.tryEnter()) return@launch
+        val created = try {
             repository.createExercise(
                 name = form.name.trim(),
                 primaryMuscle = form.primaryMuscle.trim().lowercase(),
@@ -98,13 +120,22 @@ class ExerciseLibraryViewModel @Inject constructor(
                 secondaryMuscles = form.secondaryMuscles.joinToString(","),
                 howTo = form.howTo,
                 photoPath = form.photoPath,
-            ),
-        )
+            )
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        } finally {
+            saveGate.leave()
+            onFinished()
+        }
+        if (created != null) onAdded(created)
     }
 
     /** Applies the form to an existing custom exercise. */
-    fun update(existing: ExerciseEntity, form: ExerciseForm) = viewModelScope.launch {
-        repository.updateExercise(
+    fun update(existing: ExerciseEntity, form: ExerciseForm, onFinished: () -> Unit = {}) = viewModelScope.launch {
+        if (!saveGate.tryEnter()) return@launch
+        try {
+            repository.updateExercise(
             existing.copy(
                 name = form.name.trim(),
                 primaryMuscle = form.primaryMuscle.trim().lowercase(),
@@ -115,7 +146,11 @@ class ExerciseLibraryViewModel @Inject constructor(
                 notes = form.howTo?.trim()?.ifBlank { null },
                 photoPath = form.photoPath,
             ),
-        )
+            )
+        } finally {
+            saveGate.leave()
+            onFinished()
+        }
     }
 
     /**

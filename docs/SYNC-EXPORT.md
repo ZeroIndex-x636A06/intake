@@ -21,6 +21,10 @@ after first use), **only while sync is not paired**, and only if the switch in S
 If you do not use sync, a file export is your backup. If you do, the server holds a copy: back up the server's database file
 too (see `server/README.md`).
 
+## Cardio
+
+Cardio sessions (`cardio_session`: runs, walks, rides and so on, with distance in metres, heart rate and the Health Connect id) are a normal table, so they are in the JSON export, the import preview and device sync like workouts, soft-deleted rows included. A strength workout's Health Connect link is a column on `workout_session`.
+
 ## Files are not in a JSON export
 
 Backups, exports and sync carry table rows and settings, never files. That includes:
@@ -30,6 +34,7 @@ Backups, exports and sync carry table rows and settings, never files. That inclu
   The JSON format cannot carry image files, so they are **not in the JSON export**. If you turn on *Include progress
   photos in the export* (off by default) a second button, *Save photo files (zip)*, writes the image files into a zip.
   The images are never synced or uploaded. On another device a synced photo row shows a placeholder.
+  The **profile photo** (a centre-cropped square in app-private `files/profile/avatar.jpg`) is not in the database or the sync; it is added to the same zip as `profile-photo.jpg` under the same switch.
 
 ## Settings travel with exports
 
@@ -57,3 +62,15 @@ device sync**; they travel only with exports.
 ## Restoring
 
 Settings > Sync and export > Import a backup, pick the `.intake` (or `.json`) file, enter the passphrase if it asks.
+
+The passphrase step and the reading of the file run in the background with a "Please wait" spinner, so the app stays
+responsive (the key derivation is slow on purpose). A wrong passphrase asks again; it never crashes. A file that cannot be
+imported gives a plain sentence (cut off or damaged, not an Intake backup, from a newer version of the app, or which field of
+which table is damaged), never raw parser text. Nothing is written when an import fails.
+
+**Settings are never replaced silently.** The preview compares each setting in the file with this phone's current value
+and lists only the ones that differ ("Settings: units, targets (N differ from this phone)"). Below it is a checkbox,
+"Replace these settings with the backup's", on by default so a reinstall restores your preferences, and one tap to turn
+off. Only the listed differences are written, and only while the box is ticked. If the preview shows no setting
+differences, no setting changes; untick the box and the rows merge while every setting stays as it is. Rows keep their own
+rule: the later change wins, nothing is deleted. The logic is `PortableSettings.changes`.

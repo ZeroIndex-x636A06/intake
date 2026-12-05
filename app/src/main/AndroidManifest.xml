@@ -23,10 +23,14 @@
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
     <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS" />
+    <!-- Without this an app only sees Health Connect data from the 30 days before it was first allowed. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <uses-permission android:name="android.permission.health.WRITE_NUTRITION" />
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
     <uses-permission android:name="android.permission.health.WRITE_HYDRATION" />
@@ -43,6 +47,11 @@
     <!-- Cook mode's step timers can run longer than a short service allows. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Long background tasks (menu import, export and import, downloads) run as expedited work with a foreground
+         service of type dataSync and a progress notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Android 16: lets a running task and the active workout ask to be a promoted "live update". Off by the person: ordinary notification. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -67,6 +76,7 @@
             android:label="@string/app_name"
             android:theme="@style/Theme.Intake"
             android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -82,6 +92,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="intake" android:host="log-template" />
             </intent-filter>
+            <!-- A tag the phone's NFC stack does not read as NDEF (some NTAG cards) still arrives here as a plain
+                 Ultralight tag; the app reads it itself. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.TECH_DISCOVERED" />
+            </intent-filter>
+            <meta-data android:name="android.nfc.action.TECH_DISCOVERED" android:resource="@xml/nfc_tech_filter" />
         </activity>
 
         <!-- Android 14+: the system's "why does this app use health data" link. -->
@@ -99,7 +115,35 @@
         <service
             android:name=".timer.TimerService"
             android:exported="false"
-            android:foregroundServiceType="shortService" />
+            android:foregroundServiceType="specialUse">
+            <!-- Holds the workout's notification for the whole session (a shortService ends after about three minutes; "health"
+                 needs a body-sensor or activity-recognition permission the app does not ask for). -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="active_workout_session_notification_and_rest_timer" />
+        </service>
+
+        <!-- Cook-mode step timers: counting down can outlast a shortService's three minutes, so specialUse. -->
+        <service
+            android:name=".timer.CookTimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="cook_mode_step_timers" />
+        </service>
+
+        <!-- WorkManager's own foreground service, declared with the dataSync type the background tasks use. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge"
+            tools:replace="android:foregroundServiceType"
+            xmlns:tools="http://schemas.android.com/tools" />
+        <!-- The Retry button of a failed background task's notification. -->
+        <receiver android:name=".data.task.TaskActionReceiver" android:exported="false" />
+        <receiver android:name=".timer.WorkoutLiveActionReceiver" android:exported="false" />
 
         <!-- WorkManager is initialised through Hilt rather than on startup. -->
         <provider
@@ -130,6 +174,11 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/intake/workout/logged" />
+            </intent-filter>
+            <!-- The watch's quick remote: water, food, calories and "start a workout" requests. -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/intake/remote/req" />
             </intent-filter>
         </service>
     </application>
