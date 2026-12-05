@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui
 
+import androidx.compose.ui.unit.dp
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+
+/** Space a list keeps below its last row while a snackbar is up, so the row can be scrolled clear of it. */
+val SnackbarClearance = 80.dp
 
 /** A snackbar raised from outside any one screen, with an optional action. */
 data class AppMessage(
@@ -46,6 +50,20 @@ class AppMessages(private val actionScope: CoroutineScope) {
         queue.trySend(message)
     }
 
+    /** True while a snackbar is on screen (set by the app shell): lists keep room to scroll their last row above it. */
+    val snackbarVisible = MutableStateFlow(false)
+
+    private val snackbarTapGuard = com.zeroindex.intake.domain.log.SnackbarTapGuard(SNACKBAR_TAP_GUARD_MS)
+
+    /** Called by the app shell when a snackbar appears or goes. */
+    fun snackbarChanged(visible: Boolean, nowMs: Long = System.currentTimeMillis()) {
+        if (visible) synchronized(snackbarTapGuard) { snackbarTapGuard.shown(nowMs) }
+        snackbarVisible.value = visible
+    }
+
+    /** False for a moment after a snackbar appears, so a late or mis-aimed Undo tap cannot land on a log button. */
+    fun logTapAllowed(nowMs: Long = System.currentTimeMillis()): Boolean = synchronized(snackbarTapGuard) { snackbarTapGuard.accept(nowMs) }
+
     /** True while Log food shows its meal bar, which confirms every add itself (with Undo), so the snackbar stays quiet. */
     val mealBarShown = MutableStateFlow(false)
 
@@ -74,6 +92,10 @@ class AppMessages(private val actionScope: CoroutineScope) {
 
     fun requestOpen(name: String) {
         _openRequest.value = name
+    }
+
+    companion object {
+        const val SNACKBAR_TAP_GUARD_MS = 600L
     }
 
     fun openConsumed() {

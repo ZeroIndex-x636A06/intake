@@ -458,6 +458,10 @@ class AddFoodViewModel @Inject constructor(
      * lists, the search sources and the tab emit many times per keystroke (rows, drinks pointer, Open Food Facts,
      * verdicts); each one used to cancel and restart the whole scan although the rows were the same (Q6-3).
      */
+    private val lastVerdicts = java.util.concurrent.ConcurrentHashMap<String, RowAllergen>()
+    private val lastRefVerdicts = java.util.concurrent.ConcurrentHashMap<Int, RowAllergen>()
+    private var verdictRules: Pair<*, *>? = null
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val rowAllergens = combine(
         combine(lists, extras, searchState, tab, everythingFlow) { l, e, s, t, all ->
@@ -465,34 +469,48 @@ class AddFoodViewModel @Inject constructor(
         }.distinctUntilChanged(),
         allergenRepository.observeAvoidedAllergens().distinctUntilChanged(),
         allergenRepository.observeAliases(),
-    ) { targets, _, _ -> targets }.transformLatest { targets ->
+    ) { targets, avoided, aliases -> Triple(targets, avoided, aliases) }.transformLatest { (targets, avoided, aliases) ->
+        // The last known verdict per food id survives a change of the rows (a one-tap log reorders the lists), so a row that
+        // was already checked never goes back to "Checking..." while the scan runs again. A change in what the person
+        // avoids (or its aliases) makes every verdict stale, so those start again.
+        val rules = avoided to aliases
+        if (rules != verdictRules) {
+            verdictRules = rules
+            lastVerdicts.clear()
+            lastRefVerdicts.clear()
+        }
         if (allergenRepository.avoidedAllergens().isEmpty()) {
+            lastVerdicts.clear()
+            lastRefVerdicts.clear()
             emit(RowAllergens(emptyMap(), emptyMap(), avoids = false))
         } else {
             val scan = allergenRepository.foodScanner()
             val foods = targets.foods
             val done = LinkedHashMap<String, RowAllergen>()
+            val refs = LinkedHashMap<Int, RowAllergen>()
+            for (food in foods) lastVerdicts[food.id]?.let { done[food.id] = it }
+            for (ref in targets.refs) lastRefVerdicts[ref.id]?.let { refs[ref.id] = it }
+            if (done.isNotEmpty() || refs.isNotEmpty()) emit(RowAllergens(LinkedHashMap(done), LinkedHashMap(refs), avoids = true))
             // A row not scanned yet has no entry and shows "Checking...", never a clear (chipFor). The first rows are
             // scanned and shown at once; the rest follow, one background thread, and stop as soon as the rows change.
             withContext(BackgroundDispatchers.scan) {
                 for (food in foods.take(FIRST_SCAN_ROWS)) {
                     ensureActive()
-                    done[food.id] = rowAllergenOf(food, scan(food))
+                    done[food.id] = rowAllergenOf(food, scan(food)).also { lastVerdicts[food.id] = it }
                 }
             }
             if (foods.size > FIRST_SCAN_ROWS || targets.refs.isNotEmpty()) {
-                emit(RowAllergens(LinkedHashMap(done), emptyMap(), avoids = true))
+                emit(RowAllergens(LinkedHashMap(done), LinkedHashMap(refs), avoids = true))
             }
-            val refs = LinkedHashMap<Int, RowAllergen>()
             withContext(BackgroundDispatchers.scan) {
                 for (food in foods.drop(FIRST_SCAN_ROWS)) {
                     ensureActive()
-                    done[food.id] = rowAllergenOf(food, scan(food))
+                    done[food.id] = rowAllergenOf(food, scan(food)).also { lastVerdicts[food.id] = it }
                 }
                 // A bundled USDA row is scanned as the food it becomes when chosen (its name: it is a generic food).
                 for (ref in targets.refs) {
                     ensureActive()
-                    FoodRefRepository.toFoodEntity(ref).let { refs[ref.id] = rowAllergenOf(it, scan(it)) }
+                    FoodRefRepository.toFoodEntity(ref).let { refs[ref.id] = rowAllergenOf(it, scan(it)).also { v -> lastRefVerdicts[ref.id] = v } }
                 }
             }
             emit(RowAllergens(done, refs, avoids = true))
@@ -741,7 +759,11 @@ class AddFoodViewModel @Inject constructor(
 
     private val quickTapGuard = com.zeroindex.intake.domain.log.TapGuard(QUICK_TAP_WINDOW_MS)
 
-    private fun acceptQuickTap(key: String): Boolean = quickTapGuard.accept(key, System.currentTimeMillis())
+    private fun acceptQuickTap(key: String): Boolean =
+        messages.logTapAllowed() && quickTapGuard.accept(key, System.currentTimeMillis())
+
+    /** True while a snackbar is up: the lists on Log food keep room for their last row above it. */
+    val snackbarVisible: StateFlow<Boolean> get() = messages.snackbarVisible
 
     /**
      * Creates a food by hand. The numbers the user types are for the serving

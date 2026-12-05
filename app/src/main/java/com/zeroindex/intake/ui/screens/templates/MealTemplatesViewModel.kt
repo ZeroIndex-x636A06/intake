@@ -161,7 +161,7 @@ class MealTemplatesViewModel @Inject constructor(
      */
     fun logNow(t: TemplateSummary, slot: MealSlot, at: Long = 0L) = viewModelScope.launch {
         // A fast double tap on a one-tap log must not write the meal twice.
-        if (!tapGuard.accept(t.template.id, System.currentTimeMillis())) return@launch
+        if (!messages.logTapAllowed() || !tapGuard.accept(t.template.id, System.currentTimeMillis())) return@launch
         val check = repository.checkOf(t.template.id)
         if (check != null && com.zeroindex.intake.domain.allergen.AllergenLogGate.decide(check.scan)
             is com.zeroindex.intake.domain.allergen.AllergenLogGate.Decision.Review

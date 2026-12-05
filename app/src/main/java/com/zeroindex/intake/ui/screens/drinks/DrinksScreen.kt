@@ -120,6 +120,7 @@ fun DrinksScreen(
     viewModel: DrinksViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarUp by viewModel.snackbarVisible.collectAsStateWithLifecycle()
     val unit = state.volumeUnit
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     LaunchedEffect(query) { viewModel.setQuery(query) }
@@ -143,7 +144,8 @@ fun DrinksScreen(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 4.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+            // While a snackbar is up, the last row can still be scrolled above it.
+            bottom = contentPadding.calculateBottomPadding() + 24.dp + if (snackbarUp) com.zeroindex.intake.ui.SnackbarClearance else 0.dp,
             start = IntakeSpacing.ScreenGutter,
             end = IntakeSpacing.ScreenGutter,
         ),
