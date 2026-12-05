@@ -2729,3 +2729,42 @@ Findings, being fixed for the next build:
 - **Q36-5** Two ANRs with the main thread busy in Compose (Segmented in `Controls.kt`, called from `FoodTabHost`; and a vector `rotateZ` draw) on a CPU-starved emulator; one trace had the main thread idle (emulator).
 
 **Passes 33 to 36 summary.** Pass 33 found six issues, pass 34 nine, pass 35 five and pass 36 five. The pass 34 and 35 fixes were retested and hold on the emulator; pass 36 confirmed the Undo path soft-deletes only the written rows. Q36-1 to Q36-5 are open for the next build. 0 app FATAL across the four passes. Not seen here: a phone, two cook timers at once, the Samsung Now Bar, audio, the watch.
+
+## Pass 37 — Preview 26120516, undo, day naming and tour checks (2026-12-05)
+Emulator `phone30` (API 30, software GPU). Screenshots in `design/qa/pass37/`. **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Undo on Log food and on Drinks | **Pass.** The food row is soft-deleted; the Drinks hydration row is soft-deleted. |
+| Quick calories | **Pass.** A typed 100 is accepted straight away. |
+| Log food header from a meal "+" | **Pass.** Reads "Add to <Meal>". |
+| Log food header from Today | **Pass.** Reads "Adding to Dinner · Change". |
+| Diary Drinks card | **Pass.** Sits under Snacks. |
+| Pill bar | **Pass.** Solid. |
+| Tour | **Pass.** Shows "1 of 26"; Done does not restart it. |
+| Rest bubble | **Pass.** Docks below "+ Add exercise". |
+| Offline zip error | **Pass.** Shows under Search. |
+| Insights metric detail, You, Settings search ("tour"), Exercises (69), Recipes (7), Cook mode | **Pass.** All render. |
+| Allergen block | **Pass.** The sheet stops a dairy item; nothing is logged. |
+
+**Not confirmed on the emulator (phone only):**
+- Snackbar clearance under the last row: the snackbar was gone before the scroll finished.
+- The 600 ms tap guard after a snackbar appears: adb tap latency is above 600 ms. The logic is unit-tested and the wiring has been reviewed.
+
+Finding, fixed in e9ce119:
+- **Q37-1** Log food did not name the day when logging to a past day picked on Today's day strip. An item was saved to Tue, Dec 1 while the header said only "Adding to Dinner". Log food now names the day.
+
+**Other notes.**
+- ANRs: the app ANR'd at first launch under emulator CPU starvation (Hilt ViewModel creation; Compose hit-testing and measure; render thread). After about 90 s the main thread goes idle. No FATAL from the app.
+- Database counts are back to baseline: food_log 233, hydration_log 121, workout_session 10, set_log 101, body_metric 18, food 51.
+
+## Pass 38 — Retest of the day naming fix (preview 26120518, 2026-12-05)
+Same emulator. Installed over 26120516 (versionCode 26120518). **Seen on the emulator, not on a phone.**
+
+| Check | Result |
+| --- | --- |
+| Log food after Tue, Dec 1 is picked on Today | **Pass.** The header reads "Adding to Dinner on Tue, Dec 1, 2026 · Change" (seen in the UI dump). |
+| Screenshot | **Not taken.** The emulator display went black, so there is no screenshot. |
+| Database counts | **Pass.** Unchanged: food_log 233, hydration_log 121. |
+
+**Not conclusive:** one app ANR at first launch. The main thread was building the Room database (`DatabaseModule.provideDatabase`), and systemui, the launcher and the phone app also ANR'd (emulator starvation). Not seen on a phone.

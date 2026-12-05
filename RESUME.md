@@ -3,6 +3,12 @@
 Read this first when picking the work back up. Latest work: branch
 `claude/optimistic-noether-fullk5` (not yet merged into `claude/app-build-k2ag1d`).
 
+## 2026-12-05: days named when not today (Log food, Drinks for a meal, Food detail)
+
+When the day is not today, Log food, Drinks for a meal and Food detail now name it (`domain/nutrition/LogFoodHeader.kt`, tests in `LogFoodHeaderTest`). Verified by unit tests and lint (0 errors), and on the emulator for Log food only (passes 37 and 38). The Drinks-for-meal and Food detail day lines have not been seen on the emulator or a phone.
+
+Audit report added at `docs/AUDIT-2026-12.md` (speed and code size). No code was changed from it; each item needs the user's OK.
+
 ## Tour and onboarding rework (branch agent/tour-onboarding)
 
 - **Tour** (`ui/onboarding/Tour.kt`, plan in `domain/onboarding/TourPlan.kt`): 20 steps over `TourArea`s. `IntakeApp.tourNavigate` pops to a tab root, switches tab and opens the pushed screen (Log food, Drinks, Eating out, You, Settings); `FoodTabHost` and `TrainRootScreen` read the current step to pick their segment. A step with no target is a centred card. Scrolling: one `animateScrollToItem` (target not composed) and at most one `animateScrollBy` to centre it; a card already inside the band never moves; reduce motion snaps. Today's index map is `TourScrollMap`. Not built: scroll hook for the two-column Today layout.
