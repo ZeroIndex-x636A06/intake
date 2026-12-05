@@ -443,7 +443,7 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
  * (You). Food and Train segments are chosen by the tabs themselves from the tour state.
  * Nothing here starts a workout or writes anything: it only navigates.
  */
-private fun tourNavigate(navController: NavHostController, area: TourArea) {
+internal fun tourNavigate(navController: NavHostController, area: TourArea) {
     var guard = 0
     while (tabRootOf(navController.currentDestination) == null && navController.previousBackStackEntry != null && guard++ < 8) {
         navController.popBackStack()

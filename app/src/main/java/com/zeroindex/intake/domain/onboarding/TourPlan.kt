@@ -64,7 +64,6 @@ enum class TourArea(
     FOOD_LIBRARY(TourTab.FOOD, foodSegment = 3),
     TRAIN_WORKOUT(TourTab.TRAIN, trainSection = 0),
     TRAIN_EXERCISES(TourTab.TRAIN, trainSection = 1),
-    TRAIN_VIDEOS(TourTab.TRAIN, trainSection = 2),
     INSIGHTS(TourTab.INSIGHTS),
     YOU(null, pushed = true),
 }

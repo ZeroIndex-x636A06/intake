@@ -154,6 +154,8 @@ fun IntakeNavHost(
             Unit
         }
         val goToToday = { openTab(TopLevelDestination.TODAY) }
+        // Replaying the tour: pop every pushed screen, land on the Today root, every time (not only after a first try).
+        val replayTour: () -> Unit = { com.zeroindex.intake.ui.tourNavigate(navController, com.zeroindex.intake.domain.onboarding.TourArea.TODAY) }
 
         // ---- Welcome flow ----
         composable<Route.Onboarding> {
@@ -482,7 +484,7 @@ fun IntakeNavHost(
                     onChangeSetting = { group, focus -> openSettings(group, focus) },
                     onOpenPhotos = { navController.navigate(Route.ProgressPhotos) },
                     onOpenCompare = { navController.navigate(Route.PhotoCompare) },
-                    onReplayTour = goToToday,
+                    onReplayTour = replayTour,
                     onOpenScriptDocs = { openScriptReference("README", null) },
                     onOpenPrivacy = { navController.navigate(Route.Privacy) },
                 )
@@ -502,7 +504,7 @@ fun IntakeNavHost(
                 onOpenScriptReference = openScriptReference,
                 onOpenPrivacy = { navController.navigate(Route.Privacy) },
                 onOpenWelcome = { navController.navigate(Route.Onboarding) },
-                onGoToToday = goToToday,
+                onGoToToday = replayTour,
             )
         }
         composable<Route.Privacy> { PushedScreen("What leaves this phone", back) { pad -> PrivacyScreen(pad) } }

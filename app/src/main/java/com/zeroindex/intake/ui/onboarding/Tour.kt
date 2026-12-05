@@ -80,6 +80,7 @@ import com.zeroindex.intake.domain.onboarding.TourPlan
 import com.zeroindex.intake.domain.onboarding.TourRects
 import com.zeroindex.intake.domain.onboarding.TourSandbox
 import com.zeroindex.intake.domain.onboarding.TourScrollMap
+import com.zeroindex.intake.domain.onboarding.TourSettle
 import com.zeroindex.intake.domain.onboarding.TourStep
 import com.zeroindex.intake.domain.onboarding.TourSteps
 import com.zeroindex.intake.domain.onboarding.TryIt
@@ -87,7 +88,6 @@ import com.zeroindex.intake.ui.motion.LocalReduceMotion
 import com.zeroindex.intake.ui.motion.Motion
 import com.zeroindex.intake.ui.theme.IntakeShape
 import com.zeroindex.intake.ui.theme.intake
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -159,8 +159,16 @@ class TourState {
 
     fun boundsOf(id: String): Rect? = bounds[id]
 
+    private var lastActivityNanos = System.nanoTime()
+
+    /** Milliseconds since a target last registered or moved; a screen still laying out keeps this small. */
+    internal fun msSinceActivity(): Long = (System.nanoTime() - lastActivityNanos) / 1_000_000L
+
     internal fun register(id: String, rect: Rect) {
-        if (bounds[id] != rect) bounds[id] = rect
+        if (bounds[id] != rect) {
+            bounds[id] = rect
+            lastActivityNanos = System.nanoTime()
+        }
     }
 
     internal fun unregister(id: String) {
@@ -177,7 +185,9 @@ class TourState {
 
     /** Starts the tour with a fresh demo day. Today steps whose card is missing are dropped. False when nothing can be shown. */
     fun start(all: List<TourStep> = TourSteps.full): Boolean {
-        val shown = TourPlan.filter(all, available)
+        // The whole plan, never a list cut down by what happens to be laid out now: a slow first layout would drop real
+        // steps. A step whose target stays absent is skipped later, after the screen has settled (see TourSettle).
+        val shown = all
         if (shown.isEmpty()) return false
         sandbox.discard()
         demo = sandbox.day
@@ -404,26 +414,34 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
         val bottomLimit = if (pill != null && pill.width > pill.height) pill.top - edge else container.height - bottomInset - edge
         val topLimit = TourScrollMap.topLimit(topInset, tour.boundsOf(TourIds.TOP_BAR)?.bottom, edge)
         shownIndex = -1
-        val ok = coroutineScope {
-            // Start the outline moving as soon as the target exists, at the same moment the scroll starts, so it is one
-            // motion: not scroll then snap.
-            launch {
-                if (tour.boundsOf(targetId) == null) snapshotFlow { tour.boundsOf(targetId) }.first { it != null }
-                focusFrom = outline()
-                focusId = targetId
-                if (reduce) {
-                    progress.snapTo(1f)
-                } else {
-                    progress.snapTo(0f)
-                    progress.animateTo(1f, tween(OUTLINE_MILLIS, easing = Motion.Standard))
-                }
+        // Start the outline moving as soon as the target exists, at the same moment the scroll starts, so it is one
+        // motion: not scroll then snap.
+        val focusJob = launch {
+            if (tour.boundsOf(targetId) == null) snapshotFlow { tour.boundsOf(targetId) }.first { it != null }
+            focusFrom = outline()
+            focusId = targetId
+            if (reduce) {
+                progress.snapTo(1f)
+            } else {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(OUTLINE_MILLIS, easing = Motion.Standard))
             }
-            tour.bringIntoView(targetId, topLimit, bottomLimit)
+        }
+        var ok = tour.bringIntoView(targetId, topLimit, bottomLimit)
+        // A target that is not there yet may only be slow to lay out: keep looking until the screen has settled.
+        var waited = 0L
+        while (!(ok && tour.boundsOf(targetId) != null) &&
+            !TourSettle.shouldDrop(false, waited, tour.msSinceActivity())
+        ) {
+            kotlinx.coroutines.delay(RETRY_MS)
+            waited += RETRY_MS
+            ok = tour.bringIntoView(targetId, topLimit, bottomLimit)
         }
         if (ok && tour.boundsOf(targetId) != null) {
             shownIndex = tour.index
         } else {
-            // The target is not there (no data, or the feature is hidden): skip the step instead of showing an empty card.
+            // Still not there after the screen settled (no data, or the feature is hidden): skip the step.
+            focusJob.cancel()
             tour.dropCurrent()
         }
     }
@@ -448,6 +466,7 @@ fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
     }
 }
 
+private const val RETRY_MS = 150L
 private const val NAV_SETTLE_MS = 450L
 private const val NAV_SETTLE_REDUCED_MS = 150L
 
