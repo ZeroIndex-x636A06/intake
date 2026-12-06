@@ -4,6 +4,8 @@ import com.zeroindex.intake.domain.goals.GoalBuilder
 import com.zeroindex.intake.domain.goals.GoalInputs
 import com.zeroindex.intake.domain.goals.GoalPlan
 import com.zeroindex.intake.domain.goals.UserProfile
+import com.zeroindex.intake.domain.text.NumberInput
+import com.zeroindex.intake.domain.units.BodyWeight
 import com.zeroindex.intake.domain.units.LengthUnit
 import com.zeroindex.intake.domain.units.WeightUnit
 
@@ -24,14 +26,13 @@ object OnboardingValidation {
 
     /** Height typed in [unit], returned in cm (the stored unit), between 100 and 250 cm. */
     fun heightCm(text: String, unit: LengthUnit): Double? =
-        text.trim().toDoubleOrNull()?.let(unit::toCm)?.takeIf { it in 100.0..250.0 }
+        NumberInput.parse(text)?.let(unit::toCm)?.takeIf { it in 100.0..250.0 }
 
-    /** Body weight typed in [unit], returned in kg (the stored unit), between 20 and 450 kg. */
-    fun weightKg(text: String, unit: WeightUnit): Double? =
-        text.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let(unit::toKg)?.takeIf { it in 20.0..450.0 }
+    /** Body weight typed in [unit], returned in kg (the stored unit), in the one shared plausible range ([BodyWeight]). */
+    fun weightKg(text: String, unit: WeightUnit): Double? = BodyWeight.parseKg(text, unit)
 
     /** Body fat percent between 3 and 60. */
-    fun bodyFat(text: String): Double? = text.trim().toDoubleOrNull()?.takeIf { it in 3.0..60.0 }
+    fun bodyFat(text: String): Double? = NumberInput.parse(text)?.takeIf { it in 3.0..60.0 }
 
     /** Training days a week: 1 to 7. */
     fun trainingDays(days: Int): Int = days.coerceIn(1, 7)

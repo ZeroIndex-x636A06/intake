@@ -84,7 +84,10 @@ class BodyRepository @Inject constructor(
     suspend fun restore(id: String) = dao.restore(id, clock.nowMillis())
 
     /** Corrects a weigh-in's weight; updatedAt is now, so the change syncs. */
-    suspend fun updateWeight(id: String, weightKg: Double) = dao.updateWeight(id, weightKg, clock.nowMillis())
+    suspend fun updateWeight(id: String, weightKg: Double) {
+        if (!com.zeroindex.intake.domain.units.BodyWeight.isPlausibleKg(weightKg)) return
+        dao.updateWeight(id, weightKg, clock.nowMillis())
+    }
 
     private fun List<BodyMetricEntity>.toWeightPoints(): List<WeightPoint> = map { metric ->
         WeightPoint(

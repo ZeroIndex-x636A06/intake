@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.profile
 
+import com.zeroindex.intake.domain.text.NumberInput
+import com.zeroindex.intake.domain.units.BodyWeight
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -249,13 +251,14 @@ fun ProfileScreen(
                     placeholder = "Optional",
                     onCommit = { t ->
                         if (t.isBlank()) viewModel.setGoalWeight(null)
-                        else t.toDoubleOrNull()?.takeIf { it > 0 }?.let { viewModel.setGoalWeight(wu.toKg(it)) }
+                        else BodyWeight.parseKg(t, wu)?.let { viewModel.setGoalWeight(it) }
                     },
                 )
                 CommitField(
                     label = "Rate (${wu.label} per week, negative to lose)",
                     saved = if (settings.goalRateKgPerWeek == 0.0) "" else num(wu.fromKg(settings.goalRateKgPerWeek)),
                     placeholder = "0",
+                    allowNegative = true,
                     onCommit = { t -> viewModel.setGoalRate(wu.toKg(t.toDoubleOrNull() ?: 0.0)) },
                 )
             }
@@ -445,21 +448,23 @@ private fun WeightRow(weightKg: Double?, unit: WeightUnit, onLog: (Double) -> Un
     val saved = weightKg?.let { num(unit.fromKg(it)) } ?: ""
     var text by remember { mutableStateOf(saved) }
     LaunchedEffect(saved) { text = saved }
-    val parsed = text.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let(unit::toKg)
+    val parsed = BodyWeight.parseKg(text, unit)
+    val error = BodyWeight.errorFor(text, unit)
     val changed = parsed != null && (weightKg == null || kotlin.math.abs(parsed - weightKg) > 0.01)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LabeledField(
             label = "Current weight (${unit.label})",
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { text = NumberInput.decimal(text, it, 7) },
             keyboardType = KeyboardType.Decimal,
-            supporting = if (weightKg == null) "Saved as a weigh-in" else null,
+            isError = error != null,
+            supporting = error ?: if (weightKg == null) "Saved as a weigh-in" else null,
             modifier = Modifier.weight(1f),
         )
         Button(
             onClick = { parsed?.let(onLog) },
             enabled = changed,
-            modifier = Modifier.padding(bottom = if (weightKg == null) 22.dp else 0.dp).height(52.dp),
+            modifier = Modifier.padding(bottom = if (weightKg == null || error != null) 22.dp else 0.dp).height(52.dp),
         ) { Text("Log it") }
     }
 }

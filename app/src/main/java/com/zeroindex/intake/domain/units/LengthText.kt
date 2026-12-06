@@ -17,7 +17,7 @@ object LengthText {
      * Leaving a field alone, or retyping the same number, never moves the stored height.
      */
     fun typed(text: String, storedCm: Double?, unit: LengthUnit): Double? {
-        val value = text.trim().toDoubleOrNull() ?: return null
+        val value = com.zeroindex.intake.domain.text.NumberInput.parse(text) ?: return null
         val cm = unit.toCm(value)
         if (storedCm != null && entry(storedCm, unit) == entry(cm, unit)) return null
         return cm

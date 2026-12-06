@@ -59,6 +59,9 @@ class BodyMetricsViewModel @Inject constructor(
         onSaved: () -> Unit,
     ) = viewModelScope.launch {
         val settings = uiState.value.settings
+        // The screen already refuses an implausible weight; this is the backstop so one can never be stored from here.
+        val weightKg = settings.weightUnit.toKg(displayWeight)
+        if (!com.zeroindex.intake.domain.units.BodyWeight.isPlausibleKg(weightKg)) return@launch
         // The optional progress photo is stored with the weigh-in's own timestamp (that is the link between the two).
         // It goes first: if the picture cannot be read nothing is saved and the person can remove it or pick another.
         val measuredAt = clock.nowMillis()
@@ -67,7 +70,7 @@ class BodyMetricsViewModel @Inject constructor(
             if (!ok) { photoError.value = true; return@launch }
         }
         bodyRepository.save(
-            weightKg = settings.weightUnit.toKg(displayWeight),
+            weightKg = weightKg,
             measuredAt = measuredAt,
             bodyFatPercent = bodyFatPercent,
             waistCm = displayWaist?.let { settings.lengthUnit.toCm(it) },

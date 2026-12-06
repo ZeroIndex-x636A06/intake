@@ -302,7 +302,7 @@ object CoachEngine {
             val rest = cut - fromCarbs
             if (rest > 0) {
                 val fatFloor = max(
-                    ceil((weightKg ?: 0.0) * 0.6).toInt(),
+                    ceil((com.zeroindex.intake.domain.units.BodyWeight.plausibleOrNull(weightKg) ?: 0.0) * 0.6).toInt(),
                     ceil(0.20 * toKcal / 9.0).toInt(),
                 )
                 val fromFat = min(rest / 9.0, max(0, fat - fatFloor).toDouble())

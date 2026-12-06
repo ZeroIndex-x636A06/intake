@@ -1,5 +1,6 @@
 package com.zeroindex.intake.domain.hydration
 
+import com.zeroindex.intake.domain.units.BodyWeight
 import kotlin.math.max
 import kotlin.math.min
 
@@ -60,7 +61,7 @@ object HydrationPlan {
             "base",
             when {
                 manualBaseMl != null && manualBaseMl > 0 -> "The daily amount you set yourself."
-                bodyweightKg != null && bodyweightKg > 0 ->
+                BodyWeight.plausibleOrNull(bodyweightKg) != null ->
                     "${HydrationTarget.ML_PER_KG.toInt()} ml per kg of your latest weight, a common middle of the 30 to 40 ml/kg range."
                 else -> "A default of 2,500 ml until you log a weight."
             },

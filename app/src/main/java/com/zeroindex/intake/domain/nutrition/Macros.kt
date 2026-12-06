@@ -126,9 +126,11 @@ object MacroSplit {
         require(kcal > 0) { "kcal must be positive, was $kcal" }
         require(goalWeightKg > 0) { "goalWeightKg must be positive, was $goalWeightKg" }
 
-        val protein = (goalWeightKg * proteinPerKg.coerceIn(PROTEIN_G_PER_KG_MIN, PROTEIN_G_PER_KG_MAX))
+        // One bad weigh-in must not collapse the split: the weight is held to the plausible range.
+        val weightKg = com.zeroindex.intake.domain.units.BodyWeight.clamp(goalWeightKg)
+        val protein = (weightKg * proteinPerKg.coerceIn(PROTEIN_G_PER_KG_MIN, PROTEIN_G_PER_KG_MAX))
             .roundToInt()
-        val fat = (goalWeightKg * max(fatPerKg, FAT_G_PER_KG_MIN)).roundToInt()
+        val fat = (weightKg * max(fatPerKg, FAT_G_PER_KG_MIN)).roundToInt()
         val remaining = kcal - protein * KCAL_PER_G_PROTEIN - fat * KCAL_PER_G_FAT
         val carbs = max(0.0, remaining / KCAL_PER_G_CARB).roundToInt()
 
