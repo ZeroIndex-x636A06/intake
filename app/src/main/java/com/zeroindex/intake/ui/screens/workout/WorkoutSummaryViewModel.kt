@@ -274,10 +274,11 @@ class WorkoutSummaryViewModel @Inject constructor(
     /** Soft-deletes the finished session and its sets, then offers Undo from the app's snackbar (it outlives this screen). */
     fun deleteWorkout(then: () -> Unit) = viewModelScope.launch {
         val deletedAt = repository.discardSession(sessionId)
+        // Leave first, then post: the message is for the screen the person lands on, and the app shell shows it there.
+        then()
         messages.post(
             com.zeroindex.intake.ui.AppMessage("Workout deleted", "Undo") { repository.restoreDiscardedSession(sessionId, deletedAt) },
         )
-        then()
     }
 
     fun setNotes(text: String) { _state.value = _state.value.copy(notes = text) }
