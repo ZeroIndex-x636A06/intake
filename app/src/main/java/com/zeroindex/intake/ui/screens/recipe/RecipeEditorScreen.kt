@@ -167,7 +167,11 @@ class RecipeEditorViewModel @Inject constructor(
         }
     }
 
-    fun setName(v: String) { _state.update { it.copy(name = v) }; rescan() }
+    fun setName(v: String) {
+        // The "give it a name" message goes as soon as there is one.
+        _state.update { it.copy(name = v, error = if (v.isNotBlank() && it.error == NAME_ERROR) null else it.error) }
+        rescan()
+    }
     fun setServings(v: String) = _state.update { it.copy(servings = NumberInput.integer(it.servings, v, 3)) }
     fun setMinutes(v: String) = _state.update { it.copy(minutes = NumberInput.integer(it.minutes, v, 4)) }
     fun setSteps(v: String) = _state.update { it.copy(stepsText = v) }
@@ -210,7 +214,7 @@ class RecipeEditorViewModel @Inject constructor(
     fun save() {
         val s = _state.value
         if (s.name.isBlank()) {
-            _state.update { it.copy(error = "Give the recipe a name.") }
+            _state.update { it.copy(error = NAME_ERROR) }
             return
         }
         viewModelScope.launch {
@@ -228,6 +232,10 @@ class RecipeEditorViewModel @Inject constructor(
     }
 
     fun clearError() = _state.update { it.copy(error = null) }
+
+    private companion object {
+        const val NAME_ERROR = "Give the recipe a name."
+    }
 }
 
 /**
