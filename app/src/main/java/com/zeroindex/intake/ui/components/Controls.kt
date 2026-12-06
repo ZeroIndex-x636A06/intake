@@ -445,10 +445,12 @@ fun SettingRow(
     showDivider: Boolean = true,
     note: (@Composable () -> Unit)? = null,
     stackOnLargeFont: Boolean = false,
+    // A control about 130 dp or wider (a text field with its button) leaves the label a sliver on a phone: always put it under the label.
+    stackControl: Boolean = false,
     control: @Composable () -> Unit,
 ) {
     // A wide control (a three-way Segmented) squeezes the label to a letter or two at a large font: drop it under the label.
-    val stack = stackOnLargeFont && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+    val stack = stackControl || stackOnLargeFont && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
     Column(modifier) {
         val rowModifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.ListRowMinHeight).padding(vertical = 6.dp)
         val labelBlock: @Composable (Modifier) -> Unit = { m ->
