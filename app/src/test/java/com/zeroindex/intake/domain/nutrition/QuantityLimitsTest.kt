@@ -17,6 +17,10 @@ class QuantityLimitsTest {
         assertEquals("Up to 5,000 g per entry", QuantityLimits.gramsProblem(5000.01))
         assertEquals("Up to 5,000 g per entry", QuantityLimits.gramsProblem(99_999_999.0))
         assertEquals("Up to 5,000 ml per entry", QuantityLimits.gramsProblem(6000.0, isDrink = true))
+        assertEquals(
+            "Up to 169 fl oz per entry",
+            QuantityLimits.gramsProblem(6000.0, isDrink = true, volume = com.zeroindex.intake.domain.units.VolumeUnit.US_FLUID_OUNCES),
+        )
     }
 
     @Test fun rejectsNonNumbers() {

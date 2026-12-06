@@ -29,7 +29,7 @@ object QuickAddLimits {
     fun problem(field: QuickAddField, value: Double): String? = when {
         !value.isFinite() -> NOT_A_NUMBER
         value < 0.0 -> "Cannot be negative"
-        value > field.max -> "Over ${field.max.toLong()} ${field.unit} for one entry"
+        value > field.max -> "Over ${"%,d".format(field.max.toLong())} ${field.unit} for one entry"
         else -> null
     }
 

@@ -29,7 +29,7 @@ class QuickAddLimitsTest {
         assertThat(QuickAddLimits.problem(QuickAddField.SUGAR, "300")).isNull()
         assertThat(QuickAddLimits.problem(QuickAddField.SUGAR, "301")).isNotNull()
         assertThat(QuickAddLimits.problem(QuickAddField.SODIUM, "20000")).isNull()
-        assertThat(QuickAddLimits.problem(QuickAddField.SODIUM, "20001")).isEqualTo("Over 20000 mg for one entry")
+        assertThat(QuickAddLimits.problem(QuickAddField.SODIUM, "20001")).isEqualTo("Over 20,000 mg for one entry")
     }
 
     @Test
@@ -60,8 +60,8 @@ class QuickAddLimitsTest {
         assertThat(QuickAddLimits.firstProblem(Macros(kcal = 300.0, protein = 348416.0)))
             .isEqualTo("Protein: Over 500 g for one entry")
         assertThat(QuickAddLimits.firstProblem(Macros(kcal = 6000.0, fiber = -1.0)))
-            .isEqualTo("Calories: Over 5000 kcal for one entry")
+            .isEqualTo("Calories: Over 5,000 kcal for one entry")
         assertThat(QuickAddLimits.firstProblem(Macros(sodium = 25000.0)))
-            .isEqualTo("Sodium: Over 20000 mg for one entry")
+            .isEqualTo("Sodium: Over 20,000 mg for one entry")
     }
 }

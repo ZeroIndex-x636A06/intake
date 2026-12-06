@@ -89,8 +89,8 @@ fun CustomDrinkScreen(
     val result = state.result
     // The typed size and the whole glass (base plus liquid add-ins) must each be a sane single entry: up to 5,000 ml.
     val typedMl = volumeText.replace(',', '.').toDoubleOrNull()?.let { v -> if (v <= 0.0) 0.0 else unit.toMl(v) }
-    val volumeProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(typedMl, isDrink = true)
-        ?: result?.let { com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(it.totalVolumeMl, isDrink = true) }
+    val volumeProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(typedMl, isDrink = true, volume = unit)
+        ?: result?.let { com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(it.totalVolumeMl, isDrink = true, volume = unit) }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth().imePadding(),

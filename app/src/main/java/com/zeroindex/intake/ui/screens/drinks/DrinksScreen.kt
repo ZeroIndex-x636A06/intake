@@ -525,7 +525,7 @@ private fun DrinkSheet(
     val saved = drink.customDrink != null
     // A custom amount is checked as millilitres (one entry holds up to 5,000); a quick size is always fine.
     val customProblem = if (custom) com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(
-        text.replace(',', '.').toDoubleOrNull()?.let { v -> if (v <= 0.0) 0.0 else DrinkSizes.toMl(unit, v) }, isDrink = true,
+        text.replace(',', '.').toDoubleOrNull()?.let { v -> if (v <= 0.0) 0.0 else DrinkSizes.toMl(unit, v) }, isDrink = true, volume = unit,
     ) else null
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
