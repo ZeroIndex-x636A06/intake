@@ -78,4 +78,12 @@ class LogFoodHomeTest {
         )
         assertThat(got.first().id).isEqualTo("creamer")
     }
+
+    @Test
+    fun `an ingredient food a recipe made stays off My Foods, a recipe food and a typed food do not`() {
+        assertThat(LogFoodHome.isRecipePrivate(FoodSource.RECIPE, "100 g")).isTrue()
+        assertThat(LogFoodHome.isRecipePrivate(FoodSource.RECIPE, "1 serving")).isFalse()
+        assertThat(LogFoodHome.isRecipePrivate(FoodSource.MANUAL, "100 g")).isFalse()
+        assertThat(LogFoodHome.isRecipePrivate(FoodSource.SEARCH, "100 g")).isFalse()
+    }
 }

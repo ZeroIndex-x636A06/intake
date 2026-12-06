@@ -588,7 +588,7 @@ private fun QuickSizes(
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text("Quick sizes", style = MaterialTheme.typography.titleSmall)
         Text(
-            "The size buttons on Today's water card and the drinks page (open it from Log food). Remove one with the cross, or add your own.",
+            "The size buttons on the drinks page (Log a different drink on Today's water card, or Log food). Remove one with the cross, or add your own.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {

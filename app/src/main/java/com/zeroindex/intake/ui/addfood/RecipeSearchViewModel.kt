@@ -133,9 +133,9 @@ class RecipeSearchViewModel @Inject constructor(
         val lines = estimateLines(r)
         // The estimate walks the bundled food database for every ingredient line. The same lines give the same figure,
         // so it is kept for the process instead of being redone each time Log food opens (Q5b-1).
-        val key = EstimateKey(r.id, r.name, r.servings, r.proteinPerServing, lines)
+        val key = EstimateKey(r.id, r.name, r.servings, r.proteinPerServing, lines.map { it.estimateItem })
         estimateMemo[key]?.let { return it }
-        val est = if (lines.isEmpty()) null else runCatching { estimator.estimate(lines, r.servings) }.getOrNull()
+        val est = if (lines.isEmpty()) null else runCatching { estimator.estimateView(lines, r.servings) }.getOrNull()
         val per = est?.perServing
         val candidate = if (per != null) {
             RecipeCandidate(r.id, r.name, per.kcal, r.proteinPerServing ?: per.protein, estimated = true)
@@ -150,17 +150,17 @@ class RecipeSearchViewModel @Inject constructor(
         return candidate
     }
 
-    private data class EstimateKey(val id: String, val name: String, val servings: Int?, val protein: Double?, val lines: List<String>)
+    private data class EstimateKey(val id: String, val name: String, val servings: Int?, val protein: Double?, val lines: List<com.zeroindex.intake.domain.recipe.EstimateItem>)
 
-    private suspend fun estimateLines(r: RecipeEntity): List<String> =
-        recipeRepo.view(r.id)?.ingredients?.map { it.text }.orEmpty()
+    private suspend fun estimateLines(r: RecipeEntity): List<com.zeroindex.intake.data.repository.IngredientView> =
+        recipeRepo.view(r.id)?.ingredients.orEmpty()
 
     /** The estimate to log with, only for a recipe with no stored calories. Null otherwise. */
     private suspend fun estimateTotalsFor(r: RecipeEntity): com.zeroindex.intake.domain.recipe.EstimateTotals? {
         if (r.kcalPerServing != null) return null
         val lines = estimateLines(r)
         if (lines.isEmpty()) return null
-        return runCatching { estimator.estimate(lines, r.servings).perServing }.getOrNull()
+        return runCatching { estimator.estimateView(lines, r.servings).perServing }.getOrNull()
     }
 
     /**

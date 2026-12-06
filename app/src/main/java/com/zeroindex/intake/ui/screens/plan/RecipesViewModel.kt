@@ -76,7 +76,7 @@ class RecipeLibraryViewModel @Inject constructor(
             if (!missing || view.ingredients.isEmpty()) {
                 null
             } else {
-                estimator.estimate(view.ingredients.map { it.text }, r.servings, chosen[recipeId].orEmpty())
+                estimator.estimateView(view.ingredients, r.servings, chosen[recipeId].orEmpty())
             }
         }
 
@@ -142,9 +142,9 @@ class RecipeLibraryViewModel @Inject constructor(
      */
     val estimatedKcal: StateFlow<Map<String, Double>> = recipes.mapLatest { list ->
         list.filter { it.kcalPerServing == null && it.ingredientsText.isNotBlank() }.mapNotNull { r ->
-            val lines = recipeRepo.view(r.id)?.ingredients?.map { it.text }.orEmpty()
+            val lines = recipeRepo.view(r.id)?.ingredients.orEmpty()
             if (lines.isEmpty()) null
-            else runCatching { estimator.estimate(lines, r.servings).perServing?.kcal }.getOrNull()?.let { r.id to it }
+            else runCatching { estimator.estimateView(lines, r.servings).perServing?.kcal }.getOrNull()?.let { r.id to it }
         }.toMap()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 

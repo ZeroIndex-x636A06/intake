@@ -4,6 +4,7 @@ package com.zeroindex.intake.domain.log
 object LogConfirmation {
     const val UNDO = "Undo"
 
-    /** "Logged <name>"; a blank name reads "Logged entry". */
-    fun text(name: String): String = "Logged ${name.trim().ifBlank { "entry" }}"
+    /** "Logged <name>" or "Logged <name> to <meal>"; a blank name reads "Logged entry". */
+    fun text(name: String, meal: String? = null): String =
+        "Logged ${name.trim().ifBlank { "entry" }}" + (meal?.trim()?.takeIf { it.isNotEmpty() }?.let { " to $it" } ?: "")
 }

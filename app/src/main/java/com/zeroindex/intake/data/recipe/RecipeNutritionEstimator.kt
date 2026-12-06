@@ -23,6 +23,16 @@ class RecipeNutritionEstimator @Inject constructor(private val refs: FoodRefRepo
     ): RecipeEstimate =
         IngredientEstimator.estimate(lines, servings, { q -> refs.search(q, limit = 30).map(::toReference) }, overrides)
 
+    /** The estimate for a saved recipe's lines: lines the recipe counts use their own figures (see [EstimateInputs]). */
+    suspend fun estimateView(
+        ingredients: List<com.zeroindex.intake.data.repository.IngredientView>,
+        servings: Int,
+        picks: Map<Int, ReferenceFood> = emptyMap(),
+    ): RecipeEstimate {
+        val inputs = com.zeroindex.intake.domain.recipe.EstimateInputs.build(ingredients.map { it.estimateItem }, picks)
+        return estimate(inputs.lines, servings, inputs.overrides)
+    }
+
     private fun toReference(f: RefFood) = ReferenceFood(
         id = f.id, name = f.name, kcal = f.kcal, protein = f.protein, carbs = f.carbs, fat = f.fat,
         fiber = f.fiber, sugar = f.sugar, sodiumMg = f.sodium, saturatedFat = f.saturatedFat,

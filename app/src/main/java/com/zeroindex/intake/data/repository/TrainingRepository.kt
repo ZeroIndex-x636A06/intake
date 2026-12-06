@@ -1286,6 +1286,8 @@ class TrainingRepository @Inject constructor(
     /** "Discard workout": hides the session and its sets (soft delete), and stops the program rotation from moving. */
     suspend fun discardSession(sessionId: String): Long = db.withTransaction {
         val now = clock.nowMillis()
+        // A finished program day moved the rotation on; deleting it puts the rotation back (as Reopen does) unless it moved since.
+        workoutDao.findSession(sessionId)?.takeIf { it.finishedAt != null }?.let { rewindRotation(it) }
         workoutDao.softDeleteSetsOfSession(sessionId, now)
         workoutDao.softDeleteSession(sessionId, now)
         now
@@ -1296,6 +1298,19 @@ class TrainingRepository @Inject constructor(
         val now = clock.nowMillis()
         workoutDao.restoreSession(sessionId, now)
         workoutDao.restoreSetsOfSession(sessionId, deletedAt, now)
+        workoutDao.findSession(sessionId)?.takeIf { it.finishedAt != null }?.let { advanceRotation(it) }
+    }
+
+    /** Undo of a rewind: the finished day counts again, so the rotation moves on past it (unless it has moved since). */
+    private suspend fun advanceRotation(session: WorkoutSessionEntity) {
+        val dayId = session.programDayId ?: return
+        val day = programDao.findDay(dayId) ?: return
+        val program = programDao.findById(day.programId) ?: return
+        if (program.isStandalone) return
+        val days = programDao.daysOf(program.id)
+        val index = days.indexOfFirst { it.id == dayId }
+        val next = ReopenRules.readvance(RotationPosition(program.currentWeek, program.currentDayIndex), index, days.size) ?: return
+        programDao.updatePosition(program.id, next.week, next.dayIndex, clock.nowMillis())
     }
 
     suspend fun dayName(dayId: String): String? = programDao.findDay(dayId)?.name

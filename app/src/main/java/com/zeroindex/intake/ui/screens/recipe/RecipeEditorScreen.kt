@@ -412,7 +412,7 @@ internal fun MacroSummary(
             if (!macros.isComplete) {
                 SandNote(
                     "Incomplete. Not counted: ${macros.missing.take(8).joinToString()}${if (macros.missing.size > 8) "…" else ""}. " +
-                        "The total above is lower than the real dish until these have grams and macros.",
+                        "The total above is lower than the real dish until these have grams and macros; the recipe page adds an estimate for them.",
                 )
             }
         }

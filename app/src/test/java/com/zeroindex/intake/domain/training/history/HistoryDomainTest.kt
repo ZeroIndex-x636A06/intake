@@ -210,6 +210,25 @@ class HistoryDomainTest {
         }
     }
 
+    @Test
+    fun `deleting the day just finished rewinds, and undoing the delete advances again`() {
+        // Week 3, day 4 of 4 (Lower B) finished: the program moved to week 4, day 1.
+        val afterFinish = ReopenRules.positionAfterFinish(3, 3, 4)
+        assertThat(afterFinish).isEqualTo(RotationPosition(4, 0))
+        val rewound = ReopenRules.rewind(afterFinish, 3, 4)
+        assertThat(rewound).isEqualTo(RotationPosition(3, 3))
+        assertThat(ReopenRules.readvance(rewound!!, 3, 4)).isEqualTo(afterFinish)
+    }
+
+    @Test
+    fun `deleting an older day leaves the rotation alone and undo does not move it`() {
+        // Day 3 was finished, then day 0 of the next week: deleting day 3 must not rewind.
+        assertThat(ReopenRules.rewind(RotationPosition(4, 1), 3, 4)).isNull()
+        // After a rewind someone finished another day: undo does not advance.
+        assertThat(ReopenRules.readvance(RotationPosition(3, 1), 3, 4)).isNull()
+        assertThat(ReopenRules.readvance(RotationPosition(3, 3), 3, 0)).isNull()
+    }
+
     // ---- idle threshold
 
     private val threshold = ForgottenWorkoutPolicy.thresholdMillis(3)

@@ -50,4 +50,14 @@ object ReopenRules {
         if (expected != current) return null
         return RotationPosition(before, dayIndex)
     }
+
+    /**
+     * Undo of a rewind (the person undid "Delete workout"): the position the day's Finish led to, or null when the rotation is
+     * no longer where the rewind left it (something moved it since), in which case it is left alone.
+     */
+    fun readvance(current: RotationPosition, dayIndex: Int, dayCount: Int): RotationPosition? {
+        if (dayCount <= 0 || dayIndex !in 0 until dayCount) return null
+        if (current.dayIndex != dayIndex) return null
+        return positionAfterFinish(current.week, dayIndex, dayCount)
+    }
 }
