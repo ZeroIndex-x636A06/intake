@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -245,14 +246,10 @@ fun ProfileScreen(
         item(key = "goal-numbers") {
             IntakeCard {
                 val wu = settings.weightUnit
-                CommitField(
-                    label = "Goal weight (${wu.label})",
-                    saved = settings.goalWeightKg?.let { num(wu.fromKg(it)) } ?: "",
-                    placeholder = "Optional",
-                    onCommit = { t ->
-                        if (t.isBlank()) viewModel.setGoalWeight(null)
-                        else BodyWeight.parseKg(t, wu)?.let { viewModel.setGoalWeight(it) }
-                    },
+                GoalWeightField(
+                    savedKg = settings.goalWeightKg,
+                    unit = wu,
+                    onSet = { viewModel.setGoalWeight(it) },
                 )
                 CommitField(
                     label = "Rate (${wu.label} per week, negative to lose)",
@@ -441,6 +438,40 @@ fun ProfileScreen(
             }
         }
     }
+}
+
+/**
+ * Goal weight: a valid weight saves as typed; an out-of-range one shows the range message and leaves the saved goal
+ * alone. Only a field left blank (when focus moves away) means "no goal".
+ */
+@Composable
+private fun GoalWeightField(savedKg: Double?, unit: WeightUnit, onSet: (Double?) -> Unit) {
+    val saved = savedKg?.let { num(unit.fromKg(it)) } ?: ""
+    var text by remember { mutableStateOf(saved) }
+    LaunchedEffect(saved) {
+        if (NumberInput.parse(text) != NumberInput.parse(saved)) {
+            if (BodyWeight.parseKg(text, unit) != null || text.isBlank()) text = saved
+        }
+    }
+    val error = BodyWeight.errorFor(text, unit)
+    LabeledField(
+        label = "Goal weight (${unit.label})",
+        value = text,
+        onValueChange = {
+            val next = NumberInput.decimal(text, it, 7)
+            if (next != text) {
+                text = next
+                BodyWeight.parseKg(next, unit)?.let { kg -> onSet(kg) }
+            }
+        },
+        placeholder = "Optional",
+        keyboardType = KeyboardType.Decimal,
+        isError = error != null,
+        supporting = error,
+        modifier = Modifier.onFocusChanged { f ->
+            if (!f.hasFocus && text.isBlank() && savedKg != null) onSet(null)
+        },
+    )
 }
 
 @Composable

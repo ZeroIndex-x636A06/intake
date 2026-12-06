@@ -183,6 +183,7 @@ private fun WeighInDialog(
 ) {
     var text by remember { mutableStateOf(value) }
     val kg = WeighInEdit.parseKg(text, unit)
+    val error = com.zeroindex.intake.domain.units.BodyWeight.errorFor(text, unit)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(DateText.mediumWithWeekday(date)) },
@@ -192,6 +193,8 @@ private fun WeighInDialog(
                 onValueChange = { text = NumberInput.decimal(text, it, 9) },
                 label = { Text("Weight (${unit.label})") },
                 singleLine = true,
+                isError = error != null,
+                supportingText = error?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
