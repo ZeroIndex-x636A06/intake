@@ -92,7 +92,7 @@ object TourSteps {
         TourStep(TourArea.TODAY, TourIds.ADD_FOOD, "Log a meal", "Tap here to log a meal. Search, scan a barcode, or pick something you ate before."),
         TourStep(
             TourArea.TODAY, TourIds.WATER, "Water",
-            "Tap a drink size to log water. Tap the card for more. Try it below: it is a demo and nothing is saved.",
+            "Tap Log a different drink to add water, or use + and - on a drink you already logged. Tap the card for more. Try it below: it is a demo and nothing is saved.",
             tryIt = TryIt.WATER,
         ),
         TourStep(TourArea.TODAY, TourIds.WORKOUT, "Your workout", "Your baseline week or today's workout shows up here."),
