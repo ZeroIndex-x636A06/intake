@@ -570,7 +570,7 @@ private fun DrinksCard(state: NutritionHomeState, onAdd: () -> Unit, onOpen: (co
                             .heightIn(min = IntakeSpacing.TouchTarget).padding(vertical = 4.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(e.foodNameAtLog + (e.servingLabelAtLog?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                        Text(e.foodNameAtLog + ((com.zeroindex.intake.domain.food.EntryPortion.drinkVolumeText(e.servingLabelAtLog, state.settings.volumeUnit) ?: e.servingLabelAtLog)?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
                         Text(
                             listOfNotNull(state.drinkLabels[e.id], "${KcalFormat.format(e.kcal)} kcal").joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,

@@ -174,7 +174,12 @@ fun FoodDetailScreen(
     }
     fun textIn(grams: Double, u: MeasureUnit): String {
         val v = MeasureConverter.fromGrams(grams, u, density, pieceGrams, food.servingSizeGrams) ?: return ""
-        return if (u == MeasureUnit.GRAM || u == MeasureUnit.MILLILITRE) v.roundToInt().toString() else MeasureConverter.number(v)
+        // Same rounding as the serving line above it: whole g and ml, one decimal for oz and fl oz.
+        return when (u) {
+            MeasureUnit.GRAM, MeasureUnit.MILLILITRE -> v.roundToInt().toString()
+            MeasureUnit.OUNCE, MeasureUnit.FLUID_OUNCE -> String.format(java.util.Locale.US, "%.1f", v).removeSuffix(".0")
+            else -> MeasureConverter.number(v)
+        }
     }
     var amountText by remember(food.id, unit) { mutableStateOf(textIn(amount, unit)) }
     fun setAmount(grams: Double) {

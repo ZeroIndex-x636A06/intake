@@ -488,6 +488,7 @@ private fun LazyListScope.mealItems(
             // Drinks read as a volume in the person's unit (1 g counts as 1 ml), as on the Drinks page.
             weight = if (slotUi.slot == MealSlot.DRINKS) ServingDisplay.Weight { state.settings.volumeUnit.format(it) }
             else ServingDisplay.Weight { state.settings.portionUnit.format(it) },
+            volume = state.settings.volumeUnit,
         )
     }
 }

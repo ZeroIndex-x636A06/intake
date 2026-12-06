@@ -67,6 +67,7 @@ fun MealSlotCard(
     modifier: Modifier = Modifier,
     onSaveAsTemplate: (() -> Unit)? = null,
     weight: ServingDisplay.Weight = ServingDisplay.GRAMS,
+    volume: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES,
 ) {
     val slotName = slotUi.slot.displayName()
     val addLabel = if (slotUi.slot == MealSlot.DRINKS) "Log a drink" else "Log food"
@@ -122,6 +123,7 @@ fun MealSlotCard(
                     SwipeableEntryRow(
                         entry = entry,
                         weight = weight,
+                        volume = volume,
                         mealLabel = slotUi.mealLabels[entry.id],
                         rowColor = cardColor,
                         onLongPress = { onEntryLongPress(entry) },
@@ -143,6 +145,7 @@ fun MealSlotCard(
 @Composable
 private fun SwipeableEntryRow(
     weight: ServingDisplay.Weight,
+    volume: com.zeroindex.intake.domain.units.VolumeUnit,
     entry: FoodLogEntity,
     mealLabel: String?,
     rowColor: androidx.compose.ui.graphics.Color,
@@ -186,17 +189,17 @@ private fun SwipeableEntryRow(
                 )
             }
         },
-        content = { EntryRow(entry = entry, weight = weight, mealLabel = mealLabel, rowColor = rowColor, onLongPress = onLongPress) },
+        content = { EntryRow(entry = entry, weight = weight, volume = volume, mealLabel = mealLabel, rowColor = rowColor, onLongPress = onLongPress) },
     )
 }
 
 @Composable
-private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, mealLabel: String?, rowColor: androidx.compose.ui.graphics.Color, onLongPress: () -> Unit) {
+private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, volume: com.zeroindex.intake.domain.units.VolumeUnit, mealLabel: String?, rowColor: androidx.compose.ui.graphics.Color, onLongPress: () -> Unit) {
     // The name with its portion, then the energy and protein in a small line below (the mockup's Meals rows).
     val name = buildString {
         append(entry.foodNameAtLog)
         // The same serving words as the Meal screen ("1 medium (118 g)"), not bare grams.
-        EntryPortion.rowText(entry.quantityGrams, entry.servingGrams, entry.servings, entry.servingLabelAtLog, weight)
+        EntryPortion.rowText(entry.quantityGrams, entry.servingGrams, entry.servings, entry.servingLabelAtLog, weight, volume)
             ?.let { append(" · $it") }
         if (entry.wasEdited) append(" · edited")
     }

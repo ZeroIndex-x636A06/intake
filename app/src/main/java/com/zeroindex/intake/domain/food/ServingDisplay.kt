@@ -250,6 +250,19 @@ object EntryPortion {
         return if (countLabel && servings != null) null else raw ?: foodLabel
     }
 
+    private val DRINK_LABEL = Regex("""^(\d+(?:\.\d+)?)\s?ml$""")
+
+    /**
+     * A drink's logged volume in the person's unit, or null when [loggedLabel] is not a drink's own "240 ml" label (written by
+     * the drink logger, which keeps the volume in ml). A drink logged into a meal slot is recognised by this label shape, so no
+     * schema change is needed; a food whose label happens to be a bare "N ml" is a liquid and reads the same way.
+     */
+    fun drinkVolumeText(loggedLabel: String?, volume: com.zeroindex.intake.domain.units.VolumeUnit): String? {
+        val raw = com.zeroindex.intake.domain.allergen.AllergenOverride.stripNoteOrNull(loggedLabel)?.trim() ?: return null
+        val ml = DRINK_LABEL.find(raw)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+        return volume.format(ml)
+    }
+
     /**
      * The serving text a compact row (Today's meal cards) shows for a logged entry, the same words as the Meal screen's row:
      * "1 medium (118 g)". Null when the entry kept no portion at all.
@@ -260,7 +273,9 @@ object EntryPortion {
         servings: Double?,
         loggedLabel: String?,
         weight: ServingDisplay.Weight = ServingDisplay.GRAMS,
+        volume: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES,
     ): String? {
+        drinkVolumeText(loggedLabel, volume)?.let { return it }
         val v = of(grams, servingGrams, servings, labelOf(loggedLabel, servings, null), weight)
         return if (v.mode == Mode.NONE) null else v.text
     }

@@ -180,6 +180,15 @@ private fun CardioForm(
         initialMinute = startZoned.minute,
         is24Hour = LocalContext.current.let { c -> remember(c) { DateFormat.is24HourFormat(c) } },
     )
+    // The time input takes focus when it first composes, which opens the keyboard over the form. Nothing here asks for focus,
+    // so let it go once, on arrival; a tap on any field still opens the keyboard.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150)
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
     val initialSec = figures?.durationSec ?: 0L
     var hours by remember { mutableStateOf(if (initialSec >= 3600) (initialSec / 3600).toString() else "") }
     var minutes by remember { mutableStateOf(if (initialSec > 0) ((initialSec % 3600) / 60).toString() else "") }
@@ -205,7 +214,7 @@ private fun CardioForm(
 
     Row(Modifier.fillMaxWidth()) {
         LineButton(onClick = { pickingDate = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text("Date: " + DateTimeFormatter.ofPattern("EEE d MMM yyyy").format(date))
+            Text("Date: " + com.zeroindex.intake.domain.time.DateText.mediumWithWeekday(date))
         }
     }
     Text("Start time", style = MaterialTheme.typography.labelMedium)

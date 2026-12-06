@@ -55,7 +55,7 @@ fun NutritionFactsLabel(label: NutritionLabel, modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
                 Text("Calories", fontWeight = FontWeight.ExtraBold, color = ink, modifier = Modifier.weight(1f).padding(bottom = 4.dp))
                 Text(
-                    LabelFormat.calories(label.calories).toString(),
+                    com.zeroindex.intake.domain.units.KcalFormat.format(label.calories),
                     fontSize = 40.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = ink,
