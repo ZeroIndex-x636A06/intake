@@ -229,6 +229,7 @@ fun TodayScreen(
         SlotPickerSheet(
             title = "Copy \"${entry.foodNameAtLog}\" to",
             onDismiss = { copyTarget = null },
+            slots = com.zeroindex.intake.domain.log.SlotMoveRules.targets(entry.mealSlot),
             onPick = { slot -> viewModel.copyLogToSlot(entry, slot); copyTarget = null },
         )
     }
