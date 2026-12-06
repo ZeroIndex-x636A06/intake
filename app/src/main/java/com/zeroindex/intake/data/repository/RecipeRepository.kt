@@ -52,7 +52,18 @@ data class RecipeSaveRequest(
 )
 
 /** One ingredient line as the recipe screen shows it. */
-data class IngredientView(val key: String, val text: String, val group: String?, val tag: LineAllergenTag?)
+data class IngredientView(
+    val key: String,
+    val text: String,
+    val group: String?,
+    val tag: LineAllergenTag?,
+    /** Set when the recipe counts this line itself (grams and macros), so an estimate uses these and not a guess from the words. */
+    val counted: com.zeroindex.intake.domain.recipe.EstimateItem? = null,
+) {
+    /** What the estimator is given for this line (see [com.zeroindex.intake.domain.recipe.EstimateInputs]). */
+    val estimateItem: com.zeroindex.intake.domain.recipe.EstimateItem
+        get() = counted ?: com.zeroindex.intake.domain.recipe.EstimateItem(text)
+}
 
 /** A recipe ready to show: its ingredients in order with their group and allergen tag. */
 data class RecipeView(
@@ -122,7 +133,17 @@ class RecipeRepository @Inject constructor(
         val scan = allergens.lineScanner()
         val lines = e.ingredients.filter { it.name.isNotBlank() }.map { d ->
             val tag = LineAllergens.tagOf(scan(listOf(d.line, d.allergenTags).filter(String::isNotBlank).joinToString(" ")))
-            IngredientView(d.key, d.lineIn(volume), d.group, tag)
+            val n = d.nutrition()
+            val counted = n?.let {
+                com.zeroindex.intake.domain.recipe.EstimateItem(
+                    d.lineIn(volume), it.grams,
+                    com.zeroindex.intake.domain.recipe.ReferenceFood(
+                        id = -1, name = d.name.trim(), kcal = it.kcalPer100g, protein = it.proteinPer100g, carbs = it.carbsPer100g,
+                        fat = it.fatPer100g, fiber = 0.0, sugar = 0.0, sodiumMg = 0.0, saturatedFat = 0.0,
+                    ),
+                )
+            }
+            IngredientView(d.key, d.lineIn(volume), d.group, tag, counted)
         }
         return RecipeView(e.recipe, lines, e.steps)
     }

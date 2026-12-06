@@ -157,9 +157,9 @@ class CookModeViewModel @Inject constructor(
         // Protein, carbs or fat the recipe lacks come from the on-phone estimate when there is one, as on its own screen.
         val missing = recipe.kcalPerServing == null || recipe.proteinPerServing == null ||
             recipe.carbsPerServing == null || recipe.fatPerServing == null
-        val lines = _ingredients.value.map { it.text }
+        val lines = _ingredients.value
         val estimate = if (missing && lines.isNotEmpty()) {
-            runCatching { estimator.estimate(lines, recipe.servings).perServing }.getOrNull()
+            runCatching { estimator.estimateView(lines, recipe.servings).perServing }.getOrNull()
         } else {
             null
         }

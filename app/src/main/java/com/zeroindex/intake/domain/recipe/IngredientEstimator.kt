@@ -242,3 +242,37 @@ object IngredientEstimator {
         return null
     }
 }
+
+/** What the estimator is given for one saved ingredient: the line as shown, and the figures the recipe already holds for it. */
+data class EstimateItem(
+    val text: String,
+    /** The grams and per-100 g values of a picked or typed food that counts in the recipe's own macros; null for a text-only line. */
+    val grams: Double? = null,
+    val food: ReferenceFood? = null,
+)
+
+/**
+ * The lines and per-line foods to hand to [IngredientEstimator] for a saved recipe. A line the recipe already counts (a food
+ * with grams and macros, as the editor adds it up) is weighed in grams against its own values, so every screen's total is the
+ * editor's total for those lines whatever unit the amount was shown in; only the lines the recipe cannot count are estimated.
+ */
+object EstimateInputs {
+    class Inputs(val lines: List<String>, val overrides: Map<Int, ReferenceFood>)
+
+    fun build(items: List<EstimateItem>, picks: Map<Int, ReferenceFood> = emptyMap()): Inputs {
+        val lines = ArrayList<String>(items.size)
+        val overrides = HashMap<Int, ReferenceFood>()
+        items.forEachIndexed { i, item ->
+            val own = item.food
+            val grams = item.grams
+            if (own != null && grams != null && grams > 0.0) {
+                lines += "${if (grams % 1.0 == 0.0) grams.toLong().toString() else grams.toString()} g ${own.name}"
+                overrides[i] = own
+            } else {
+                lines += item.text
+            }
+        }
+        overrides.putAll(picks)
+        return Inputs(lines, overrides)
+    }
+}
