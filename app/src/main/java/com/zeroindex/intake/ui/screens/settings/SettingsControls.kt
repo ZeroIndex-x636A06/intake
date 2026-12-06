@@ -174,7 +174,12 @@ fun SettingControl(
                         ),
                     )
                 }
-                "proteinPerKg" -> NumberSetting("Protein", "Per kg of body weight (lean mass when your body fat is known). 1.6 to 2.2 is the usual range.", s.proteinGramsPerKg, "g per kg", 0.8..3.5, display = com.zeroindex.intake.domain.nutrition.GramsPerKg::format) { viewModel.setProteinPerKg(it) }
+                "proteinPerKg" -> when (val field = com.zeroindex.intake.domain.nutrition.ProteinRatioField.decide(s.autoCalculateTargets, state.currentProteinG, state.latestWeightKg, s.proteinGramsPerKg)) {
+                    is com.zeroindex.intake.domain.nutrition.ProteinRatioField.FromTarget -> SettingRow("Protein", "From your target, which you set by hand. Turn on working targets out from your data to set a ratio.") {
+                        Text("${field.perKgText} g per kg", style = MaterialTheme.typography.titleMedium)
+                    }
+                    is com.zeroindex.intake.domain.nutrition.ProteinRatioField.Editable -> NumberSetting("Protein", "Per kg of body weight (lean mass when your body fat is known). 1.6 to 2.2 is the usual range." + (field.note?.let { " $it" } ?: ""), s.proteinGramsPerKg, "g per kg", 0.8..3.5, display = com.zeroindex.intake.domain.nutrition.GramsPerKg::format) { viewModel.setProteinPerKg(it) }
+                }
                 "fatPerKg" -> NumberSetting("Fat", "Per kg of weight. 0.6 is the minimum.", s.fatGramsPerKg, "g per kg", 0.3..2.0, display = com.zeroindex.intake.domain.nutrition.GramsPerKg::format) { viewModel.setFatPerKg(it) }
                 "addActiveKcal" -> SwitchSetting(
                     "Add active calories to my target",
