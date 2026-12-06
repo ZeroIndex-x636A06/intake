@@ -150,7 +150,9 @@ fun ExercisesSection(
                 Text("Add your own exercise", style = MaterialTheme.typography.labelLarge)
             }
         }
-        if (state.shown.isEmpty()) {
+        if (!state.loaded) {
+            // Catalog not read yet: show nothing rather than a false "No exercise matches".
+        } else if (state.shown.isEmpty()) {
             item(key = "empty") {
                 Text(
                     text = when {

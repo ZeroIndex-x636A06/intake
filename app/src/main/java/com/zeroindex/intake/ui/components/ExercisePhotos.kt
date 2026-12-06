@@ -155,7 +155,10 @@ fun ExercisePhotoPair(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val count = remember(exerciseId, photoPath) { ExerciseImages.count(context, exerciseId, photoPath) }
+    // Parsing the bundled photo index must not run on the main thread.
+    val count by produceState(0, exerciseId, photoPath) {
+        value = withContext(Dispatchers.IO) { ExerciseImages.count(context, exerciseId, photoPath) }
+    }
     if (count == 0) return
     val shape = RoundedCornerShape(12.dp)
     if (count == 1) {

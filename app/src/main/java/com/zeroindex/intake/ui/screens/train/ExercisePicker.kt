@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -63,7 +64,10 @@ fun ExercisePickerSheet(
     // composed only once the sheet has settled; until then a light placeholder keeps its height. A mitigation, not proven on a phone.
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(sheetState) {
-        snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
+        // The sheet's open animation can stall on a slow device (seen: 35 s of spinner), and waiting for it alone
+        // left the list hidden until some other recomposition. Cap the wait: the list shows once the sheet has
+        // settled or after a short grace period, whichever comes first.
+        withTimeoutOrNull(600) { snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded } }
         delay(120)
         settled = true
     }
@@ -76,7 +80,7 @@ fun ExercisePickerSheet(
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             ExerciseFilterBar(state, viewModel, showHiddenSwitch = false)
-            if (!settled) {
+            if (!settled || !state.loaded) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else LazyColumn(Modifier.weight(1f).fillMaxWidth().sheetListScrollGuard(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                 if (state.shown.isEmpty()) {

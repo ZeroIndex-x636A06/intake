@@ -37,7 +37,41 @@ data class ExerciseBrowseState(
     val myEquipment: Boolean = false,
     val equipmentOptions: List<String> = emptyList(),
     val weightUnit: WeightUnit = WeightUnit.KILOGRAMS,
+    /** False only until the catalog has been read once. An empty list before that is "loading", not "no match". */
+    val loaded: Boolean = false,
 )
+
+/**
+ * Builds the browse state from the catalog, the filters and the settings. It emits as soon as the catalog and settings
+ * have each produced a value; no query or other input is needed (the filters are StateFlows that hold their defaults).
+ * [filters] is `[query, muscle, equipment, showHidden, myEquipment]`.
+ */
+internal fun browseStateFlow(
+    source: Flow<List<ExerciseEntity>>,
+    visibleSource: Flow<List<ExerciseEntity>>,
+    filters: Flow<Array<Any?>>,
+    settings: Flow<com.zeroindex.intake.data.settings.AppSettings>,
+): Flow<ExerciseBrowseState> = combine(source, visibleSource, filters, settings) { list, visible, f, s ->
+    val q = f[0] as String
+    val m = f[1] as String?
+    val e = f[2] as String?
+    val mine = f[4] as Boolean
+    val owned = s.profile.equipment
+    val ownedItems = s.profile.effectiveEquipmentItems
+    ExerciseBrowseState(
+        shown = ExerciseFilter.apply(list, q, m, e).filter { !mine || SwapRanking.owns(it.name, it.equipment, owned, ownedItems) },
+        myEquipment = mine,
+        total = visible.size,
+        query = q,
+        muscle = m,
+        equipment = e,
+        showHidden = f[3] as Boolean,
+        equipmentOptions = ExerciseFilter.equipmentOf(visible),
+        weightUnit = s.weightUnit,
+        loaded = true,
+    )
+}
+
 
 /**
  * Shared by the exercise library and the exercise picker: search, muscle and equipment filters,
@@ -62,30 +96,12 @@ class ExerciseLibraryViewModel @Inject constructor(
         showHidden,
     ) { visible, hidden, withHidden -> if (withHidden) hidden else visible }
 
-    val state: StateFlow<ExerciseBrowseState> = combine(
+    val state: StateFlow<ExerciseBrowseState> = browseStateFlow(
         source,
         repository.observeExercises(),
         combine(query, muscle, equipment, showHidden, myEquipment) { q, m, e, h, mine -> arrayOf<Any?>(q, m, e, h, mine) },
         settingsRepository.settings,
-    ) { list, visible, filters, settings ->
-        val q = filters[0] as String
-        val m = filters[1] as String?
-        val e = filters[2] as String?
-        val mine = filters[4] as Boolean
-        val owned = settings.profile.equipment
-        val ownedItems = settings.profile.effectiveEquipmentItems
-        ExerciseBrowseState(
-            shown = ExerciseFilter.apply(list, q, m, e).filter { !mine || SwapRanking.owns(it.name, it.equipment, owned, ownedItems) },
-            myEquipment = mine,
-            total = visible.size,
-            query = q,
-            muscle = m,
-            equipment = e,
-            showHidden = filters[3] as Boolean,
-            equipmentOptions = ExerciseFilter.equipmentOf(visible),
-            weightUnit = settings.weightUnit,
-        )
-    }
+    )
         // Filtering and sorting the whole catalog is not UI work: after a save the library re-emits several times, and doing it
         // on the main thread was part of the stall while the exercise was being added.
         .flowOn(Dispatchers.Default)
