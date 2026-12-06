@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.workout
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.time.DateText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -459,7 +460,7 @@ private fun EditSetDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = weight,
-                    onValueChange = { v -> weight = v.filter { it.isDigit() || it == '.' }.take(7) },
+                    onValueChange = { v -> weight = NumberInput.decimal(weight, v, 7) },
                     label = { Text("Weight (${unit.label})") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -467,7 +468,7 @@ private fun EditSetDialog(
                 )
                 OutlinedTextField(
                     value = reps,
-                    onValueChange = { v -> reps = v.filter { it.isDigit() }.take(3) },
+                    onValueChange = { v -> reps = NumberInput.integer(reps, v, 3) },
                     label = { Text("Reps") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -642,7 +643,7 @@ private fun AddSetDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = weight,
-                    onValueChange = { v -> weight = v.filter { it.isDigit() || it == '.' }.take(7) },
+                    onValueChange = { v -> weight = NumberInput.decimal(weight, v, 7) },
                     label = { Text("Weight (${unit.label}), blank for bodyweight") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -650,7 +651,7 @@ private fun AddSetDialog(
                 )
                 OutlinedTextField(
                     value = reps,
-                    onValueChange = { v -> reps = v.filter { it.isDigit() }.take(3) },
+                    onValueChange = { v -> reps = NumberInput.integer(reps, v, 3) },
                     label = { Text("Reps") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

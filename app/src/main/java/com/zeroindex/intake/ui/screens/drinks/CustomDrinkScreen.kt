@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.drinks
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.layout.imePadding
 import com.zeroindex.intake.ui.components.scrollIntoViewOnFocus
 import com.zeroindex.intake.ui.components.rememberSyncedText
@@ -110,7 +111,7 @@ fun CustomDrinkScreen(
                 OutlinedTextField(
                     value = volumeText,
                     onValueChange = {
-                        volumeText = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(7)
+                        volumeText = NumberInput.decimal(volumeText, it, 7)
                         volumeText.replace(',', '.').toDoubleOrNull()?.takeIf { v -> v > 0 }?.let { v -> viewModel.setBaseVolumeMl(DrinkSizes.toMl(unit, v)) }
                     },
                     label = { Text("How much ${base.name.lowercase()} (${unit.label})") },
@@ -264,7 +265,7 @@ private fun AddInRow(addIn: AddIn, onAmount: (Double, AddInUnit?) -> Unit, onRem
             OutlinedTextField(
                 value = text,
                 onValueChange = {
-                    text = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6)
+                    text = NumberInput.decimal(text, it, 6)
                     text.replace(',', '.').toDoubleOrNull()?.takeIf { v -> v > 0 }?.let { v -> onAmount(v, null) }
                 },
                 label = { Text("Amount") },

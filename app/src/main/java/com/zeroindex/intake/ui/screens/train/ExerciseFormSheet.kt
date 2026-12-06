@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.NumberInput
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -181,7 +182,7 @@ fun ExerciseFormSheet(
             }
             OutlinedTextField(
                 value = rest,
-                onValueChange = { rest = it.filter(Char::isDigit).take(3) },
+                onValueChange = { rest = NumberInput.integer(rest, it, 3) },
                 label = { Text("Usual rest between sets (seconds)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

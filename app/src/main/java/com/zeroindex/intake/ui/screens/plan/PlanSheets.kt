@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.plan
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.ui.theme.intake
 import com.zeroindex.intake.ui.components.IntakeChip
 import com.zeroindex.intake.ui.components.ChipTone
@@ -243,12 +244,12 @@ fun MacroConfirmDialog(
                 Text(explanation, style = MaterialTheme.typography.bodySmall)
                 val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("kcal") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
-                    OutlinedTextField(protein, { protein = it.filter(Char::isDigit) }, label = { Text("Protein g") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
+                    OutlinedTextField(kcal, { kcal = NumberInput.integer(kcal, it, 9) }, label = { Text("kcal") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
+                    OutlinedTextField(protein, { protein = NumberInput.integer(protein, it, 9) }, label = { Text("Protein g") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(carbs, { carbs = it.filter(Char::isDigit) }, label = { Text("Carbs g") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
-                    OutlinedTextField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Fat g") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
+                    OutlinedTextField(carbs, { carbs = NumberInput.integer(carbs, it, 9) }, label = { Text("Carbs g") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
+                    OutlinedTextField(fat, { fat = NumberInput.integer(fat, it, 9) }, label = { Text("Fat g") }, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.weight(1f))
                 }
             }
         },

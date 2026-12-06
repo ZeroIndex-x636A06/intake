@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.ai
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.time.DateText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -107,7 +108,7 @@ internal fun AiBudgetCard(meter: AiMeterState, onSetCap: (String) -> Boolean) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it; invalid = false },
+                onValueChange = { text = NumberInput.decimal(text, it, 9); invalid = false },
                 label = { Text("Cap (USD a month)") },
                 prefix = { Text("$") },
                 singleLine = true,
@@ -313,8 +314,8 @@ private fun UsesField(feature: AiFeature, value: Double, onChange: (AiFeature, S
     OutlinedTextField(
         value = text,
         onValueChange = {
-            text = it
-            onChange(feature, it)
+            text = NumberInput.decimal(text, it, 9)
+            onChange(feature, text)
         },
         label = { Text("Uses a day") },
         singleLine = true,

@@ -2,6 +2,7 @@ package com.zeroindex.intake.domain.goals
 
 import com.zeroindex.intake.domain.hydration.HydrationTarget
 import com.zeroindex.intake.domain.training.generator.GeneratedProgram
+import com.zeroindex.intake.domain.units.BodyWeight
 import com.zeroindex.intake.domain.units.UnitConverter
 import com.zeroindex.intake.domain.units.UnitText
 import com.zeroindex.intake.domain.units.VolumeUnit
@@ -149,7 +150,7 @@ object GoalBuilder {
         require(profile.hasBasics) { "Sex, birth year and height are needed to build a plan" }
         val sex = profile.sex!!
         val age = (inputs.currentYear - profile.birthYear!!).coerceAtLeast(0)
-        val weight = inputs.weightKg
+        val weight = BodyWeight.clamp(inputs.weightKg)
         val height = profile.heightCm!!
         val bodyFat = profile.bodyFatPercent?.takeIf { it in 3.0..60.0 }
         val leanMass = bodyFat?.let { weight * (1 - it / 100.0) }

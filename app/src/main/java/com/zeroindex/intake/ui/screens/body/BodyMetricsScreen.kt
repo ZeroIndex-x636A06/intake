@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import com.zeroindex.intake.domain.text.NumberInput
+import com.zeroindex.intake.domain.units.BodyMeasure
+import com.zeroindex.intake.domain.units.BodyWeight
 import com.zeroindex.intake.ui.components.FormRow
 import com.zeroindex.intake.ui.components.IntakeCard
 import com.zeroindex.intake.ui.components.LabeledField
@@ -65,6 +68,13 @@ fun BodyMetricsScreen(
     var notes by remember { mutableStateOf("") }
     var photo by remember { mutableStateOf<android.net.Uri?>(null) }
     var photoAngle by remember { mutableStateOf(PhotoAngle.FRONT) }
+    val weightError = BodyWeight.errorFor(weight, weightUnit)
+    val fatResult = BodyMeasure.bodyFat(bodyFat)
+    fun lengthResult(t: String) = BodyMeasure.length(t, lengthUnit)
+    fun lengthError(t: String) = (lengthResult(t) as? BodyMeasure.Result.Bad)?.message
+    fun lengthValue(t: String) = (lengthResult(t) as? BodyMeasure.Result.Ok)?.value
+    val kg = BodyWeight.parseKg(weight, weightUnit)
+    val anyBad = fatResult is BodyMeasure.Result.Bad || listOf(waist, chest, arm, thigh, hip).any { lengthResult(it) is BodyMeasure.Result.Bad }
     val photoError by viewModel.photoError.collectAsStateWithLifecycle()
     val source = rememberPhotoSource(viewModel::captureFile) { photo = it; viewModel.clearPhotoError() }
 
@@ -78,8 +88,8 @@ fun BodyMetricsScreen(
     ) {
         IntakeCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Num(weight, { weight = it }, "Weight (${weightUnit.label})", Modifier.fillMaxWidth())
-                Num(bodyFat, { bodyFat = it }, "Body fat % (optional)", Modifier.fillMaxWidth())
+                Num(weight, { weight = it }, "Weight (${weightUnit.label})", Modifier.fillMaxWidth(), error = weightError)
+                Num(bodyFat, { bodyFat = it }, "Body fat % (optional)", Modifier.fillMaxWidth(), error = (fatResult as? BodyMeasure.Result.Bad)?.message)
             }
         }
 
@@ -87,14 +97,14 @@ fun BodyMetricsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Measurements (optional)", style = MaterialTheme.typography.titleLarge)
                 FormRow(
-                    left = { m -> Num(waist, { waist = it }, "Waist (${lengthUnit.label})", m) },
-                    right = { m -> Num(chest, { chest = it }, "Chest (${lengthUnit.label})", m) },
+                    left = { m -> Num(waist, { waist = it }, "Waist (${lengthUnit.label})", m, error = lengthError(waist)) },
+                    right = { m -> Num(chest, { chest = it }, "Chest (${lengthUnit.label})", m, error = lengthError(chest)) },
                 )
                 FormRow(
-                    left = { m -> Num(arm, { arm = it }, "Arm (${lengthUnit.label})", m) },
-                    right = { m -> Num(thigh, { thigh = it }, "Thigh (${lengthUnit.label})", m) },
+                    left = { m -> Num(arm, { arm = it }, "Arm (${lengthUnit.label})", m, error = lengthError(arm)) },
+                    right = { m -> Num(thigh, { thigh = it }, "Thigh (${lengthUnit.label})", m, error = lengthError(thigh)) },
                 )
-                Num(hip, { hip = it }, "Hip (${lengthUnit.label})", Modifier.fillMaxWidth())
+                Num(hip, { hip = it }, "Hip (${lengthUnit.label})", Modifier.fillMaxWidth(), error = lengthError(hip))
             }
         }
 
@@ -136,20 +146,20 @@ fun BodyMetricsScreen(
         Button(
             onClick = {
                 viewModel.save(
-                    displayWeight = weight.toDoubleOrNull() ?: return@Button,
-                    bodyFatPercent = bodyFat.toDoubleOrNull(),
-                    displayWaist = waist.toDoubleOrNull(),
-                    displayChest = chest.toDoubleOrNull(),
-                    displayArm = arm.toDoubleOrNull(),
-                    displayThigh = thigh.toDoubleOrNull(),
-                    displayHip = hip.toDoubleOrNull(),
+                    displayWeight = NumberInput.parse(weight) ?: return@Button,
+                    bodyFatPercent = (fatResult as? BodyMeasure.Result.Ok)?.value,
+                    displayWaist = lengthValue(waist),
+                    displayChest = lengthValue(chest),
+                    displayArm = lengthValue(arm),
+                    displayThigh = lengthValue(thigh),
+                    displayHip = lengthValue(hip),
                     notes = notes.ifBlank { null },
                     photoUri = photo,
                     photoAngle = photoAngle,
                     onSaved = onSaved,
                 )
             },
-            enabled = weight.toDoubleOrNull()?.let { it > 0 } == true,
+            enabled = kg != null && !anyBad,
             shape = IntakeShape.Button,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         ) { Text("Log weight") }
@@ -164,12 +174,15 @@ private fun Num(
     onValueChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    error: String? = null,
 ) {
     LabeledField(
         label = label,
         value = value,
-        onValueChange = { next -> onValueChange(next.filter { it.isDigit() || it == '.' }) },
+        onValueChange = { next -> onValueChange(NumberInput.decimal(value, next, 7)) },
         keyboardType = KeyboardType.Decimal,
+        isError = error != null,
+        supporting = error,
         modifier = modifier,
     )
 }

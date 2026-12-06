@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.today
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.units.KcalFormat
 import com.zeroindex.intake.domain.nutrition.CoreMacro
 import com.zeroindex.intake.domain.nutrition.Unlisted
@@ -102,7 +103,7 @@ fun LogEntryActionsSheet(
                     val gramsProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(grams, isDrink)
                     OutlinedTextField(
                         value = grams,
-                        onValueChange = { grams = it.filter(Char::isDigit).take(9) },
+                        onValueChange = { grams = NumberInput.integer(grams, it, 9) },
                         label = { Text(if (isDrink) "Millilitres" else "Grams") },
                         isError = gramsProblem != null && grams.isNotEmpty(),
                         supportingText = { if (gramsProblem != null && grams.isNotEmpty()) Text(gramsProblem) },

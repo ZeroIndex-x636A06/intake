@@ -2,6 +2,8 @@
 
 package com.zeroindex.intake.ui.onboarding
 
+import com.zeroindex.intake.domain.text.NumberInput
+import com.zeroindex.intake.domain.units.BodyWeight
 import com.zeroindex.intake.domain.units.KcalFormat
 import com.zeroindex.intake.domain.training.generator.EquipmentPreset
 import com.zeroindex.intake.domain.training.generator.Experience
@@ -505,8 +507,8 @@ private fun WeightField(weightKg: Double?, unit: WeightUnit, onLog: (Double) -> 
     val log by rememberUpdatedState(onLog)
 
     LaunchedEffect(saved) {
-        val typed = text.trim().toDoubleOrNull()
-        val savedValue = saved.toDoubleOrNull()
+        val typed = NumberInput.parse(text)
+        val savedValue = NumberInput.parse(saved)
         if (savedValue != null && (typed == null || abs(typed - savedValue) > 0.06)) text = saved
     }
 
@@ -530,9 +532,11 @@ private fun WeightField(weightKg: Double?, unit: WeightUnit, onLog: (Double) -> 
     LabeledField(
         label = "Current weight (${unit.label})",
         value = text,
-        onValueChange = { text = it },
+        onValueChange = { text = NumberInput.decimal(text, it, 7) },
         keyboardType = KeyboardType.Decimal,
         placeholder = if (unit == WeightUnit.POUNDS) "170" else "75",
+        isError = BodyWeight.errorFor(text, unit) != null,
+        supporting = BodyWeight.errorFor(text, unit),
     )
 }
 

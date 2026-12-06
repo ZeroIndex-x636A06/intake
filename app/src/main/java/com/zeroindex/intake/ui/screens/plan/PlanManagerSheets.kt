@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.plan
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.ui.components.ChoiceChip
 import com.zeroindex.intake.ui.components.IntakeChip
 import com.zeroindex.intake.ui.components.ChipTone
@@ -127,7 +128,7 @@ fun PlanFormDialog(
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (initial == null) {
                     OutlinedTextField(
-                        weeks, { weeks = it.filter(Char::isDigit).take(3) }, label = { Text("Length in weeks (1 to ${PlanSchedule.MAX_WEEKS})") },
+                        weeks, { weeks = NumberInput.integer(weeks, it, 3) }, label = { Text("Length in weeks (1 to ${PlanSchedule.MAX_WEEKS})") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -143,7 +144,7 @@ fun PlanFormDialog(
                 }
                 if (mode == PlanLoopMode.REPEAT_N) {
                     OutlinedTextField(
-                        count, { count = it.filter(Char::isDigit).take(3) }, label = { Text("Times through the whole plan") },
+                        count, { count = NumberInput.integer(count, it, 3) }, label = { Text("Times through the whole plan") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
                     )
                 }

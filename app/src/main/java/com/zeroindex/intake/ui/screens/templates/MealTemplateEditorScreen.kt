@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.templates
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.ui.theme.IntakeSpacing
 import com.zeroindex.intake.ui.components.LineButton
 import androidx.compose.foundation.clickable
@@ -190,7 +191,7 @@ private fun ItemRow(
         }
         OutlinedTextField(
             value = item.amountText,
-            onValueChange = { viewModel.setAmount(item.key, it) },
+            onValueChange = { viewModel.setAmount(item.key, NumberInput.decimal(item.amountText, it, 9)) },
             label = { Text(if (item.isRecipe) "servings" else unitLabel) },
             isError = amountProblem != null,
             supportingText = { if (amountProblem != null) Text(amountProblem, maxLines = 2) },

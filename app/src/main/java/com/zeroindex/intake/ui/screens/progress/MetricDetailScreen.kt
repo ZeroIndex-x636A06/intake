@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.progress
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -188,7 +189,7 @@ private fun WeighInDialog(
         text = {
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
+                onValueChange = { text = NumberInput.decimal(text, it, 9) },
                 label = { Text("Weight (${unit.label})") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

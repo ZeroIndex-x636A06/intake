@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.addfood
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1373,7 +1374,7 @@ private fun NumberField(
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = { next -> onValueChange(next.filter { it.isDigit() || it == '.' }) },
+        onValueChange = { next -> onValueChange(NumberInput.decimal(value, next, 9)) },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

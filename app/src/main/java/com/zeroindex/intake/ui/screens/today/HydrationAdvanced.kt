@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.today
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,8 +83,8 @@ class AdvancedEdits(settings: HydrationSettings, weightUnit: WeightUnit, volumeU
     private fun number(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
 }
 
-private fun numeric(text: String, negative: Boolean = false) =
-    text.filter { it.isDigit() || it == '.' || (negative && it == '-') }
+private fun numeric(previous: String?, text: String, negative: Boolean = false, max: Int = 6) =
+    NumberInput.decimal(previous.orEmpty(), text, max, allowNegative = negative)
 
 /**
  * Advanced: the exact value of every drink, and the user's own sweat rate. Nothing here is required; the
@@ -120,7 +121,7 @@ fun HydrationAdvanced(
                 LabeledField(
                     label = "Adds to hydration",
                     value = edits.factor[type].orEmpty(),
-                    onValueChange = { edits.factor[type] = numeric(it, negative = true).take(6) },
+                    onValueChange = { edits.factor[type] = numeric(edits.factor[type], it, true, 6) },
                     placeholder = "%.2f".format(Drinks.defaultFactor(type, abvNow)),
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
@@ -128,7 +129,7 @@ fun HydrationAdvanced(
                 LabeledField(
                     label = "Caffeine mg",
                     value = edits.caffeine[type].orEmpty(),
-                    onValueChange = { edits.caffeine[type] = numeric(it).take(5) },
+                    onValueChange = { edits.caffeine[type] = numeric(edits.caffeine[type], it, max = 5) },
                     placeholder = type.caffeineMgPer250.toInt().toString(),
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
@@ -136,7 +137,7 @@ fun HydrationAdvanced(
                 LabeledField(
                     label = "Strength %",
                     value = edits.abv[type].orEmpty(),
-                    onValueChange = { edits.abv[type] = numeric(it).take(5) },
+                    onValueChange = { edits.abv[type] = numeric(edits.abv[type], it, max = 5) },
                     placeholder = type.abvPercent.toInt().toString(),
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
@@ -164,14 +165,14 @@ fun HydrationAdvanced(
             LabeledField(
                 label = "Weight before (${weightUnit.label})",
                 value = edits.pre,
-                onValueChange = { edits.pre = numeric(it).take(6) },
+                onValueChange = { edits.pre = numeric(edits.pre, it) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )
             LabeledField(
                 label = "Weight after (${weightUnit.label})",
                 value = edits.post,
-                onValueChange = { edits.post = numeric(it).take(6) },
+                onValueChange = { edits.post = numeric(edits.post, it) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )
@@ -180,14 +181,14 @@ fun HydrationAdvanced(
             LabeledField(
                 label = "Drunk during (${volumeUnit.label})",
                 value = edits.fluid,
-                onValueChange = { edits.fluid = numeric(it).take(6) },
+                onValueChange = { edits.fluid = numeric(edits.fluid, it) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )
             LabeledField(
                 label = "Duration (min)",
                 value = edits.minutes,
-                onValueChange = { edits.minutes = numeric(it).take(4) },
+                onValueChange = { edits.minutes = numeric(edits.minutes, it, max = 4) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )

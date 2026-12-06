@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,8 +87,8 @@ private fun OneRepMaxAndPercentages(s: AppSettings, unit: WeightUnit) {
     Column(verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap)) {
     SectionCard(title = "Estimated 1RM", caption = "weight x reps") {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            LabeledField("Weight lifted (${unit.label})", weight, { weight = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
-            LabeledField("Reps", reps, { reps = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), keyboardType = KeyboardType.Number)
+            LabeledField("Weight lifted (${unit.label})", weight, { weight = NumberInput.decimal(weight, it, 9) }, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+            LabeledField("Reps", reps, { reps = NumberInput.integer(reps, it, 2) }, Modifier.weight(1f), keyboardType = KeyboardType.Number)
         }
         if (estimateKg != null) {
             Text(
@@ -117,7 +118,7 @@ private fun OneRepMaxAndPercentages(s: AppSettings, unit: WeightUnit) {
 
     SectionCard(title = "Percentages of your max", caption = "50% to 100%") {
         LabeledField(
-            "Your 1RM (${unit.label}), optional", known, { known = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
+            "Your 1RM (${unit.label}), optional", known, { known = NumberInput.decimal(known, it, 9) },
             keyboardType = KeyboardType.Decimal,
             supporting = "Leave empty to use the estimate above.",
         )
@@ -148,7 +149,7 @@ private fun PlateLoader(s: AppSettings, unit: WeightUnit) {
     val targetKg = parse(target)?.takeIf { it > 0 }?.let(unit::toKg)
     SectionCard(title = "Plate loader", caption = "per side of the bar") {
         LabeledField(
-            "Total weight on the bar (${unit.label})", target, { target = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
+            "Total weight on the bar (${unit.label})", target, { target = NumberInput.decimal(target, it, 9) },
             keyboardType = KeyboardType.Decimal,
             supporting = "${TrainingCalculators.barText(s.barWeightKg, unit)}. Change the bar and plates in Settings > Training.",
         )

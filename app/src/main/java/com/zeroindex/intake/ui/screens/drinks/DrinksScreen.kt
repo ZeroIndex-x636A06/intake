@@ -4,6 +4,7 @@ package com.zeroindex.intake.ui.screens.drinks
 
 import com.zeroindex.intake.ui.components.rememberIs24Hour
 import com.zeroindex.intake.domain.time.ClockLabel
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
@@ -544,7 +545,7 @@ private fun DrinkSheet(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v ->
-                        text = v.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(7)
+                        text = NumberInput.decimal(text, v, 7)
                         text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }?.let { ml = DrinkSizes.toMl(unit, it) }
                     },
                     label = { Text("Amount (${unit.label})") },

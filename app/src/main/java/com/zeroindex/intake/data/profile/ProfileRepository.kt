@@ -85,6 +85,8 @@ class ProfileRepository @Inject constructor(
 
     /** A weigh-in, stored in kilograms like every other one (SPEC §3.5). */
     suspend fun logWeighIn(weightKg: Double, bodyFatPercent: Double?) {
+        // Backstop: the screens validate, but a weight outside the plausible range is never stored.
+        if (!com.zeroindex.intake.domain.units.BodyWeight.isPlausibleKg(weightKg)) return
         bodyRepository.save(weightKg = weightKg, bodyFatPercent = bodyFatPercent)
     }
 

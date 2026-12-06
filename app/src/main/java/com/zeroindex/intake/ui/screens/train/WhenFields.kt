@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,7 +55,7 @@ fun WhenFields(
         com.zeroindex.intake.ui.components.TimeField(timeState, "Start time")
         OutlinedTextField(
             value = minutesText,
-            onValueChange = { v -> onMinutes(v.filter { it.isDigit() }.take(4)) },
+            onValueChange = { v -> onMinutes(NumberInput.integer(minutesText, v, 4)) },
             label = { Text("Length (minutes)") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

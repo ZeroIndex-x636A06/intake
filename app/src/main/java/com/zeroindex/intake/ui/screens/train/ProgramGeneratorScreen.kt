@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.text.Plural
 import com.zeroindex.intake.domain.training.equipment.EquipmentItems
 import com.zeroindex.intake.ui.components.EquipmentChecklist
@@ -426,12 +427,12 @@ private fun RepRangeRow(label: String, current: RepRange?, onChange: (RepRange?)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
         OutlinedTextField(
-            value = min, onValueChange = { min = it.filter(Char::isDigit).take(3); push() },
+            value = min, onValueChange = { min = NumberInput.integer(min, it, 3); push() },
             label = { Text("From") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
-            value = max, onValueChange = { max = it.filter(Char::isDigit).take(3); push() },
+            value = max, onValueChange = { max = NumberInput.integer(max, it, 3); push() },
             label = { Text("To") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
         )

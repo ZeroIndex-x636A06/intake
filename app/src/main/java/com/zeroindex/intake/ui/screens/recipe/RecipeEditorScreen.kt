@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.recipe
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.food.ServingDisplay
 import com.zeroindex.intake.domain.units.MeasureConverter
 import com.zeroindex.intake.domain.units.MeasureUnit
@@ -167,8 +168,8 @@ class RecipeEditorViewModel @Inject constructor(
     }
 
     fun setName(v: String) { _state.update { it.copy(name = v) }; rescan() }
-    fun setServings(v: String) = _state.update { it.copy(servings = v.filter(Char::isDigit).take(3)) }
-    fun setMinutes(v: String) = _state.update { it.copy(minutes = v.filter(Char::isDigit).take(4)) }
+    fun setServings(v: String) = _state.update { it.copy(servings = NumberInput.integer(it.servings, v, 3)) }
+    fun setMinutes(v: String) = _state.update { it.copy(minutes = NumberInput.integer(it.minutes, v, 4)) }
     fun setSteps(v: String) = _state.update { it.copy(stepsText = v) }
     fun setNotes(v: String) = _state.update { it.copy(notes = v) }
 
@@ -502,7 +503,7 @@ private fun AmountInput(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            amountText, { onAmount(it.filter { c -> c.isDigit() || c == '.' }) },
+            amountText, { onAmount(NumberInput.decimal(amountText, it, 9)) },
             label = { Text(if (foodName != null) "Amount of $foodName (${unit.label})" else "Amount (${unit.label})") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
         )
@@ -590,7 +591,6 @@ private fun TypedIngredient(initial: IngredientDraft?, newKey: () -> String, onS
     var carbs by remember { mutableStateOf(fmt(initial?.carbsPer100g)) }
     var fat by remember { mutableStateOf(fmt(initial?.fatPer100g)) }
     val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-    fun clean(s: String) = s.filter { it.isDigit() || it == '.' }
     // No food is matched here, so a volume has no density of its own: water's is used and marked approximate.
     val typed = amountText.toDoubleOrNull()
     val measured = typed?.let { MeasureConverter.toGrams(it, unit) }
@@ -605,10 +605,10 @@ private fun TypedIngredient(initial: IngredientDraft?, newKey: () -> String, onS
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-        OutlinedTextField(kcal, { kcal = clean(it) }, label = { Text("kcal") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
-        OutlinedTextField(protein, { protein = clean(it) }, label = { Text("Protein") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
-        OutlinedTextField(carbs, { carbs = clean(it) }, label = { Text("Carbs") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
-        OutlinedTextField(fat, { fat = clean(it) }, label = { Text("Fat") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
+        OutlinedTextField(kcal, { kcal = NumberInput.decimal(kcal, it, 9) }, label = { Text("kcal") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
+        OutlinedTextField(protein, { protein = NumberInput.decimal(protein, it, 9) }, label = { Text("Protein") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
+        OutlinedTextField(carbs, { carbs = NumberInput.decimal(carbs, it, 9) }, label = { Text("Carbs") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
+        OutlinedTextField(fat, { fat = NumberInput.decimal(fat, it, 9) }, label = { Text("Fat") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
     }
     Button(
         onClick = {

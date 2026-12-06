@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.performance
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.time.DateText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -190,7 +191,7 @@ private fun Field(
     LabeledField(
         label = if (computed) "$label · computed" else label,
         value = if (computed) derivedValue?.let { "%.1f".format(it) }.orEmpty() else value,
-        onValueChange = { next -> onChange(next.filter { it.isDigit() || it == '.' }) },
+        onValueChange = { next -> onChange(NumberInput.decimal(value, next, 9)) },
         readOnly = computed,
         keyboardType = KeyboardType.Decimal,
         modifier = modifier,

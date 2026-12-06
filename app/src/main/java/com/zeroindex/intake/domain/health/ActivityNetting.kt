@@ -1,5 +1,6 @@
 package com.zeroindex.intake.domain.health
 
+import com.zeroindex.intake.domain.units.BodyWeight
 import kotlin.math.max
 import kotlin.math.min
 
@@ -82,12 +83,16 @@ object ActivityNetting {
      * a measured BMR record, then Katch-McArdle from lean mass (370 + 21.6 ×
      * lean kg), then a bodyweight rule of thumb. Null with no weight at all.
      */
-    fun bmrPerDay(measured: Double?, weightKg: Double?, bodyFatPercent: Double?): Pair<Double, BmrBasis>? = when {
+    fun bmrPerDay(measured: Double?, storedWeightKg: Double?, bodyFatPercent: Double?): Pair<Double, BmrBasis>? {
+        // An implausible stored weight (a typo that got saved) counts as no weight at all.
+        val weightKg = BodyWeight.plausibleOrNull(storedWeightKg)
+        return when {
         measured != null && measured > 0 -> measured to BmrBasis.HEALTH_CONNECT
         weightKg != null && bodyFatPercent != null && bodyFatPercent in 3.0..60.0 ->
             (370 + 21.6 * weightKg * (1 - bodyFatPercent / 100)) to BmrBasis.KATCH_MCARDLE
-        weightKg != null && weightKg > 0 -> weightKg * KCAL_PER_KG_FALLBACK to BmrBasis.BODYWEIGHT
+        weightKg != null -> weightKg * KCAL_PER_KG_FALLBACK to BmrBasis.BODYWEIGHT
         else -> null
+        }
     }
 
     /** The part of a sample's energy that falls inside the window, pro rata. */

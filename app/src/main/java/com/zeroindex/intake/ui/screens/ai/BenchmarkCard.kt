@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.ai
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.ui.components.ChoiceChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -120,7 +121,7 @@ internal fun BenchmarkRunCard(
         LabeledField(
             label = "Spend cap (USD)",
             value = state.capText,
-            onValueChange = onCapChange,
+            onValueChange = { onCapChange(NumberInput.decimal(state.capText, it, 9)) },
             keyboardType = KeyboardType.Decimal,
             readOnly = running,
             isError = state.capUsd == null,
