@@ -34,18 +34,3 @@ fun Modifier.scrollIntoViewOnFocus(): Modifier {
         .bringIntoViewRequester(requester)
         .onFocusChanged { focused = it.hasFocus }
 }
-
-/**
- * Put next to a Material 3 `TimeInput`. The time input takes focus when it first composes, which opens the keyboard over
- * the form. Nothing else asks for focus, so let it go once, on arrival; a tap on any field still opens the keyboard.
- */
-@Composable
-fun ReleaseFocusOnArrival() {
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        delay(150)
-        focusManager.clearFocus(force = true)
-        keyboard?.hide()
-    }
-}

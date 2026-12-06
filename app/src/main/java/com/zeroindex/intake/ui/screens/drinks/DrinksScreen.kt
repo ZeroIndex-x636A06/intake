@@ -555,7 +555,7 @@ private fun DrinkSheet(
                 )
             }
             Text(
-                buildString {
+                if (customProblem != null) com.zeroindex.intake.domain.nutrition.MacroFormat.PLACEHOLDER else buildString {
                     append(unit.format(ml)).append(" · ").append(kcalOf(drink, ml)).append(" kcal")
                     if (drink.sugarPer100g * ml / 100.0 >= 0.5) append(" · ${(drink.sugarPer100g * ml / 100.0).roundToInt()} g sugar")
                     val caffeine = (drink.caffeineMgPer100ml ?: 0.0) * ml / 100.0

@@ -50,7 +50,6 @@ import com.zeroindex.intake.domain.food.ServingDisplay
 import com.zeroindex.intake.domain.model.FoodSource
 import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.domain.nfc.TemplateLink
-import com.zeroindex.intake.domain.nutrition.LabelFormat
 import com.zeroindex.intake.domain.nutrition.LabelMode
 import com.zeroindex.intake.domain.nutrition.NutrientKey
 import com.zeroindex.intake.domain.nutrition.NutrientsPer100
@@ -263,11 +262,13 @@ fun FoodDetailScreen(
                     food.brand?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    // The kcal figure is the exact one an entry logs (the same as the list row), not the printed label's rounding (QA Q5a-22).
-                    fun grams(v: Double) = "${LabelFormat.grams(v)} g"
+                    // The same figures and rounding as the meal rows on Today and the entry sheet: kcal and whole grams. Only the
+                    // Nutrition Facts label below uses FDA rounding. While the amount is not valid there is nothing to show, so a
+                    // placeholder stands in rather than the last valid amount's numbers.
+                    val shown = amountProblem == null
+                    fun grams(v: Double) = com.zeroindex.intake.domain.nutrition.MacroFormat.gramsOrPlaceholder(v, shown)
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        // The exact figure an entry takes; the printed label below rounds it (Q5b-13).
-                        MacroNumber(KcalFormat.format(food.kcalPer100g * f), "kcal", MaterialTheme.colorScheme.onSurface)
+                        MacroNumber(if (shown) KcalFormat.format(food.kcalPer100g * f) else com.zeroindex.intake.domain.nutrition.MacroFormat.PLACEHOLDER, "kcal", MaterialTheme.colorScheme.onSurface)
                         MacroNumber(grams(food.proteinPer100g * f), "protein", MaterialTheme.intake.protein)
                         MacroNumber(grams(food.carbsPer100g * f), "carbs", MaterialTheme.intake.carb)
                         MacroNumber(grams(food.fatPer100g * f), "fat", MaterialTheme.intake.fat)
@@ -275,7 +276,8 @@ fun FoodDetailScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (isDrink) {
+                                if (!shown) com.zeroindex.intake.domain.nutrition.MacroFormat.PLACEHOLDER
+                                else if (isDrink) {
                                     if (servings >= 0.995 && servings <= 1.005) (if (food.servingLabel.firstOrNull()?.isDigit() == true) (ServingDisplay.spaced(food.servingLabel) ?: food.servingLabel) else "1 ${food.servingLabel.ifBlank { "serving" }}") else "${fmt(Math.round(servings * 100.0) / 100.0)} × ${food.servingLabel.ifBlank { "serving" }}"
                                 } else {
                                     // The serving in the source's own words, counted and weighed: "20 pieces (324 g) · 2 servings".
@@ -283,7 +285,7 @@ fun FoodDetailScreen(
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            Text(amountShown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (shown) amountShown else com.zeroindex.intake.domain.nutrition.MacroFormat.PLACEHOLDER, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         // `.stepper`: a soft pill holding two round buttons.
                         Surface(color = MaterialTheme.intake.soft, shape = IntakeShape.Pill) {

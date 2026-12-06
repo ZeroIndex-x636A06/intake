@@ -184,7 +184,10 @@ fun CustomDrinkScreen(
                     shape = IntakeShape.Field,
                     modifier = Modifier.fillMaxWidth().scrollIntoViewOnFocus(),
                 )
-                if (result != null) {
+                if (result != null && volumeProblem != null) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(com.zeroindex.intake.domain.nutrition.MacroFormat.PLACEHOLDER, style = MaterialTheme.typography.titleMedium)
+                } else if (result != null) {
                     Spacer(Modifier.size(8.dp))
                     Text(unit.format(result.totalVolumeMl), style = MaterialTheme.typography.titleMedium)
                     Text(

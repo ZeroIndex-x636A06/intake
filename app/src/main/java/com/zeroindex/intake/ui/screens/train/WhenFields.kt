@@ -15,7 +15,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePickerState
 import com.zeroindex.intake.ui.components.rememberAppDatePickerState
 import androidx.compose.runtime.Composable
@@ -52,10 +51,7 @@ fun WhenFields(
             onClick = { pickingDate = true },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) { Text("Date: " + com.zeroindex.intake.domain.time.DateText.mediumWithWeekday(date)) }
-        Text("Start time", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
-        TimeInput(state = timeState)
-        // The time input grabs focus on arrival and would raise the keyboard over the form.
-        com.zeroindex.intake.ui.components.ReleaseFocusOnArrival()
+        com.zeroindex.intake.ui.components.TimeField(timeState, "Start time")
         OutlinedTextField(
             value = minutesText,
             onValueChange = { v -> onMinutes(v.filter { it.isDigit() }.take(4)) },

@@ -485,7 +485,7 @@ private fun NumberSetting(
     val saved = display(value)
     var text by remember { mutableStateOf(saved) }
     LaunchedEffect(saved) { if (text.toDoubleOrNull() != saved.toDoubleOrNull()) text = saved }
-    SettingRow(title, subtitle) {
+    SettingRow(title, subtitle, stackControl = true) {
         OutlinedTextField(
             value = text,
             onValueChange = { t ->
@@ -537,6 +537,7 @@ private fun ManualCaloriesRow(currentKcal: Int?, onSet: (Int) -> Unit, warning: 
     SettingRow(
         "Calories by hand", "Used when the switch above is off, or as a fine-tune. Saving also turns the switch off.",
         note = warning?.let { w -> { SandNote(w) } },
+        stackControl = true,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
@@ -557,7 +558,7 @@ private fun ManualCaloriesRow(currentKcal: Int?, onSet: (Int) -> Unit, warning: 
 private fun HydrationBaseRow(baseMl: Double?, unit: VolumeUnit, onSet: (Double?) -> Unit) {
     val saved = baseMl?.let { fmt(UnitConverter.round(unit.fromMl(it), 0)) }.orEmpty()
     var text by remember(saved) { mutableStateOf(saved) }
-    SettingRow("Daily water target", "Blank works it out from your weight. In ${unit.label}.") {
+    SettingRow("Daily water target", "Blank works it out from your weight. In ${unit.label}.", stackControl = true) {
         OutlinedTextField(
             value = text,
             onValueChange = { t ->
