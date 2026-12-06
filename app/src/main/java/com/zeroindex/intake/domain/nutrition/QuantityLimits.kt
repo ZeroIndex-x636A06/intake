@@ -26,7 +26,7 @@ object QuantityLimits {
 
     /** [gramsProblem] for typed text (a comma counts as a decimal point). Blank is "Enter a number". */
     fun gramsProblem(text: String, isDrink: Boolean = false): String? =
-        gramsProblem(text.trim().replace(',', '.').toDoubleOrNull(), isDrink)
+        gramsProblem(com.zeroindex.intake.domain.text.NumberInput.parse(text), isDrink)
 
     fun gramsValid(grams: Double?): Boolean = gramsProblem(grams) == null
 
