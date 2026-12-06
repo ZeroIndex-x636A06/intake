@@ -720,7 +720,7 @@ fun IntakeNavHost(
             PushedScreen("Jump tests", back) { pad -> PerformanceScreen(contentPadding = pad, onSaved = {}) }
         }
         composable<Route.BodyMetrics> {
-            PushedScreen("Log weight", back) { pad ->
+            PushedScreen("Log measurements", back) { pad ->
                 BodyMetricsScreen(contentPadding = pad, onSaved = { navController.popBackStack() })
             }
         }
