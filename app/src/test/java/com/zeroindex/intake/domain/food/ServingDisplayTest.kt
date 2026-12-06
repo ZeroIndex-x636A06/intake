@@ -214,4 +214,14 @@ class ServingDisplayTest {
         assertThat(EntryPortion.of(grams = 150.0, servingGrams = 100.0, servings = null, label = "100 g").quantity).isEqualTo("1\u00BD")
         assertThat(EntryPortion.of(grams = 30.0, servingGrams = 31.0, servings = null, label = "1 scoop (31 g)").quantity).isEqualTo("0.97")
     }
+
+    @Test
+    fun `a drink's logged volume reads in the display unit`() {
+        val oz = com.zeroindex.intake.domain.units.VolumeUnit.US_FLUID_OUNCES
+        assertThat(EntryPortion.rowText(240.0, null, null, "240 ml", volume = oz)).isEqualTo("8.1 fl oz")
+        assertThat(EntryPortion.rowText(240.0, null, null, "240 ml")).isEqualTo("240 ml")
+        assertThat(EntryPortion.drinkVolumeText("240 ml", oz)).isEqualTo("8.1 fl oz")
+        assertThat(EntryPortion.drinkVolumeText("1 cup (240 g)", oz)).isNull()
+        assertThat(EntryPortion.drinkVolumeText(null, oz)).isNull()
+    }
 }
