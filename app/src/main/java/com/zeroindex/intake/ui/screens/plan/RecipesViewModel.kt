@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import com.zeroindex.intake.ui.allergen.chipDetail
@@ -58,6 +59,7 @@ class RecipeLibraryViewModel @Inject constructor(
     private val allergens: AllergenRepository,
     private val messages: AppMessages,
     private val clock: Clock,
+    private val settings: com.zeroindex.intake.data.settings.SettingsRepository,
 ) : ViewModel() {
     /** Foods the person picked for ingredient lines of the estimate, by recipe and line. Kept while the screen is open. */
     private val picks = MutableStateFlow<Map<String, Map<Int, ReferenceFood>>>(emptyMap())
@@ -132,7 +134,7 @@ class RecipeLibraryViewModel @Inject constructor(
     fun viewOf(recipeId: String): Flow<RecipeView?> =
         recipes.map { list -> list.firstOrNull { it.id == recipeId } }
             .distinctUntilChanged()
-            .map { if (it == null) null else recipeRepo.view(recipeId) }
+            .map { if (it == null) null else recipeRepo.view(recipeId, settings.settings.first().volumeUnit) }
 
     /**
      * Estimated calories per serving for saved recipes whose page gave none, from their ingredient lines. The list shows

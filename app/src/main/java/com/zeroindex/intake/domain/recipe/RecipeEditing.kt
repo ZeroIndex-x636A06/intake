@@ -31,6 +31,8 @@ data class IngredientDraft(
     val enteredUnit: String? = null,
     /** True when [grams] came from a volume with no known density, so it is water's (shown as "about"). */
     val approximate: Boolean = false,
+    /** True when [foodId] is a drink (it has a drink category): a drink is measured in volume, 1 g to the ml, so it reads in ml. */
+    val isDrink: Boolean = false,
 ) {
     /** "2 tbsp", from the entered amount and unit; null when the ingredient was entered in grams only or as text. */
     val enteredText: String?
@@ -70,9 +72,16 @@ data class IngredientDraft(
     /** The line shown in the recipe and used for allergen scanning: "2 cups milk" or "250 g chicken". */
     val line: String
         get() = listOf(
-            quantityText.ifBlank { enteredText ?: grams?.takeIf { it > 0 }?.let { "${trim(it)} g" }.orEmpty() },
+            quantityText.ifBlank { enteredText ?: grams?.takeIf { it > 0 }?.let { "${trim(it)} ${if (isDrink) "ml" else "g"}" }.orEmpty() },
             name.trim(),
         ).filter { it.isNotBlank() }.joinToString(" ")
+
+    /**
+     * [line] as it is shown: a drink's volume in the person's unit ("16.5 fl oz Milk, whole"), the same way the diary shows a
+     * drink. Any other line is as written, and so is a drink entered in a unit of its own (cups, tbsp).
+     */
+    fun lineIn(volume: com.zeroindex.intake.domain.units.VolumeUnit): String =
+        if (isDrink) com.zeroindex.intake.domain.units.UnitText.volumeInUnit(line, volume) else line
 
     fun nutrition(): IngredientNutrition? =
         if (hasNutrition) IngredientNutrition(name.trim(), grams!!, kcalPer100g!!, proteinPer100g!!, carbsPer100g!!, fatPer100g!!) else null

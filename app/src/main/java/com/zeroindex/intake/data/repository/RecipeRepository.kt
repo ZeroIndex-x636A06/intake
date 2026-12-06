@@ -101,6 +101,7 @@ class RecipeRepository @Inject constructor(
                     carbsPer100g = f.carbsPer100g, fatPer100g = f.fatPer100g, allergenTags = f.allergenTags,
                     group = row.groupLabel,
                     enteredAmount = row.enteredAmount, enteredUnit = row.enteredUnit,
+                    isDrink = f.drinkCategory != null,
                     approximate = MeasureUnit.fromStored(row.enteredUnit)?.let {
                         MeasureConverter.isApproximate(it, MeasureConverter.densityOfFood(f.servingLabel, f.servingSizeGrams, f.drinkCategory != null))
                     } == true,
@@ -116,12 +117,12 @@ class RecipeRepository @Inject constructor(
     }
 
     /** A recipe for the detail screen: every ingredient (picked foods and text lines), its group, and its own allergen tag. */
-    suspend fun view(id: String): RecipeView? {
+    suspend fun view(id: String, volume: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES): RecipeView? {
         val e = load(id) ?: return null
         val scan = allergens.lineScanner()
         val lines = e.ingredients.filter { it.name.isNotBlank() }.map { d ->
             val tag = LineAllergens.tagOf(scan(listOf(d.line, d.allergenTags).filter(String::isNotBlank).joinToString(" ")))
-            IngredientView(d.key, d.line, d.group, tag)
+            IngredientView(d.key, d.lineIn(volume), d.group, tag)
         }
         return RecipeView(e.recipe, lines, e.steps)
     }

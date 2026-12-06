@@ -99,6 +99,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -111,7 +112,7 @@ class CookModeViewModel @Inject constructor(
     private val estimator: RecipeNutritionEstimator,
     private val foodLog: FoodLogRepository,
     private val messages: AppMessages,
-    settings: com.zeroindex.intake.data.settings.SettingsRepository,
+    private val settings: com.zeroindex.intake.data.settings.SettingsRepository,
 ) : ViewModel() {
     /** The rest-end sound from Settings, played when a cook timer finishes. */
     val restSound: StateFlow<com.zeroindex.intake.domain.training.RestSound> = settings.settings
@@ -175,7 +176,7 @@ class CookModeViewModel @Inject constructor(
     fun load(recipeId: String) {
         viewModelScope.launch {
             _recipe.value = recipeDao.findById(recipeId)
-            _ingredients.value = runCatching { recipes.view(recipeId)?.ingredients.orEmpty() }.getOrDefault(emptyList())
+            _ingredients.value = runCatching { recipes.view(recipeId, settings.settings.first().volumeUnit)?.ingredients.orEmpty() }.getOrDefault(emptyList())
             _loaded.value = true
         }
     }

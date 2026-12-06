@@ -77,6 +77,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -101,7 +103,12 @@ data class EditorState(
 class RecipeEditorViewModel @Inject constructor(
     private val recipes: RecipeRepository,
     private val foods: FoodRepository,
+    settings: com.zeroindex.intake.data.settings.SettingsRepository,
 ) : ViewModel() {
+    /** The unit a drink ingredient's volume is shown in. */
+    val volumeUnit: kotlinx.coroutines.flow.StateFlow<com.zeroindex.intake.domain.units.VolumeUnit> = settings.settings
+        .map { it.volumeUnit }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.zeroindex.intake.domain.units.VolumeUnit.US_FLUID_OUNCES)
 
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
@@ -252,6 +259,7 @@ fun RecipeEditorScreen(
     viewModel: RecipeEditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val volumeUnit by viewModel.volumeUnit.collectAsStateWithLifecycle()
     LaunchedEffect(recipeId) { viewModel.start(recipeId) }
     LaunchedEffect(state.savedId) { state.savedId?.let(onDone) }
     var sheetFor by remember { mutableStateOf<IngredientDraft?>(null) }
@@ -292,7 +300,7 @@ fun RecipeEditorScreen(
                     Text(it, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                 }
                 section.items.forEach { d ->
-                    IngredientRow(d, onEdit = { sheetFor = d }, onRemove = { viewModel.removeIngredient(d.key) })
+                    IngredientRow(d, volumeUnit, onEdit = { sheetFor = d }, onRemove = { viewModel.removeIngredient(d.key) })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -337,10 +345,10 @@ fun RecipeEditorScreen(
 }
 
 @Composable
-private fun IngredientRow(d: IngredientDraft, onEdit: () -> Unit, onRemove: () -> Unit) {
+private fun IngredientRow(d: IngredientDraft, volume: com.zeroindex.intake.domain.units.VolumeUnit, onEdit: () -> Unit, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onEdit), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(d.line, style = MaterialTheme.typography.bodyMedium)
+            Text(d.lineIn(volume), style = MaterialTheme.typography.bodyMedium)
             Text(
                 (d.notCountedReason ?: "Counted in the macros") +
                     // An amount entered in another unit shows the grams the maths used ("about" when the density is not known).
@@ -550,7 +558,7 @@ private fun PickFood(initial: IngredientDraft?, newKey: () -> String, search: su
                     IngredientDraft(
                         key = initial?.key ?: newKey(), name = f.name, foodId = f.id, grams = measured?.grams,
                         kcalPer100g = f.kcalPer100g, proteinPer100g = f.proteinPer100g, carbsPer100g = f.carbsPer100g,
-                        fatPer100g = f.fatPer100g, allergenTags = f.allergenTags,
+                        fatPer100g = f.fatPer100g, allergenTags = f.allergenTags, isDrink = f.drinkCategory != null,
                         // A gram amount stays plain grams; any other unit is kept as entered.
                         enteredAmount = typed?.takeIf { usable != MeasureUnit.GRAM }, enteredUnit = usable.name.takeIf { usable != MeasureUnit.GRAM },
                         approximate = measured?.approximate == true,
