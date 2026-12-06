@@ -118,7 +118,7 @@ fun TrainingStatsCard(
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(v.region.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     Text(
-                        "${v.summary()} · ${WeeklyVolume.words(v.status)}",
+                        "${v.summary()} · ${WeeklyVolume.words(v.status, v.sets)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -91,6 +91,23 @@ class WorkoutLogicTest {
     }
 
     @Test
+    fun `zero sets reads as none yet and partial progress as a bit low`() {
+        assertThat(WeeklyVolume.words(VolumeStatus.UNDER, 0.0)).isEqualTo("none yet")
+        assertThat(WeeklyVolume.words(VolumeStatus.UNDER, 3.0)).isEqualTo("a bit low")
+        assertThat(WeeklyVolume.words(VolumeStatus.IN_RANGE, 9.0)).isEqualTo("about right")
+        assertThat(WeeklyVolume.words(VolumeStatus.OVER, 20.0)).isEqualTo("a lot")
+    }
+
+    @Test
+    fun `the hint says no sets yet when the weakest region has none`() {
+        val range = WeeklyVolume.weekRange(at(2026, 11, 10), utc)
+        val sets = List(12) { set("Bench", "chest", emptyList(), at(2026, 11, 10)) }
+        val hint = WeeklyVolume.hint(WeeklyVolume.compute(sets, emptyMap(), range))!!
+        assertThat(hint).startsWith("No ")
+        assertThat(hint).endsWith("sets yet this week")
+    }
+
+    @Test
     fun `the hint names the lightest region`() {
         val range = WeeklyVolume.weekRange(at(2026, 11, 10), utc)
         val sets = List(12) { set("Bench", "chest", emptyList(), at(2026, 11, 10)) }

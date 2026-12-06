@@ -58,7 +58,7 @@ fun RegionBodyMap(
         selected = scheme.onSurface,
     )
     val description = "Body map of this week's sets. " + muscles.filter { it.sets > 0.0 }.joinToString(" ") {
-        "${it.region.label}: ${it.summary()}, ${WeeklyVolume.words(it.status)}."
+        "${it.region.label}: ${it.summary()}, ${WeeklyVolume.words(it.status, it.sets)}."
     }.ifEmpty { "Nothing logged yet." }
 
     Column(modifier.semantics { contentDescription = description }) {

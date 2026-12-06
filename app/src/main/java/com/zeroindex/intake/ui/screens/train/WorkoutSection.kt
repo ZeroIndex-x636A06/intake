@@ -539,7 +539,7 @@ private fun MuscleContributors(v: MuscleVolume) {
             Box(Modifier.size(12.dp).clip(IntakeShape.Heat).background(volumeColor(v.status, v.sets > 0.0)))
             Text("  ${v.region.label}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(
-                "${v.summary()}, ${WeeklyVolume.words(v.status)}",
+                "${v.summary()}, ${WeeklyVolume.words(v.status, v.sets)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -575,7 +575,7 @@ private fun Legend(label: String, color: Color) {
 private fun RegionRow(v: RegionVolume, expanded: Boolean, onClick: () -> Unit) {
     val full = maxOf(v.target.toDouble(), v.sets, 1.0)
     val progress = (v.sets / full).toFloat().coerceIn(0f, 1f)
-    val words = WeeklyVolume.words(v.status)
+    val words = WeeklyVolume.words(v.status, v.sets)
     val tone = if (v.status == VolumeStatus.IN_RANGE) ChipTone.Ok else ChipTone.Warn
     Column(
         Modifier
