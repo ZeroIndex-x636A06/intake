@@ -544,7 +544,10 @@ class AddFoodViewModel @Inject constructor(
             // Only the Mine tab reads this list: the other tabs get an empty one, so a food written elsewhere does not
             // make a new state (and a new composition) for a list nobody is looking at.
             myFoods = if (tab == AddFoodTab.MY_FOODS) {
-                everything.foods.filter { it.createdAt != com.zeroindex.intake.data.db.entity.SEED_TIMESTAMP }
+                everything.foods.filter {
+                    it.createdAt != com.zeroindex.intake.data.db.entity.SEED_TIMESTAMP &&
+                        !com.zeroindex.intake.domain.food.LogFoodHome.isRecipePrivate(it.source, it.servingLabel)
+                }
             } else {
                 emptyList()
             },
@@ -760,7 +763,7 @@ class AddFoodViewModel @Inject constructor(
         } else {
             val entry = foodLogRepository.logFood(food, amount, slot, at)
             if (overrideNote != null) foodLogRepository.markOverridden(entry, overrideNote)
-            messages.post(AppMessage(LogConfirmation.text(food.name), LogConfirmation.UNDO, logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
+            messages.post(AppMessage(LogConfirmation.text(food.name, slot.label), LogConfirmation.UNDO, logConfirmation = true) { foodLogRepository.softDelete(entry.id) })
         }
     }
 
@@ -768,11 +771,15 @@ class AddFoodViewModel @Inject constructor(
     fun quickAddDefault(food: FoodEntity, slot: MealSlot, at: Long, timeChosen: Boolean = false) {
         // A fast double tap on the "+" must not write two identical entries: ignore a repeat for the same food at once.
         if (!acceptQuickTap(food.id)) return
+        // A second tap while the first is still being written (the phone is lagging) is ignored too.
+        if (!quickInFlight.add(food.id)) return
         val amount = if (food.drinkCategory != null) {
             com.zeroindex.intake.domain.drinks.DrinkSizes.defaultMl(uiState.value.lastDrinkMl[food.id], food.servingSizeGrams, 1.0)
         } else food.servingSizeGrams.coerceAtLeast(1.0)
-        requestLogFood(food, amount.coerceAtLeast(1.0), slot, at, timeChosen) { }
+        requestLogFood(food, amount.coerceAtLeast(1.0), slot, at, timeChosen) { }.invokeOnCompletion { quickInFlight.remove(food.id) }
     }
+
+    private val quickInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private val quickTapGuard = com.zeroindex.intake.domain.log.TapGuard(QUICK_TAP_WINDOW_MS)
 
@@ -831,7 +838,7 @@ class AddFoodViewModel @Inject constructor(
 
     private companion object {
         const val OFF_DEBOUNCE_MS = 600L
-        const val QUICK_TAP_WINDOW_MS = 800L
+        const val QUICK_TAP_WINDOW_MS = 1_000L
         const val HOME_LIST_LIMIT = 12
         const val FIRST_SCAN_ROWS = 24
     }

@@ -31,6 +31,14 @@ object LogFoodHome {
     fun isCustomFood(source: FoodSource, drinkCategory: String?): Boolean =
         source == FoodSource.MANUAL && drinkCategory == null
 
+    /**
+     * A food a recipe made for one of its typed ingredients ("Oats" with macros): it belongs to that recipe, so My Foods does
+     * not list it (search and the recipe itself still use it). A recipe turned into a food of its own, which has a serving
+     * label of "1 serving", is not one of these. Nothing is deleted; the row is only left off the list.
+     */
+    fun isRecipePrivate(source: FoodSource, servingLabel: String): Boolean =
+        source == FoodSource.RECIPE && servingLabel != com.zeroindex.intake.domain.template.RecipeFood.SERVING_LABEL
+
     /** Recent foods: the most logged first, drinks left for the Drinks section. */
     fun <T> recentFoods(recents: List<T>, isDrink: (T) -> Boolean, limit: Int = RECENT_LIMIT): List<T> =
         recents.filterNot(isDrink).take(limit)
