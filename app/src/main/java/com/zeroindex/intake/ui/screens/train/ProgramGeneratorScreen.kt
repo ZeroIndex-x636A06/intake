@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.Plural
 import com.zeroindex.intake.domain.training.equipment.EquipmentItems
 import com.zeroindex.intake.ui.components.EquipmentChecklist
 import androidx.activity.compose.BackHandler
@@ -564,7 +565,7 @@ private fun DayPreview(day: GeneratedDay, unit: com.zeroindex.intake.domain.unit
                     listOfNotNull(
                         day.weekday?.let { com.zeroindex.intake.domain.training.WorkoutSchedule.weekdayName(it) },
                         "about ${day.estimatedMinutes} min",
-                        "${day.exercises.size} exercises",
+                        Plural.count(day.exercises.size, "exercise"),
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

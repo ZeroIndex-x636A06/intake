@@ -207,7 +207,7 @@ fun WorkoutSection(
                     LineButton(onClick = { viewModel.start(last.dayId, actions.onOpenSession) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(IntakeIcons.History, contentDescription = null, modifier = Modifier.size(IconSize.Small))
                         Spacer(Modifier.width(8.dp))
-                        Text("Repeat last · ${last.label}", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Repeat ${last.label}", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

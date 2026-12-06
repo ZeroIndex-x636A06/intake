@@ -106,6 +106,9 @@ import com.zeroindex.intake.ui.screens.videos.player.FullscreenHost
 import com.zeroindex.intake.ui.screens.videos.player.FullscreenLayer
 import com.zeroindex.intake.ui.screens.videos.player.LocalFullscreenHost
 
+/** How long an Undo snackbar stays up: the Material 3 Long duration. */
+private const val UNDO_WINDOW_MS = 10_000L
+
 @Composable
 fun IntakeApp(messages: AppMessages? = null) {
     val flow: AppFlowViewModel = hiltViewModel()
@@ -191,11 +194,15 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
                 // Each message waits its turn in the host's own queue, in the order posted.
                 if (message.actionLabel != null) snackbar.currentSnackbarData?.dismiss()
                 launch {
-                    val result = snackbar.showSnackbar(
-                        message = message.text,
-                        actionLabel = message.actionLabel,
-                        duration = SnackbarDuration.Long,
-                    )
+                    // An Undo bar gets the app's own 10 s window (UNDO_WINDOW_MS) whatever the host's timer does, so it
+                    // is never shorter than the Long duration (QA 40); it is not tied to the screen that posted it.
+                    val result = if (message.actionLabel != null) {
+                        kotlinx.coroutines.withTimeoutOrNull(UNDO_WINDOW_MS) {
+                            snackbar.showSnackbar(message = message.text, actionLabel = message.actionLabel, duration = SnackbarDuration.Indefinite)
+                        }
+                    } else {
+                        snackbar.showSnackbar(message = message.text, duration = SnackbarDuration.Long)
+                    }
                     if (result == SnackbarResult.ActionPerformed) messages.perform(message)
                 }
             }

@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.plan
 
+import com.zeroindex.intake.domain.text.Plural
 import com.zeroindex.intake.ui.onboarding.tourTarget
 import com.zeroindex.intake.domain.onboarding.TourIds
 import android.content.Context
@@ -748,7 +749,7 @@ private fun ShoppingAccordion(
     onAdd: (String, String, StoreCategory) -> Unit,
     onShare: () -> Unit,
 ) {
-    Accordion("Shopping list · ${sections.count} items") {
+    Accordion("Shopping list · ${Plural.count(sections.count, "item")}") {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (sections.count == 0) {
                 Text("No items yet. Add one below.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

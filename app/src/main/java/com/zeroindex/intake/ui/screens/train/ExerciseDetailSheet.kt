@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.Plural
 import com.zeroindex.intake.domain.time.DateText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -266,7 +267,7 @@ private fun YourHistory(stats: ExerciseStats, unit: WeightUnit) {
             caption = "Total volume",
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
-        StatTile(value = "${stats.sessionCount} · ${stats.totalSets} sets", caption = "Sessions", modifier = Modifier.weight(1f).fillMaxHeight())
+        StatTile(value = "${stats.sessionCount} · ${Plural.count(stats.totalSets, "set")}", caption = "Sessions", modifier = Modifier.weight(1f).fillMaxHeight())
     }
     stats.bestSet?.let {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -281,7 +282,7 @@ private fun YourHistory(stats: ExerciseStats, unit: WeightUnit) {
         TrendLineChart(
             raw = points,
             trend = points,
-            description = "Estimated one-rep max over ${points.size} sessions, latest ${weightText(points.last().y)} ${unit.label}.",
+            description = "Estimated one-rep max over ${Plural.count(points.size, "session")}, latest ${weightText(points.last().y)} ${unit.label}.",
             valueSuffix = unit.label,
             gapDays = null,
         )

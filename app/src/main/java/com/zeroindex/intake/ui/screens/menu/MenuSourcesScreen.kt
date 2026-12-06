@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.menu
 
+import com.zeroindex.intake.domain.text.Plural
 import com.zeroindex.intake.ui.components.IntakeChip
 import com.zeroindex.intake.ui.components.ChipTone
 import com.zeroindex.intake.ui.components.LineButton
@@ -298,7 +299,7 @@ fun MenuSourcesScreen(
                                 )
                                 Text(
                                     (source.lastRunAt?.let { DateText.medium(it) } ?: "Never imported") +
-                                        " · ${source.itemCount} items",
+                                        " · ${Plural.count(source.itemCount, "item")}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

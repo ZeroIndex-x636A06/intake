@@ -89,15 +89,19 @@ fun WorkoutHistoryScreen(
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
     ) {
         item(key = "controls") {
-            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IntakeChip("List", tone = if (!calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = false })
-                IntakeChip("Calendar", tone = if (calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = true })
-                // Equal width and height, so the two actions read as a pair.
-                LineButton(onClick = onLogCardio, small = true, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    Text("Log cardio", maxLines = 1)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IntakeChip("List", tone = if (!calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = false })
+                    IntakeChip("Calendar", tone = if (calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = true })
                 }
-                LineButton(onClick = { logging = true }, small = true, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    Text("Past workout", maxLines = 1)
+                // Their own row, equal width: at 360 dp and large text both labels show in full (QA 40).
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LineButton(onClick = onLogCardio, small = true, modifier = Modifier.weight(1f)) {
+                        Text("Log cardio", maxLines = 1, softWrap = false)
+                    }
+                    LineButton(onClick = { logging = true }, small = true, modifier = Modifier.weight(1f)) {
+                        Text("Past workout", maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

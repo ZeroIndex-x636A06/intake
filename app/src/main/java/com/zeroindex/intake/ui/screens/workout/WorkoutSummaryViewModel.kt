@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.workout
 
+import com.zeroindex.intake.domain.text.Plural
 import com.zeroindex.intake.domain.units.WeightText
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -134,8 +135,8 @@ class WorkoutSummaryViewModel @Inject constructor(
             val detail = when {
                 sameReps && sameWeight && top.weightKg > 0 -> "${list.size} × ${top.reps} @ ${WeightText.format(top.weightKg, unit)}"
                 sameReps && sameWeight -> "${list.size} × ${top.reps}"
-                top.weightKg > 0 -> "${list.size} sets · best ${WeightText.format(top.weightKg, unit)} × ${top.reps}"
-                else -> "${list.size} sets · ${list.sumOf { it.reps }} reps"
+                top.weightKg > 0 -> "${Plural.count(list.size, "set")} · best ${WeightText.format(top.weightKg, unit)} × ${top.reps}"
+                else -> "${Plural.count(list.size, "set")} · ${Plural.count(list.sumOf { it.reps }, "rep")}"
             }
             val every = sets.filter { it.exerciseId == list.first().exerciseId }
             var n = 0

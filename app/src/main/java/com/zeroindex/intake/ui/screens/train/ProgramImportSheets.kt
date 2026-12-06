@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.Plural
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -49,7 +50,7 @@ fun ProgramImportPreviewDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         s.days.forEach { d ->
-                            Text("• ${d.name}: ${d.exerciseCount} exercises", style = MaterialTheme.typography.bodySmall)
+                            Text("• ${d.name}: ${Plural.count(d.exerciseCount, "exercise")}", style = MaterialTheme.typography.bodySmall)
                         }
                         if (s.newExercises.isNotEmpty()) {
                             Text("New exercises (added to your library)", style = MaterialTheme.typography.titleSmall)

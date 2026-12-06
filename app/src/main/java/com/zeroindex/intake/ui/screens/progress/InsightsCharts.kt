@@ -491,7 +491,7 @@ fun DaysLoggedDots(
     val description = "${days.count { it != null && it > 0 }} of ${days.size} days logged."
     Column(
         modifier = modifier
-            .widthIn(max = 220.dp)
+            // Fills the card (QA 40): dots size from the width, so a full-width card has no blank third.
             .fillMaxWidth()
             .clearAndSetSemantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.onboarding
 
+import com.zeroindex.intake.domain.text.Plural
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -768,7 +769,7 @@ private fun TryItPanel(tryIt: TryIt, demo: DemoDay, actions: TourLogActions) {
                     val kg = DemoPresets.weighIns[demo.weighInsKg.size % DemoPresets.weighIns.size]
                     Panel(
                         "Log a weigh-in of ${TourUnits.bodyWeight(kg, weightUnit)}",
-                        "Demo weight: ${TourUnits.bodyWeight(demo.latestWeightKg ?: 0.0, weightUnit)} (${demo.weighInsKg.size} weigh-ins)",
+                        "Demo weight: ${TourUnits.bodyWeight(demo.latestWeightKg ?: 0.0, weightUnit)} (${Plural.count(demo.weighInsKg.size, "weigh-in")})",
                     ) { actions.logWeighIn(kg) }
                 }
             }
