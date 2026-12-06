@@ -82,12 +82,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** The meal slot a "Log food" from a screen with no slot of its own starts in: by the clock. */
-fun defaultMealSlot(hourOfDay: Int): MealSlot = when (hourOfDay) {
-    in 4..10 -> MealSlot.BREAKFAST
-    in 11..14 -> MealSlot.LUNCH
-    in 15..20 -> MealSlot.DINNER
-    else -> MealSlot.SNACK
-}
+fun defaultMealSlot(hourOfDay: Int): MealSlot = com.zeroindex.intake.domain.log.MealClock.slotForHour(hourOfDay)
 
 /** Nutrition > Recipes: what you have saved, plus the optional AI finder. */
 @Composable

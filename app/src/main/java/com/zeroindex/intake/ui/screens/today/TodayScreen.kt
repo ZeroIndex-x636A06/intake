@@ -539,15 +539,7 @@ private fun rememberRingEvents(
 
 
 /** Guesses the slot from the time of day so the big button needs one tap, not two. */
-private fun defaultSlotForNow(): MealSlot {
-    val hour = LocalTime.now().hour
-    return when {
-        hour < 10 -> MealSlot.BREAKFAST
-        hour < 15 -> MealSlot.LUNCH
-        hour < 21 -> MealSlot.DINNER
-        else -> MealSlot.SNACK
-    }
-}
+private fun defaultSlotForNow(): MealSlot = com.zeroindex.intake.domain.log.MealClock.slotFor(LocalTime.now())
 
 @Composable
 private fun NameTemplateDialog(suggested: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {

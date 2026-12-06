@@ -32,10 +32,5 @@ object TemplateLink {
      * "Logs to the current slot": the meal for the time of day the container
      * is tapped. Same boundaries as Today's big Add button.
      */
-    fun slotFor(time: LocalTime): MealSlot = when {
-        time.hour < 10 -> MealSlot.BREAKFAST
-        time.hour < 15 -> MealSlot.LUNCH
-        time.hour < 21 -> MealSlot.DINNER
-        else -> MealSlot.SNACK
-    }
+    fun slotFor(time: LocalTime): MealSlot = com.zeroindex.intake.domain.log.MealClock.slotFor(time)
 }
