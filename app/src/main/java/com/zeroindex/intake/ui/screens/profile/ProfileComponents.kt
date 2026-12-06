@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.profile
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -129,17 +130,26 @@ fun CommitField(
     keyboardType: KeyboardType = KeyboardType.Decimal,
     placeholder: String? = null,
     supporting: String? = null,
+    allowNegative: Boolean = false,
 ) {
     var text by remember { mutableStateOf(saved) }
     LaunchedEffect(saved) {
-        if (text.toDoubleOrNull() != saved.toDoubleOrNull() || (text.isBlank() != saved.isBlank())) text = saved
+        if (numericChanged(text, saved, keyboardType) || (text.isBlank() != saved.isBlank())) text = saved
     }
     LabeledField(
         label = label,
         value = text,
         onValueChange = {
-            text = it
-            onCommit(it)
+            // The shared filter: "," or "." as the separator, nothing else; a refused edit changes nothing.
+            val next = when (keyboardType) {
+                KeyboardType.Number -> NumberInput.integer(text, it, 9)
+                KeyboardType.Decimal -> NumberInput.decimal(text, it, 9, allowNegative)
+                else -> it
+            }
+            if (next != text) {
+                text = next
+                onCommit(next)
+            }
         },
         modifier = modifier,
         placeholder = placeholder,
@@ -147,6 +157,10 @@ fun CommitField(
         supporting = supporting,
     )
 }
+
+private fun numericChanged(text: String, saved: String, keyboardType: KeyboardType): Boolean =
+    if (keyboardType == KeyboardType.Decimal || keyboardType == KeyboardType.Number) text.replace(',', '.').toDoubleOrNull() != saved.replace(',', '.').toDoubleOrNull()
+    else false
 
 /** A small heading with an InfoTip beside it. */
 @Composable

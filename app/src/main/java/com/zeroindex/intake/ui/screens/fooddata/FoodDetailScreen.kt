@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.fooddata
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.units.KcalFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -299,7 +300,7 @@ fun FoodDetailScreen(
                         label = "Amount (${unit.label})",
                         value = amountText,
                         onValueChange = { t ->
-                            amountText = t.filter { c -> c.isDigit() || c == '.' }
+                            amountText = NumberInput.decimal(amountText, t, 9)
                             val typed = amountText.toDoubleOrNull()
                             typedGrams = typed?.let { v -> if (v <= 0.0) 0.0 else MeasureConverter.toGrams(v, unit, density, pieceGrams, food.servingSizeGrams)?.grams }
                             typedGrams?.takeIf { com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsValid(it) }?.let { amount = it }
@@ -531,19 +532,19 @@ private fun FoodEditor(
             LabeledField(
                 label = "Barcode (optional)",
                 value = barcode,
-                onValueChange = { barcode = it.filter(Char::isDigit).take(14) },
+                onValueChange = { barcode = NumberInput.integer(barcode, it, 14) },
                 keyboardType = KeyboardType.Number,
                 isError = barcodeBad,
                 supporting = if (barcodeBad) "The check digit does not add up. Check the number under the bars." else null,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LabeledField("Serving grams", servingGrams, { servingGrams = it.filter { c -> c.isDigit() || c == '.' } }, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+                LabeledField("Serving grams", servingGrams, { servingGrams = NumberInput.decimal(servingGrams, it, 9) }, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
                 LabeledField("Serving name", servingLabel, { servingLabel = it }, Modifier.weight(1f))
             }
         }
         SectionCard(if (food.drinkCategory != null) "Nutrition per 100 ml" else "Nutrition per 100 g") {
             @Composable fun num(label: String, value: String, set: (String) -> Unit, m: Modifier) =
-                LabeledField(label, value, { set(it.filter { c -> c.isDigit() || c == '.' }) }, m, keyboardType = KeyboardType.Decimal)
+                LabeledField(label, value, { set(NumberInput.decimal(value, it, 9)) }, m, keyboardType = KeyboardType.Decimal)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 num("Calories", kcal, { kcal = it }, Modifier.weight(1f))
                 num("Protein g", protein, { protein = it }, Modifier.weight(1f))

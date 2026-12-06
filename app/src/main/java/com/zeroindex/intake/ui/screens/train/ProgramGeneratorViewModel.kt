@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.training.equipment.EquipmentItems
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -114,7 +115,8 @@ class ProgramGeneratorViewModel @Inject constructor(
     fun setDeload(weeks: Int?) = edit { it.copy(deloadEveryWeeks = weeks) }
 
     fun setKnownLift(name: String, weight: String, reps: String) = _state.update {
-        it.copy(knownLifts = it.knownLifts + (name to (weight.filter { c -> c.isDigit() || c == '.' }.take(6) to reps.filter(Char::isDigit).take(2))))
+        val before = it.knownLifts[name]
+        it.copy(knownLifts = it.knownLifts + (name to (NumberInput.decimal(before?.first.orEmpty(), weight, 6) to NumberInput.integer(before?.second.orEmpty(), reps, 2))))
     }
 
     fun next() = _state.update { it.copy(step = it.step + 1) }

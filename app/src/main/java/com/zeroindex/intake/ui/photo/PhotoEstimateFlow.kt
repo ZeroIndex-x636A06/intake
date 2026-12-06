@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.photo
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.ui.theme.IntakeSpacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -543,8 +544,8 @@ private fun PortionField(shownGrams: Double, unit: PortionUnit, onChange: (Strin
     OutlinedTextField(
         value = text,
         onValueChange = {
-            text = it
-            onChange(it)
+            text = NumberInput.decimal(text, it, 9)
+            onChange(text)
         },
         label = { Text("Portion (${unit.label})") },
         singleLine = true,
@@ -563,7 +564,7 @@ private fun NumberField(label: String, value: Double, modifier: Modifier, onValu
     OutlinedTextField(
         value = text,
         onValueChange = { next ->
-            text = next.filter { it.isDigit() || it == '.' }
+            text = NumberInput.decimal(text, next, 9)
             onValue(text.toDoubleOrNull() ?: 0.0)
         },
         label = { Text(label, maxLines = 1) },

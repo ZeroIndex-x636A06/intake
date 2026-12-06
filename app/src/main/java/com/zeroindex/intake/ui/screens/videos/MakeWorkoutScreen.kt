@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.videos
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.layout.size
 import com.zeroindex.intake.ui.theme.IntakeIcons
 import com.zeroindex.intake.ui.theme.IconSize
@@ -468,7 +469,7 @@ private fun NumberField(modifier: Modifier, label: String, value: String, onValu
     var text by remember(value) { mutableStateOf(value) }
     OutlinedTextField(
         value = text,
-        onValueChange = { raw -> text = raw.filter { c -> c.isDigit() }.take(4); onValue(text) },
+        onValueChange = { raw -> text = NumberInput.integer(text, raw, 4); onValue(text) },
         label = { Text(label, maxLines = 1) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

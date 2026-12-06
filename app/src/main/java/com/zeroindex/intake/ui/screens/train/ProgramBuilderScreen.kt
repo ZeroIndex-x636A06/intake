@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.train
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -709,7 +710,7 @@ private fun NumberField(
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = { next -> onValueChange(next.filter { it.isDigit() || (decimal && it == '.') }.take(6)) },
+        onValueChange = { next -> onValueChange(if (decimal) NumberInput.decimal(value, next, 6) else NumberInput.integer(value, next, 6)) },
         label = { Text(label, maxLines = 1) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),

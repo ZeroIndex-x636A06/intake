@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.recipe
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.ui.components.LineButton
 import com.zeroindex.intake.ui.theme.IntakeSpacing
 import com.zeroindex.intake.ui.components.scrollIntoViewOnFocus
@@ -286,11 +287,11 @@ private fun Preview(s: ImportStage.Preview, vm: RecipeImportViewModel) {
         ?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            f.servings, { v -> vm.edit { it.copy(servings = v.filter(Char::isDigit).take(3)) } }, label = { Text("Servings") }, singleLine = true,
+            f.servings, { v -> vm.edit { it.copy(servings = NumberInput.integer(it.servings, v, 3)) } }, label = { Text("Servings") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
-            f.minutes, { v -> vm.edit { it.copy(minutes = v.filter(Char::isDigit).take(4)) } }, label = { Text("Total minutes") }, singleLine = true,
+            f.minutes, { v -> vm.edit { it.copy(minutes = NumberInput.integer(it.minutes, v, 4)) } }, label = { Text("Total minutes") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
         )
     }

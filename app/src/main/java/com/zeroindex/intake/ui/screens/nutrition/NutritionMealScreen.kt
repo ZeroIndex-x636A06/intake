@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.nutrition
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.domain.units.KcalFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -434,7 +435,7 @@ private fun QuickCaloriesDialog(problemOf: (String) -> String?, onDismiss: () ->
                 OutlinedTextField(value = name, onValueChange = { name = it.take(60) }, singleLine = true, label = { Text("Name (optional)") })
                 OutlinedTextField(
                     value = kcal,
-                    onValueChange = { kcal = it.filter { c -> c.isDigit() || c == '.' }.take(7) },
+                    onValueChange = { kcal = NumberInput.decimal(kcal, it, 7) },
                     singleLine = true,
                     label = { Text("Calories (kcal)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

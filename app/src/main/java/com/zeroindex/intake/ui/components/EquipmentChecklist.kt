@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.components
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -145,7 +146,7 @@ private fun DumbbellMax(maxKg: Double?, onChange: (Double?) -> Unit, unit: Weigh
     OutlinedTextField(
         value = text,
         onValueChange = { v ->
-            val clean = v.filter { it.isDigit() || it == '.' }.take(6)
+            val clean = NumberInput.decimal(text, v, 6)
             text = clean
             onChange(clean.toDoubleOrNull()?.takeIf { it > 0 }?.let { unit.toKg(it) })
         },

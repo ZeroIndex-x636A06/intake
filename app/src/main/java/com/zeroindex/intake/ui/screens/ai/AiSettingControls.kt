@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.ai
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -156,8 +157,8 @@ private fun UsesRow(feature: AiFeature, value: Double, onChange: (String) -> Uni
             OutlinedTextField(
                 value = text,
                 onValueChange = {
-                    text = it
-                    onChange(it)
+                    text = NumberInput.decimal(text, it, 9)
+                    onChange(text)
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

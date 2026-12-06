@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.settings
 
+import com.zeroindex.intake.domain.text.NumberInput
 import com.zeroindex.intake.ui.components.scrollIntoViewOnFocus
 import android.Manifest
 import android.os.Build
@@ -489,7 +490,7 @@ private fun NumberSetting(
         OutlinedTextField(
             value = text,
             onValueChange = { t ->
-                text = t.filter { it.isDigit() || it == '.' }.take(7)
+                text = NumberInput.decimal(text, t, 7)
                 text.toDoubleOrNull()?.takeIf { it in range }?.let(onCommit)
             },
             singleLine = true,
@@ -542,7 +543,7 @@ private fun ManualCaloriesRow(currentKcal: Int?, onSet: (Int) -> Unit, warning: 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it.filter(Char::isDigit).take(4) },
+                onValueChange = { text = NumberInput.integer(text, it, 4) },
                 singleLine = true,
                 suffix = { Text("kcal", style = MaterialTheme.typography.labelSmall) },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -562,7 +563,7 @@ private fun HydrationBaseRow(baseMl: Double?, unit: VolumeUnit, onSet: (Double?)
         OutlinedTextField(
             value = text,
             onValueChange = { t ->
-                text = t.filter { it.isDigit() || it == '.' }.take(6)
+                text = NumberInput.decimal(text, t, 6)
                 if (text.isBlank()) onSet(null) else text.toDoubleOrNull()?.takeIf { it > 0 }?.let { onSet(unit.toMl(it)) }
             },
             singleLine = true,
@@ -597,7 +598,7 @@ private fun QuickSizes(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
             LabeledField("Name", name, { name = it.take(24) }, Modifier.weight(1f), placeholder = "Mug")
-            LabeledField("Amount (${unit.label})", amount, { amount = it.filter { c -> c.isDigit() || c == '.' }.take(6) }, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+            LabeledField("Amount (${unit.label})", amount, { amount = NumberInput.decimal(amount, it, 6) }, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(DrinkType.WATER, DrinkType.TEA, DrinkType.COFFEE).forEach { d -> ChoiceChip(d.label, d == drink, { drink = d }) }
@@ -645,7 +646,7 @@ private fun PlatesRow(csvKg: String, unit: com.zeroindex.intake.domain.units.Wei
         LabeledField(
             "Plates available per side (${unit.label}, comma separated)", text,
             { t ->
-                text = t.filter { it.isDigit() || it == '.' || it == ',' }
+                text = NumberInput.decimal(text, t, 9)
                 onSet(com.zeroindex.intake.domain.training.PlateDefaults.fromDisplayCsv(text, unit))
             },
             supporting = "The plates on your rack. The plate maths and the smallest step up use them.",
@@ -669,7 +670,7 @@ private fun WeeklySetsRow(csv: String, onSet: (String) -> Unit) {
                     LabeledField(
                         region.label, text,
                         { t ->
-                            text = t.filter(Char::isDigit).take(2)
+                            text = NumberInput.integer(text, t, 2)
                             text.toIntOrNull()?.let { n -> onSet(WeeklySets.with(csv, region, n)) }
                         },
                         Modifier.weight(1f), keyboardType = KeyboardType.Number,

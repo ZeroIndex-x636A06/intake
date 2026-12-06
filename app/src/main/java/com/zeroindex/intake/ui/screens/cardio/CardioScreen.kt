@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.cardio
 
+import com.zeroindex.intake.domain.text.NumberInput
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -217,14 +218,14 @@ private fun CardioForm(
 
     Text("Time taken", style = MaterialTheme.typography.labelMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NumberField(hours, { hours = it.digits(2) }, "Hours", Modifier.weight(1f))
-        NumberField(minutes, { minutes = it.digits(3) }, "Minutes", Modifier.weight(1f))
-        NumberField(seconds, { seconds = it.digits(2) }, "Seconds", Modifier.weight(1f))
+        NumberField(hours, { hours = NumberInput.integer(hours, it, 2) }, "Hours", Modifier.weight(1f))
+        NumberField(minutes, { minutes = NumberInput.integer(minutes, it, 3) }, "Minutes", Modifier.weight(1f))
+        NumberField(seconds, { seconds = NumberInput.integer(seconds, it, 2) }, "Seconds", Modifier.weight(1f))
     }
 
     OutlinedTextField(
         value = distance,
-        onValueChange = { distance = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(7) },
+        onValueChange = { distance = NumberInput.decimal(distance, it, 7) },
         label = { Text("Distance (${unit.label}), optional") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -234,12 +235,12 @@ private fun CardioForm(
         Text("Pace: $it", style = MaterialTheme.typography.titleMedium)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NumberField(avgHr, { avgHr = it.digits(3) }, "Avg heart rate", Modifier.weight(1f))
-        NumberField(maxHr, { maxHr = it.digits(3) }, "Max heart rate", Modifier.weight(1f))
+        NumberField(avgHr, { avgHr = NumberInput.integer(avgHr, it, 3) }, "Avg heart rate", Modifier.weight(1f))
+        NumberField(maxHr, { maxHr = NumberInput.integer(maxHr, it, 3) }, "Max heart rate", Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NumberField(kcal, { kcal = it.digits(5) }, "Active kcal", Modifier.weight(1f))
-        NumberField(elevation, { elevation = it.digits(5) }, "Climb (${if (unit == DistanceUnit.MILES) "ft" else "m"})", Modifier.weight(1f))
+        NumberField(kcal, { kcal = NumberInput.integer(kcal, it, 5) }, "Active kcal", Modifier.weight(1f))
+        NumberField(elevation, { elevation = NumberInput.integer(elevation, it, 5) }, "Climb (${if (unit == DistanceUnit.MILES) "ft" else "m"})", Modifier.weight(1f))
     }
     OutlinedTextField(
         value = notes,
@@ -310,8 +311,6 @@ private fun CardioForm(
         )
     }
 }
-
-private fun String.digits(max: Int) = filter { it.isDigit() }.take(max)
 
 @Composable
 private fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {

@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.plan
 
+import com.zeroindex.intake.domain.text.NumberInput
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -662,7 +663,7 @@ private fun Num(label: String, value: Int?, modifier: Modifier, onChange: (Int?)
     LabeledField(
         label = label,
         value = value?.toString().orEmpty(),
-        onValueChange = { onChange(it.filter(Char::isDigit).take(5).toIntOrNull()) },
+        onValueChange = { onChange(NumberInput.parseInt(NumberInput.integer(value?.toString().orEmpty(), it, 5))) },
         keyboardType = KeyboardType.Number,
         modifier = modifier,
     )

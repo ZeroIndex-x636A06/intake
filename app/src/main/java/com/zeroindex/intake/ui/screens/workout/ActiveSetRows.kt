@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.workout
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -413,7 +414,7 @@ private fun NumberCell(
             }
             BasicTextField(
                 value = value,
-                onValueChange = { next -> onValueChange(next.filter { it.isDigit() || it == '.' }.take(7)) },
+                onValueChange = { next -> onValueChange(NumberInput.decimal(value, next, 7)) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
