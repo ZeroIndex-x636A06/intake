@@ -271,7 +271,7 @@ fun LogFoodScreen(
                                 name = name,
                                 macros = Macros(kcal = kcal, protein = protein, carbs = carbs, fat = fat),
                                 slot = mealSlot,
-                                at = loggedAtMillis,
+                                requestedAt = loggedAtMillis,
                                 onLogged = onBack,
                             )
                         },

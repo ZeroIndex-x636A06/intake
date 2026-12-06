@@ -136,7 +136,7 @@ fun MealTemplateEditorScreen(
                 IntakeCard {
                     Column {
                         state.items.forEachIndexed { i, item ->
-                            ItemRow(item, state.unit.label, viewModel, chips[item.foodId])
+                            ItemRow(item, state.unit.label, viewModel, chips[item.foodId], viewModel.lineProblem(item, state.unit))
                             if (i != state.items.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
@@ -160,7 +160,7 @@ fun MealTemplateEditorScreen(
         item(key = "save") {
             Button(
                 onClick = { viewModel.save(onDone) },
-                enabled = !state.saving,
+                enabled = !state.saving && state.items.none { viewModel.lineProblem(it, state.unit) != null },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text(if (state.isNew) "Save template" else "Save changes") }
         }
@@ -173,6 +173,7 @@ private fun ItemRow(
     unitLabel: String,
     viewModel: MealTemplateEditorViewModel,
     allergen: com.zeroindex.intake.ui.addfood.RowAllergen?,
+    amountProblem: String? = null,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -191,9 +192,11 @@ private fun ItemRow(
             value = item.amountText,
             onValueChange = { viewModel.setAmount(item.key, it) },
             label = { Text(if (item.isRecipe) "servings" else unitLabel) },
+            isError = amountProblem != null,
+            supportingText = { if (amountProblem != null) Text(amountProblem, maxLines = 2) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.width(104.dp),
+            modifier = Modifier.width(132.dp),
         )
         IconButton(onClick = { viewModel.remove(item.key) }, modifier = Modifier.size(48.dp)) {
             Icon(com.zeroindex.intake.ui.theme.IntakeIcons.Close, contentDescription = "Remove ${item.name}")

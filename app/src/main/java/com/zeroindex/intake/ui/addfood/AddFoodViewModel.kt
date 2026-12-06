@@ -299,6 +299,7 @@ class AddFoodViewModel @Inject constructor(
     private val drinkRepository: DrinkRepository,
     private val menuLogRepository: MenuLogRepository,
     private val messages: AppMessages,
+    private val clock: com.zeroindex.intake.domain.time.Clock,
     private val settingsRepository: SettingsRepository,
     foodDataPrefs: FoodDataPrefs,
 ) : ViewModel() {
@@ -677,9 +678,10 @@ class AddFoodViewModel @Inject constructor(
         name: String,
         macros: Macros,
         slot: MealSlot,
-        at: Long,
+        requestedAt: Long,
         onLogged: () -> Unit,
     ) = viewModelScope.launch {
+        val at = stamp(requestedAt)
         // The form disables Save for an out-of-range value; this keeps the save path honest too.
         if (QuickAddLimits.firstProblem(macros) != null) return@launch
         val label = name.ifBlank { "Quick add" }
@@ -705,8 +707,8 @@ class AddFoodViewModel @Inject constructor(
         viewModelScope.launch { logMenuItemNow(row, slot, at) }
     }
 
-    private suspend fun logMenuItemNow(row: MenuRow, slot: MealSlot, at: Long) {
-        when (val outcome = menuLogRepository.log(row.hit.item.id, slot, at)) {
+    private suspend fun logMenuItemNow(row: MenuRow, slot: MealSlot, requestedAt: Long) {
+        when (val outcome = menuLogRepository.log(row.hit.item.id, slot, stamp(requestedAt))) {
             null -> messages.post(AppMessage("That menu item is no longer saved"))
             is MenuLogOutcome.NeedsConfirmation -> pendingLog.value = PendingLog(null, outcome.name, null, outcome.macros, outcome.scan, outcome.servingGrams, isMenuItem = true)
             is MenuLogOutcome.Logged -> messages.post(
@@ -715,10 +717,11 @@ class AddFoodViewModel @Inject constructor(
         }
     }
 
-    fun confirmPendingLog(slot: MealSlot, at: Long, onLogged: () -> Unit) {
+    fun confirmPendingLog(slot: MealSlot, requestedAt: Long, onLogged: () -> Unit) {
         val pending = pendingLog.value ?: return
         pendingLog.value = null
         viewModelScope.launch {
+            val at = stamp(requestedAt)
             // Every override path keeps "Logged despite: ..." on the entry (the warning itself is never cleared).
             val note = AllergenOverride.noteFor(pending.scan)
             when {
@@ -741,7 +744,11 @@ class AddFoodViewModel @Inject constructor(
     fun dismissPendingLog() { pendingLog.value = null }
 
     /** A drink goes through the one drink flow (hydration row and food-log row together); everything else is a food log. */
-    private suspend fun logOne(food: FoodEntity, amount: Double, slot: MealSlot, at: Long, overrideNote: String? = null) {
+    /** A log for today is stamped when it is confirmed, not when the screen opened; a backdated day keeps its noon. */
+    private fun stamp(at: Long): Long = com.zeroindex.intake.domain.log.LogMoment.resolve(at, clock.nowMillis(), clock.zone())
+
+    private suspend fun logOne(food: FoodEntity, amount: Double, slot: MealSlot, requestedAt: Long, overrideNote: String? = null) {
+        val at = stamp(requestedAt)
         if (food.drinkCategory != null) {
             val token = LogUndoToken()
             val logged = drinkRepository.log(food, amount, at, slot)

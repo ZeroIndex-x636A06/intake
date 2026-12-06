@@ -259,7 +259,7 @@ class NutritionMealViewModel @Inject constructor(
             when (val a = p.action) {
                 is PendingEntryAllergen.Action.Copy -> foodLog.markOverridden(foodLog.copyToSlot(a.entry, a.slot), note)
                 is PendingEntryAllergen.Action.QuickCalories -> foodLog.markOverridden(writeQuickCalories(a.name, a.kcal, a.slot, a.at), note)
-                is PendingEntryAllergen.Action.EatOut -> Unit
+                is PendingEntryAllergen.Action.EatOut, is PendingEntryAllergen.Action.WaterAgain -> Unit
             }
         }
     }

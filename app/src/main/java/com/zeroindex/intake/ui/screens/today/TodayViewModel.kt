@@ -48,6 +48,8 @@ data class TodayUiState(
     val slots: List<MealSlotUi> = emptyList(),
     val hasTarget: Boolean = false,
     val hydration: HydrationDay? = null,
+    /** The water card's rows: one per actual drink and size (not per drink type). */
+    val waterRows: List<com.zeroindex.intake.domain.hydration.WaterRow> = emptyList(),
     val hydrationPresets: List<HydrationPresetEntity> = emptyList(),
     val settings: AppSettings = AppSettings(),
     /** Net workout kcal included in the target (SPEC §12: clearly labelled). */
@@ -82,6 +84,7 @@ class TodayViewModel @Inject constructor(
     private val allergens: com.zeroindex.intake.data.repository.AllergenRepository,
     private val targetRepository: TargetRepository,
     private val hydrationRepository: HydrationRepository,
+    private val drinkRepository: com.zeroindex.intake.data.repository.DrinkRepository,
     private val settingsRepository: SettingsRepository,
     private val templates: MealTemplateRepository,
     private val insights: DailyInsights,
@@ -135,6 +138,15 @@ class TodayViewModel @Inject constructor(
                     ).takeIf { it.entries.isNotEmpty() }.let { listOfNotNull(it) },
                     hasTarget = target != null,
                     hydration = hydration,
+                    waterRows = run {
+                        val byId = logs.associateBy { it.id }
+                        com.zeroindex.intake.domain.hydration.WaterRows.group(
+                            hydration.logs.map { h ->
+                                val f = h.foodLogId?.let(byId::get)
+                                com.zeroindex.intake.domain.hydration.WaterEntry(h.id, h.loggedAt, h.volumeMl, h.drinkType, f?.foodId, f?.foodNameAtLog)
+                            },
+                        )
+                    },
                     hydrationPresets = presetsAndSettings.presets,
                     settings = presetsAndSettings.settings,
                     activityBonusKcal = presetsAndSettings.bonus,
@@ -170,15 +182,35 @@ class TodayViewModel @Inject constructor(
         return com.zeroindex.intake.domain.tdee.WeightRate.weeklyKg(points, clock.today().toEpochDay())
     }
 
-    /** Water card "+": one more of the same drink and size. */
-    fun addAnother(sample: HydrationLogEntity) {
+    /**
+     * Water card "+": one more of exactly the entry's drink and portion (its food row and hydration numbers are copied,
+     * never a generic drink picked by type). The food is scanned like any log: a warning waits behind the standard sheet.
+     */
+    fun addAnother(sampleId: String) {
+        val sample = uiState.value.hydration?.logs?.firstOrNull { it.id == sampleId } ?: return
+        if (!messages.logTapAllowed()) return
         viewModelScope.launch {
-            hydrationRepository.log(sample.volumeMl, timestampForSelectedDay(), sample.presetId, sample.drinkType)
+            val src = sample.foodLogId?.let { foodLogRepository.findById(it) }
+            if (src != null) {
+                val food = src.foodId?.let { drinkRepository.findFood(it) }
+                val scan = if (food != null) allergens.scan(food) else allergens.scan(name = com.zeroindex.intake.domain.allergen.AllergenOverride.stripNote(src.foodNameAtLog))
+                if (com.zeroindex.intake.domain.allergen.AllergenLogGate.decide(scan) is com.zeroindex.intake.domain.allergen.AllergenLogGate.Decision.Review) {
+                    _pendingCopy.value = com.zeroindex.intake.ui.allergen.PendingEntryAllergen(
+                        com.zeroindex.intake.ui.allergen.PendingEntryAllergen.Action.WaterAgain(sample),
+                        com.zeroindex.intake.domain.allergen.AllergenOverride.stripNote(src.foodNameAtLog), scan,
+                    )
+                    return@launch
+                }
+            }
+            drinkRepository.logAgain(sample, timestampForSelectedDay())
         }
     }
 
-    /** Water card "-": removes the newest entry of that drink and size (a soft delete). */
-    fun removeLast(sample: HydrationLogEntity) { deleteWater(sample) }
+    /** Water card "-": removes the newest entry of that drink and size (a soft delete of its hydration and food rows). */
+    fun removeLast(sampleId: String) {
+        val log = uiState.value.hydration?.logs?.firstOrNull { it.id == sampleId } ?: return
+        deleteWater(log)
+    }
 
     /** The epoch day the protein burst last played; it plays once per day. */
     val lastCelebration: StateFlow<Long?> = settingsRepository.celebratedProteinDay
@@ -231,6 +263,13 @@ class TodayViewModel @Inject constructor(
     fun confirmPendingCopy() {
         val p = _pendingCopy.value ?: return
         _pendingCopy.value = null
+        (p.action as? com.zeroindex.intake.ui.allergen.PendingEntryAllergen.Action.WaterAgain)?.let { w ->
+            viewModelScope.launch {
+                val logged = drinkRepository.logAgain(w.sample, timestampForSelectedDay())
+                logged.foodLog?.let { foodLogRepository.markOverridden(it, com.zeroindex.intake.domain.allergen.AllergenLogGate.overrideNote(p.scan)) }
+            }
+            return
+        }
         val a = p.action as? com.zeroindex.intake.ui.allergen.PendingEntryAllergen.Action.Copy ?: return
         viewModelScope.launch {
             foodLogRepository.markOverridden(
@@ -269,10 +308,17 @@ class TodayViewModel @Inject constructor(
         }
 
     fun deleteWater(log: HydrationLogEntity) = viewModelScope.launch {
+        // Names the actual drink, in the person's unit: "Removed 8.1 fl oz Oat milk, unsweetened".
+        val name = log.foodLogId?.let { foodLogRepository.findById(it)?.foodNameAtLog }
+            ?.let(com.zeroindex.intake.domain.allergen.AllergenOverride::stripNote) ?: log.drinkType.label
         hydrationRepository.delete(log.id)
-        // Says how much, in the person's unit: "Removed 8 fl oz water".
-        val amount = uiState.value.settings.volumeUnit.format(log.volumeMl)
-        messages.post(AppMessage("Removed $amount ${log.drinkType.label.lowercase()}", "Undo") { hydrationRepository.restore(log) })
+        val unit = uiState.value.settings.volumeUnit
+        messages.post(
+            AppMessage(
+                com.zeroindex.intake.domain.hydration.WaterRows.removedText(name, unit.format(log.volumeMl), unit.format(log.effectiveMl)),
+                "Undo",
+            ) { hydrationRepository.restore(log) },
+        )
     }
     fun restoreWater(log: HydrationLogEntity) = viewModelScope.launch { hydrationRepository.restore(log) }
 

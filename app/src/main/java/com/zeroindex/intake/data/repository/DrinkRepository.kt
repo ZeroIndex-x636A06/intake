@@ -101,6 +101,26 @@ class DrinkRepository @Inject constructor(
         return logger.log(food, spec, volumeMl, at, MealSlot.DRINKS, clock.nowMillis(), presetId, overrideFor(type)).hydration
     }
 
+    /**
+     * "One more of that": copies [sample] exactly, so the same food, the same portion and the same frozen hydration
+     * numbers are logged again (never a generic drink picked by type). The food row, if any, is copied from the entry's
+     * own food-log row, so calories and sugar match what the person logged. The caller has done the allergen check.
+     */
+    suspend fun logAgain(sample: HydrationLogEntity, at: Long): DrinkLogged {
+        val now = clock.nowMillis()
+        return db.withTransaction {
+            val src = sample.foodLogId?.let { foodLogDao.findAny(it) }?.takeIf { it.deletedAt == null }
+            val foodLog = src?.copy(id = com.zeroindex.intake.data.db.entity.newId(), loggedAt = at, createdAt = now, updatedAt = now, deletedAt = null)
+                ?.also { foodLogDao.upsert(it) }
+            val hydration = sample.copy(
+                id = com.zeroindex.intake.data.db.entity.newId(), loggedAt = at, foodLogId = foodLog?.id,
+                createdAt = now, updatedAt = now, deletedAt = null,
+            ).also { hydrationDao.upsertLog(it) }
+            src?.foodId?.let { foodDao.incrementTimesLogged(it, now) }
+            DrinkLogged(hydration, foodLog)
+        }
+    }
+
     /** The saved custom drinks, for the top of the Drinks page. */
     fun observeMyDrinks(): Flow<List<FoodEntity>> = foodDao.observeMyDrinks()
 

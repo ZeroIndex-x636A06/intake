@@ -99,17 +99,20 @@ fun LogEntryActionsSheet(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    val gramsProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(grams, isDrink)
                     OutlinedTextField(
                         value = grams,
-                        onValueChange = { grams = it.filter(Char::isDigit) },
+                        onValueChange = { grams = it.filter(Char::isDigit).take(9) },
                         label = { Text(if (isDrink) "Millilitres" else "Grams") },
+                        isError = gramsProblem != null && grams.isNotEmpty(),
+                        supportingText = { if (gramsProblem != null && grams.isNotEmpty()) Text(gramsProblem) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
                     Button(
-                        onClick = { grams.toDoubleOrNull()?.let(onQuantityChange) },
-                        enabled = grams.toDoubleOrNull()?.let { it > 0 } == true,
+                        onClick = { grams.toDoubleOrNull()?.takeIf { com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsValid(it) }?.let(onQuantityChange) },
+                        enabled = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(grams, isDrink) == null,
                         modifier = Modifier.height(56.dp),
                     ) { Text("Update") }
                 }
