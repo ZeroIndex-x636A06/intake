@@ -61,6 +61,14 @@ interface BodyMetricDao {
     @Query("UPDATE body_metric SET deletedAt = :now, updatedAt = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
 
+    /** Undo of [softDelete]. */
+    @Query("UPDATE body_metric SET deletedAt = NULL, updatedAt = :now WHERE id = :id")
+    suspend fun restore(id: String, now: Long)
+
+    /** A weigh-in's new weight; [now] makes it sync. */
+    @Query("UPDATE body_metric SET weightKg = :weightKg, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
+    suspend fun updateWeight(id: String, weightKg: Double, now: Long)
+
     /** Every row touched since [since], deleted rows included, for Health Connect sync. */
     @Query("SELECT * FROM body_metric WHERE updatedAt > :since ORDER BY updatedAt")
     suspend fun changedSince(since: Long): List<BodyMetricEntity>

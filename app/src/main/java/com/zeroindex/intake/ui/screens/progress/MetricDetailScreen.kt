@@ -17,7 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import com.zeroindex.intake.domain.progress.WeighInEdit
+import com.zeroindex.intake.domain.units.WeightUnit
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,6 +96,7 @@ fun MetricDetailScreen(
     viewModel: MetricDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var editingDay by remember { mutableStateOf<DayValue?>(null) }
     val format = formatFor(state.metric, state)
     val zone = ZoneId.systemDefault()
     val gutter = IntakeSpacing.ScreenGutter
@@ -136,9 +147,59 @@ fun MetricDetailScreen(
         }
         if (state.days.isNotEmpty()) {
             item(key = "list-title") { Eyebrow("Day by day", Modifier.padding(horizontal = 4.dp)) }
-            items(state.days.asReversed(), key = { "day-${it.date.toEpochDay()}" }) { day -> DayRow(day, format) }
+            items(state.days.asReversed(), key = { "day-${it.date.toEpochDay()}" }) { day ->
+                DayRow(day, format, onClick = day.rowId?.let { { editingDay = day } })
+            }
         }
     }
+    editingDay?.let { day ->
+        val id = day.rowId
+        if (id != null) {
+            WeighInDialog(
+                date = day.date,
+                value = format.value(day.value),
+                unit = state.settings.weightUnit,
+                onSave = { kg -> viewModel.editWeighIn(id, kg); editingDay = null },
+                onDelete = { viewModel.deleteWeighIn(id); editingDay = null },
+                onDismiss = { editingDay = null },
+            )
+        }
+    }
+}
+
+/** Change or delete one weigh-in: the number is in the person's unit and stored in kg. */
+@Composable
+private fun WeighInDialog(
+    date: java.time.LocalDate,
+    value: String,
+    unit: WeightUnit,
+    onSave: (Double) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf(value) }
+    val kg = WeighInEdit.parseKg(text, unit)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(DateText.mediumWithWeekday(date)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.filter { c -> c.isDigit() || c == '.' || c == ',' } },
+                label = { Text("Weight (${unit.label})") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { kg?.let(onSave) }, enabled = kg != null) { Text("Save") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 @Composable
@@ -248,8 +309,11 @@ private fun Stat(label: String, value: String, unit: String, note: String?, modi
 }
 
 @Composable
-private fun DayRow(day: DayValue, format: MetricFormat) {
-    IntakeCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+private fun DayRow(day: DayValue, format: MetricFormat, onClick: (() -> Unit)? = null) {
+    IntakeCard(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        modifier = if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Edit or delete", onClick = onClick) else Modifier,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(DateText.mediumWithWeekday(day.date), style = MaterialTheme.typography.bodyMedium)

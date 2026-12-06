@@ -31,7 +31,13 @@ enum class HistoryRange(val label: String, val days: Int, val caption: String) {
  * One day's value of a metric. [partial] marks a food day that is logged only in part (see
  * [com.zeroindex.intake.domain.ai.LoggedDay]): it stays in the list, but is left out of the average, minimum, maximum and chart.
  */
-data class DayValue(val date: LocalDate, val value: Double, val partial: Boolean = false)
+data class DayValue(
+    val date: LocalDate,
+    val value: Double,
+    val partial: Boolean = false,
+    /** The stored row behind the value when it can be changed from the list (a weigh-in); null for derived figures. */
+    val rowId: String? = null,
+)
 
 data class MetricStats(
     val count: Int,

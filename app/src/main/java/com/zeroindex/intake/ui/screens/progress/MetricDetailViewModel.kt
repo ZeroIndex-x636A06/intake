@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class MetricDetailUiState(
     val metric: InsightMetric = InsightMetric.WEIGHT,
@@ -72,6 +73,9 @@ class MetricDetailViewModel @Inject constructor(
     private val hydrationDao: HydrationDao,
     private val workoutDao: WorkoutDao,
     private val clock: Clock,
+    private val tdeeRepository: com.zeroindex.intake.data.repository.TdeeRepository,
+    private val autoTargets: com.zeroindex.intake.data.profile.AutoTargets,
+    private val messages: com.zeroindex.intake.ui.AppMessages,
 ) : ViewModel() {
 
     private val metric = MutableStateFlow(InsightMetric.fromKey(savedStateHandle.toRoute<Route.MetricDetail>().metric))
@@ -89,7 +93,7 @@ class MetricDetailViewModel @Inject constructor(
             val all: kotlinx.coroutines.flow.Flow<List<DayValue>> = when (selected) {
                 InsightMetric.WEIGHT -> combine(bodyRepository.observeInRange(from, today), settingsFlow) { metrics, s ->
                     metrics.groupBy { localDateOf(it.measuredAt, zone) }
-                        .map { (date, rows) -> DayValue(date, s.weightUnit.fromKg(rows.maxBy { it.measuredAt }.weightKg)) }
+                        .map { (date, rows) -> rows.maxBy { it.measuredAt }.let { r -> DayValue(date, s.weightUnit.fromKg(r.weightKg), rowId = r.id) } }
                 }
                 InsightMetric.STEPS -> healthDao.observeInRange(start, end).map { rows ->
                     healthPoints(rows.map { it.toDailyHealth() }, zone) { HealthSeries.steps(it) }
@@ -143,6 +147,29 @@ class MetricDetailViewModel @Inject constructor(
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MetricDetailUiState(metric = metric.value))
+
+    /** Corrects a weigh-in. [kg] is already in kilograms (see WeighInEdit). */
+    fun editWeighIn(id: String, kg: Double) = viewModelScope.launch {
+        bodyRepository.updateWeight(id, kg)
+        refreshTargets()
+    }
+
+    /** Soft-deletes a weigh-in and offers Undo. */
+    fun deleteWeighIn(id: String) = viewModelScope.launch {
+        bodyRepository.softDelete(id)
+        refreshTargets()
+        messages.post(
+            com.zeroindex.intake.ui.AppMessage("Weigh-in deleted", "Undo") {
+                bodyRepository.restore(id)
+                refreshTargets()
+            },
+        )
+    }
+
+    private suspend fun refreshTargets() {
+        tdeeRepository.recalculate()
+        autoTargets.refresh()
+    }
 
     fun selectRange(range: HistoryRange) {
         requestedRange.value = range
