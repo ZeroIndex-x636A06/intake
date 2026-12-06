@@ -12,6 +12,7 @@ import com.zeroindex.intake.domain.progress.IntakeDays
 import com.zeroindex.intake.domain.progress.IntakeRow
 import com.zeroindex.intake.data.db.projection.SlotTotals
 import com.zeroindex.intake.domain.model.AiConfidence
+import com.zeroindex.intake.domain.log.SlotMoveRules
 import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.domain.nutrition.CoreMacro
 import com.zeroindex.intake.domain.nutrition.Macros
@@ -286,6 +287,7 @@ class FoodLogRepository @Inject constructor(
 
     /** SPEC §5: swipe to copy an entry into another slot. */
     suspend fun copyToSlot(log: FoodLogEntity, slot: MealSlot): FoodLogEntity {
+        if (!SlotMoveRules.allowed(log.mealSlot, slot)) return log
         val now = clock.nowMillis()
         val copy = log.copy(id = newId(), mealSlot = slot, createdAt = now, updatedAt = now)
         foodLogDao.upsert(copy)
@@ -293,6 +295,7 @@ class FoodLogRepository @Inject constructor(
     }
 
     suspend fun moveToSlot(log: FoodLogEntity, slot: MealSlot) {
+        if (!SlotMoveRules.allowed(log.mealSlot, slot)) return
         foodLogDao.upsert(log.copy(mealSlot = slot, updatedAt = clock.nowMillis()))
     }
 
@@ -353,7 +356,8 @@ class FoodLogRepository @Inject constructor(
         unlistedNutrients = unlisted ?: Unlisted.encode(Unlisted.forTypedMacros(macros)),
         servings = servings,
         servingGrams = servingGrams,
-        createdAt = at,
-        updatedAt = at,
+        // loggedAt may be backdated; createdAt and updatedAt are when the row was written, or sync never pushes it.
+        createdAt = clock.nowMillis(),
+        updatedAt = clock.nowMillis(),
     )
 }
