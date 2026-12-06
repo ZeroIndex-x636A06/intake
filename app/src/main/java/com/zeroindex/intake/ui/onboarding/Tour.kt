@@ -134,12 +134,12 @@ class TourState {
     var steps by mutableStateOf<List<TourStep>>(emptyList())
         private set
     var index by mutableIntStateOf(0)
+        private set
 
     /** Each remaining step's place in the plan the tour started with; [total] is that plan's size. Both stay put when a step is dropped. */
     var positions by mutableStateOf<List<Int>>(emptyList())
         private set
     var total by mutableIntStateOf(0)
-        private set
         private set
 
     /** The demo day the "try it" panel shows. A new object after every demo write, so the panel recomposes. */
