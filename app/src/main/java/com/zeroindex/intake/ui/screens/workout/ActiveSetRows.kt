@@ -307,7 +307,7 @@ private fun SetLine(
             ShownCell(Modifier.weight(0.85f), "${existing.reps}", trophy = record, caption = if (twoLine) "Reps" else null)
         } else {
             NumberCell(Modifier.weight(1f), weight, onWeightChange, "Set $number weight in $unitLabel", weightPlaceholder, caption = if (twoLine) unitLabel else null)
-            NumberCell(Modifier.weight(0.85f), reps, onRepsChange, "Set $number reps", caption = if (twoLine) "Reps" else null)
+            NumberCell(Modifier.weight(0.85f), reps, onRepsChange, "Set $number reps", caption = if (twoLine) "Reps" else null, decimal = false)
         }
         if (effortScale != EffortScale.OFF) {
             EffortCell(Modifier.weight(0.75f), number, effortScale, effort, onEffortChange, caption = if (twoLine) effortScale.label else null)
@@ -393,6 +393,8 @@ private fun NumberCell(
     placeholder: String? = null,
     /** A visible label above the field, for the two-line rows at large text (the one-line grid has column headers). */
     caption: String? = null,
+    /** False for whole numbers (reps): a point or comma is refused, never read as part of the number. */
+    decimal: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -414,11 +416,11 @@ private fun NumberCell(
             }
             BasicTextField(
                 value = value,
-                onValueChange = { next -> onValueChange(NumberInput.decimal(value, next, 7)) },
+                onValueChange = { next -> onValueChange(if (decimal) NumberInput.decimal(value, next, 7) else NumberInput.integer(value, next, 4)) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
