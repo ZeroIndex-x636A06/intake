@@ -414,8 +414,9 @@ internal fun ingredientTaggedText(lineText: String, tag: LineAllergenTag?): andr
     return buildAnnotatedString {
         append(lineText)
         if (tag != null) {
-            append("  ·  ")
-            withStyle(SpanStyle(color = tagColor)) { append(tag.text) }
+            // A break may fall before the dot, never between it and the tag, so the dot cannot dangle at a line end.
+            append("  ·\u00A0")
+            withStyle(SpanStyle(color = tagColor)) { append(tag.text.replace(' ', '\u00A0')) }
         }
     }
 }
