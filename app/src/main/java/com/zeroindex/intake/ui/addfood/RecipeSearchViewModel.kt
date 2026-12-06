@@ -167,7 +167,7 @@ class RecipeSearchViewModel @Inject constructor(
      * The "+" on a recipe row: one serving through the one recipe logging path. The allergen scan runs first, and a
      * match stages the log behind the warning sheet. A recipe with no calorie figure is not logged.
      */
-    fun requestLog(row: RecipeRowUi, slot: MealSlot, at: Long) = viewModelScope.launch {
+    fun requestLog(row: RecipeRowUi, slot: MealSlot, at: Long, timeChosen: Boolean = false) = viewModelScope.launch {
         if (!row.recipe.loggable) {
             messages.post(AppMessage(row.recipe.whyNoKcal ?: "${row.recipe.name} has no calories listed. Open it in Recipes to estimate them."))
             return@launch
@@ -177,24 +177,24 @@ class RecipeSearchViewModel @Inject constructor(
         if (scan.hasAnything) {
             _pending.value = PendingRecipeLog(recipe.id, recipe.name, scan, recipe.ingredientsText.takeIf { it.isNotBlank() })
         } else {
-            logNow(recipe, slot, at)
+            logNow(recipe, slot, at, timeChosen)
         }
     }
 
-    fun confirmPending(slot: MealSlot, at: Long) {
+    fun confirmPending(slot: MealSlot, at: Long, timeChosen: Boolean = false) {
         val p = _pending.value ?: return
         _pending.value = null
         viewModelScope.launch {
             val recipe = recipeDao.findById(p.recipeId) ?: return@launch
-            logNow(recipe, slot, at, AllergenOverride.noteFor(p.scan))
+            logNow(recipe, slot, at, timeChosen, AllergenOverride.noteFor(p.scan))
         }
     }
 
     fun dismissPending() { _pending.value = null }
 
-    private suspend fun logNow(recipe: RecipeEntity, slot: MealSlot, requestedAt: Long, overrideNote: String? = null) {
+    private suspend fun logNow(recipe: RecipeEntity, slot: MealSlot, requestedAt: Long, timeChosen: Boolean, overrideNote: String? = null) {
         // Stamped when confirmed for today; a backdated day keeps its noon.
-        val at = com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, clock.nowMillis(), clock.zone())
+        val at = com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, timeChosen, clock.nowMillis(), clock.zone())
         val logged = logger.logServings(recipe, slot, estimate = estimateTotalsFor(recipe), servings = 1.0, at = at) ?: return
         val entry = if (overrideNote != null) foodLog.markOverridden(logged, overrideNote) else logged
         messages.post(AppMessage("Logged ${recipe.name} to ${slot.label}", "Undo", logConfirmation = true) { foodLog.softDelete(entry.id) })

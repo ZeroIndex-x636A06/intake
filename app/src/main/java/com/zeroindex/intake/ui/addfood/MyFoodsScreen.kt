@@ -62,5 +62,5 @@ fun MyFoodsScreen(
         }
     }
 
-    PendingLogSheets(state, viewModel, recipeVm, slot, at, onQuickAddLogged = {})
+    PendingLogSheets(state, viewModel, recipeVm, slot, at, timeChosen = false, onQuickAddLogged = {})
 }

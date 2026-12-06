@@ -663,13 +663,14 @@ class AddFoodViewModel @Inject constructor(
         grams: Double,
         slot: MealSlot,
         at: Long,
+        timeChosen: Boolean = false,
         onLogged: () -> Unit,
     ) = viewModelScope.launch {
         val scan = allergenRepository.scan(food)
         if (scan.hasAnything) {
             pendingLog.value = PendingLog(food, food.name, grams, null, scan)
         } else {
-            logOne(food, grams, slot, at)
+            logOne(food, grams, slot, at, timeChosen)
             onLogged()
         }
     }
@@ -680,8 +681,9 @@ class AddFoodViewModel @Inject constructor(
         slot: MealSlot,
         requestedAt: Long,
         onLogged: () -> Unit,
+        timeChosen: Boolean = false,
     ) = viewModelScope.launch {
-        val at = stamp(requestedAt)
+        val at = stamp(requestedAt, timeChosen)
         // The form disables Save for an out-of-range value; this keeps the save path honest too.
         if (QuickAddLimits.firstProblem(macros) != null) return@launch
         val label = name.ifBlank { "Quick add" }
@@ -702,13 +704,13 @@ class AddFoodViewModel @Inject constructor(
      * again first (the stored verdict can be stale); anything the person avoids stages it behind the warning sheet.
      * A row that says "ingredients not listed" is logged like any other: the chip on the row was the warning.
      */
-    fun logMenuItem(row: MenuRow, slot: MealSlot, at: Long) {
+    fun logMenuItem(row: MenuRow, slot: MealSlot, at: Long, timeChosen: Boolean = false) {
         if (!acceptQuickTap(row.hit.item.id)) return
-        viewModelScope.launch { logMenuItemNow(row, slot, at) }
+        viewModelScope.launch { logMenuItemNow(row, slot, at, timeChosen) }
     }
 
-    private suspend fun logMenuItemNow(row: MenuRow, slot: MealSlot, requestedAt: Long) {
-        when (val outcome = menuLogRepository.log(row.hit.item.id, slot, stamp(requestedAt))) {
+    private suspend fun logMenuItemNow(row: MenuRow, slot: MealSlot, requestedAt: Long, timeChosen: Boolean) {
+        when (val outcome = menuLogRepository.log(row.hit.item.id, slot, stamp(requestedAt, timeChosen))) {
             null -> messages.post(AppMessage("That menu item is no longer saved"))
             is MenuLogOutcome.NeedsConfirmation -> pendingLog.value = PendingLog(null, outcome.name, null, outcome.macros, outcome.scan, outcome.servingGrams, isMenuItem = true)
             is MenuLogOutcome.Logged -> messages.post(
@@ -717,16 +719,16 @@ class AddFoodViewModel @Inject constructor(
         }
     }
 
-    fun confirmPendingLog(slot: MealSlot, requestedAt: Long, onLogged: () -> Unit) {
+    fun confirmPendingLog(slot: MealSlot, requestedAt: Long, timeChosen: Boolean = false, onLogged: () -> Unit) {
         val pending = pendingLog.value ?: return
         pendingLog.value = null
         viewModelScope.launch {
-            val at = stamp(requestedAt)
+            val at = stamp(requestedAt, timeChosen)
             // Every override path keeps "Logged despite: ..." on the entry (the warning itself is never cleared).
             val note = AllergenOverride.noteFor(pending.scan)
             when {
                 pending.food != null && pending.grams != null ->
-                    logOne(pending.food, pending.grams, slot, at, note)
+                    logOne(pending.food, pending.grams, slot, at, timeChosen, note)
                 pending.macros != null ->
                     foodLogRepository.quickAdd(
                         pending.name, pending.macros, slot, at,
@@ -745,10 +747,10 @@ class AddFoodViewModel @Inject constructor(
 
     /** A drink goes through the one drink flow (hydration row and food-log row together); everything else is a food log. */
     /** A log for today is stamped when it is confirmed, not when the screen opened; a backdated day keeps its noon. */
-    private fun stamp(at: Long): Long = com.zeroindex.intake.domain.log.LogMoment.resolve(at, clock.nowMillis(), clock.zone())
+    private fun stamp(at: Long, chosen: Boolean): Long = com.zeroindex.intake.domain.log.LogMoment.resolve(at, chosen, clock.nowMillis(), clock.zone())
 
-    private suspend fun logOne(food: FoodEntity, amount: Double, slot: MealSlot, requestedAt: Long, overrideNote: String? = null) {
-        val at = stamp(requestedAt)
+    private suspend fun logOne(food: FoodEntity, amount: Double, slot: MealSlot, requestedAt: Long, timeChosen: Boolean, overrideNote: String? = null) {
+        val at = stamp(requestedAt, timeChosen)
         if (food.drinkCategory != null) {
             val token = LogUndoToken()
             val logged = drinkRepository.log(food, amount, at, slot)
@@ -763,13 +765,13 @@ class AddFoodViewModel @Inject constructor(
     }
 
     /** The "+" on a result row: logs the food's own serving (after the allergen check) and stays on the screen. */
-    fun quickAddDefault(food: FoodEntity, slot: MealSlot, at: Long) {
+    fun quickAddDefault(food: FoodEntity, slot: MealSlot, at: Long, timeChosen: Boolean = false) {
         // A fast double tap on the "+" must not write two identical entries: ignore a repeat for the same food at once.
         if (!acceptQuickTap(food.id)) return
         val amount = if (food.drinkCategory != null) {
             com.zeroindex.intake.domain.drinks.DrinkSizes.defaultMl(uiState.value.lastDrinkMl[food.id], food.servingSizeGrams, 1.0)
         } else food.servingSizeGrams.coerceAtLeast(1.0)
-        requestLogFood(food, amount.coerceAtLeast(1.0), slot, at) { }
+        requestLogFood(food, amount.coerceAtLeast(1.0), slot, at, timeChosen) { }
     }
 
     private val quickTapGuard = com.zeroindex.intake.domain.log.TapGuard(QUICK_TAP_WINDOW_MS)

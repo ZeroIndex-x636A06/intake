@@ -52,6 +52,8 @@ data class PendingTemplateLog(
     val check: com.zeroindex.intake.data.repository.TemplateCheck,
     /** The time to log at; 0 means now. */
     val at: Long = 0L,
+    /** True when [at] was picked by the person, so it is kept as it is. */
+    val timeChosen: Boolean = false,
 )
 
 data class TemplatesUiState(
@@ -160,32 +162,32 @@ class MealTemplatesViewModel @Inject constructor(
      * "Log now": the template is scanned first (every food, as the profile is now). A CONTAINS or MAY CONTAIN match goes
      * to the standard warning sheet with "Log it anyway", never to a dead-end message.
      */
-    fun logNow(t: TemplateSummary, slot: MealSlot, at: Long = 0L) = viewModelScope.launch {
+    fun logNow(t: TemplateSummary, slot: MealSlot, at: Long = 0L, timeChosen: Boolean = false) = viewModelScope.launch {
         // A fast double tap on a one-tap log must not write the meal twice.
         if (!messages.logTapAllowed() || !tapGuard.accept(t.template.id, System.currentTimeMillis())) return@launch
         val check = repository.checkOf(t.template.id)
         if (check != null && com.zeroindex.intake.domain.allergen.AllergenLogGate.decide(check.scan)
             is com.zeroindex.intake.domain.allergen.AllergenLogGate.Decision.Review
         ) {
-            _state.update { it.copy(pending = PendingTemplateLog(t, slot, check, at)) }
+            _state.update { it.copy(pending = PendingTemplateLog(t, slot, check, at, timeChosen)) }
             return@launch
         }
-        logChecked(t, slot, confirmed = false, requestedAt = at)
+        logChecked(t, slot, confirmed = false, requestedAt = at, timeChosen = timeChosen)
     }
 
     /** "Log it anyway": logs every food and keeps "Logged despite: ..." on each flagged entry. */
     fun confirmPending() = viewModelScope.launch {
         val p = _state.value.pending ?: return@launch
         _state.update { it.copy(pending = null) }
-        logChecked(p.summary, p.slot, confirmed = true, requestedAt = p.at)
+        logChecked(p.summary, p.slot, confirmed = true, requestedAt = p.at, timeChosen = p.timeChosen)
     }
 
     fun dismissPending() = _state.update { it.copy(pending = null) }
 
     /** Logs the template and reports it as a snackbar with Undo, the same as a single food log. */
-    private suspend fun logChecked(t: TemplateSummary, slot: MealSlot, confirmed: Boolean, requestedAt: Long = 0L) {
+    private suspend fun logChecked(t: TemplateSummary, slot: MealSlot, confirmed: Boolean, requestedAt: Long = 0L, timeChosen: Boolean = false) {
         // Stamped when confirmed for today; a backdated day keeps its noon.
-        val at = if (requestedAt > 0) com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, clock.nowMillis(), clock.zone()) else 0L
+        val at = if (requestedAt > 0) com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, timeChosen, clock.nowMillis(), clock.zone()) else 0L
         val result = if (at > 0) {
             repository.log(t.template.id, slot, at = at, allergenOverride = confirmed, noteDespite = confirmed)
         } else {

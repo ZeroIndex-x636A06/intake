@@ -194,6 +194,9 @@ class NutritionMealViewModel @Inject constructor(
         return NutritionDay.loggingMillis(date, s.slot, clock.nowMillis(), clock.zone(), s.time)
     }
 
+    /** True when the person set the time pill, so the stamp from [loggingMillis] is kept as chosen. */
+    fun timeChosen(): Boolean = state.value.timeEntered
+
     /**
      * − and +: one step in servings (1 serving for a serving-based food, half a serving for a gram-based one; below one serving
      * 0.5 then 0.25, never zero). An entry with no serving weight steps by grams as before. Every write is the food log

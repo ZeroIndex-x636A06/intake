@@ -363,8 +363,8 @@ fun IntakeNavHost(
                         contentPadding = pad,
                         onDone = back,
                         // Log food for this meal and day; its bar returns here with Done, and so does back.
-                        onAddFood = { slot, at -> navController.navigate(Route.LogFood(slot = slot, atMillis = at, fromMeal = true, mealChosen = true)) },
-                        onOpenFood = { id, slot, at -> navController.navigate(Route.FoodDetail(id, slot, at)) },
+                        onAddFood = { slot, at, chosen -> navController.navigate(Route.LogFood(slot = slot, atMillis = at, fromMeal = true, mealChosen = true, timeChosen = chosen)) },
+                        onOpenFood = { id, slot, at, chosen -> navController.navigate(Route.FoodDetail(id, slot, at, chosen)) },
                     )
                 }
             }
@@ -570,11 +570,12 @@ fun IntakeNavHost(
                         slot = slot,
                         mealChosen = args.mealChosen,
                         loggedAtMillis = at,
+                        timeChosen = args.timeChosen,
                         initialTab = AddFoodTab.fromName(args.mode),
                         contentPadding = pad,
                         onBack = back,
-                        onOpenFood = { id, chosen -> navController.navigate(Route.FoodDetail(id, chosen.name, at)) },
-                        onOpenDrinksForMeal = { chosen -> navController.navigate(Route.DrinksForMeal(chosen.name, at)) },
+                        onOpenFood = { id, chosen -> navController.navigate(Route.FoodDetail(id, chosen.name, at, args.timeChosen)) },
+                        onOpenDrinksForMeal = { chosen -> navController.navigate(Route.DrinksForMeal(chosen.name, at, args.timeChosen)) },
                         onOpenAiSettings = openAi,
                     )
                 }
@@ -600,6 +601,7 @@ fun IntakeNavHost(
                     foodId = args.foodId,
                     slot = args.slot,
                     atMillis = args.atMillis,
+                    timeChosen = args.timeChosen,
                     contentPadding = pad,
                     onBack = back,
                     // Logged from Log food: leave both, back to where it was opened. From Drinks or Mine: just this page.
@@ -641,7 +643,7 @@ fun IntakeNavHost(
             PushedScreen(meal?.let { "Drink for ${slotWord(it)}" } ?: "Log a drink", back) { pad ->
                 DrinksScreen(
                     pad,
-                    onOpenFood = { id -> navController.navigate(Route.FoodDetail(id, args.slot, args.atMillis)) },
+                    onOpenFood = { id -> navController.navigate(Route.FoodDetail(id, args.slot, args.atMillis, args.timeChosen)) },
                     onCustomise = { id -> navController.navigate(Route.CustomDrink(id)) },
                     onCreateDrink = { navController.navigate(Route.MyFoods(newDrink = true)) },
                     dayLine = com.zeroindex.intake.domain.nutrition.LogFoodHeader.dayText(args.atMillis)?.let { "For $it" },

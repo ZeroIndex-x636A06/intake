@@ -69,6 +69,8 @@ sealed interface Route {
         val mode: String = "SEARCH",
         val fromMeal: Boolean = false,
         val mealChosen: Boolean = false,
+        /** True when [atMillis] is a time the person picked (the Meal screen's time pill): it is kept, not replaced by the save moment. */
+        val timeChosen: Boolean = false,
     ) : Route
     /**
      * My Foods and Drinks: the list of everything the person made, starred or scanned, with "Add a food or drink by hand".
@@ -79,7 +81,7 @@ sealed interface Route {
      * Food detail: picture, portion stepper, nutrition label, allergens, Log, Swap for another, edit and contribute.
      * Shared (Log food, Drinks, Mine open it). [slot] and [atMillis] are what the log goes to (0 means now).
      */
-    @Serializable data class FoodDetail(val foodId: String, val slot: String? = null, val atMillis: Long = 0L) : Route
+    @Serializable data class FoodDetail(val foodId: String, val slot: String? = null, val atMillis: Long = 0L, val timeChosen: Boolean = false) : Route
     /**
      * "Log a drink": category chips, search over the food database, quick sizes from Settings, "My drinks", today's
      * drinks with caffeine and sugar. Pushed from the + sheet, Today's water card and Library. A drink logged here has no meal
@@ -90,7 +92,7 @@ sealed interface Route {
      * The Drinks page opened from a meal's Log food ("More drinks"): a drink logged here goes into that meal ([slot], a
      * `MealSlot` name, at [atMillis]; 0 means now). The names match the keys `DrinksViewModel` reads.
      */
-    @Serializable data class DrinksForMeal(val slot: String, val atMillis: Long = 0L) : Route
+    @Serializable data class DrinksForMeal(val slot: String, val atMillis: Long = 0L, val timeChosen: Boolean = false) : Route
     /** Customise a drink (add-ins with amounts), or edit a saved "My drink"; [foodId] is that drink's food row. Opened from Drinks. */
     @Serializable data class CustomDrink(val foodId: String) : Route
     /**

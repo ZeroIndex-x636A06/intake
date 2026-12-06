@@ -103,7 +103,7 @@ class FoodDetailViewModel @Inject constructor(
      * path, before anything is written. A match stops the log until [confirmed] is true (the red sheet's explicit tap).
      * A drink goes through the one drink flow, so the water and the calories are written together.
      */
-    fun log(food: FoodEntity, amount: Double, slotName: String?, atMillis: Long, confirmed: Boolean, onLogged: () -> Unit) {
+    fun log(food: FoodEntity, amount: Double, slotName: String?, atMillis: Long, confirmed: Boolean, onLogged: () -> Unit, timeChosen: Boolean = false) {
         viewModelScope.launch {
             val scan = allergens.scan(food)
             if (scan.hasAnything && !confirmed) {
@@ -113,7 +113,7 @@ class FoodDetailViewModel @Inject constructor(
             needsConfirm.value = false
             // "Log it anyway" on a flagged food: the entry keeps "Logged despite: ..." (nothing is cleared).
             val overrideNote = if (scan.hasAnything && confirmed) com.zeroindex.intake.domain.allergen.AllergenOverride.noteFor(scan) else null
-            val at = com.zeroindex.intake.domain.log.LogMoment.resolve(atMillis, clock.nowMillis(), clock.zone())
+            val at = com.zeroindex.intake.domain.log.LogMoment.resolve(atMillis, timeChosen, clock.nowMillis(), clock.zone())
             val slot = slotName?.let { n -> MealSlot.entries.firstOrNull { it.name == n } }
                 ?: if (food.drinkCategory != null) MealSlot.DRINKS
                 else TemplateLink.slotFor(java.time.Instant.ofEpochMilli(at).atZone(clock.zone()).toLocalTime())

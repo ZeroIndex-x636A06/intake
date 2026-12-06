@@ -221,7 +221,7 @@ class PhotoEstimateViewModel @Inject constructor(
     fun retake() = setStage(if (tracker.isConfigured()) PhotoStage.Capture else PhotoStage.NeedsKey)
 
     /** SPEC §7: anything flagged goes through the allergen sheet first, checked again on the foods as edited. */
-    fun confirm(slot: MealSlot, at: Long, unit: PortionUnit, onDone: () -> Unit) {
+    fun confirm(slot: MealSlot, at: Long, unit: PortionUnit, onDone: () -> Unit, timeChosen: Boolean = false) {
         val r = _state.value.stage as? PhotoStage.Review ?: return
         if (r.saving) return
         review { it.copy(saving = true) }
@@ -230,23 +230,23 @@ class PhotoEstimateViewModel @Inject constructor(
             if (scan.hasAnything) {
                 review { it.copy(confirmingAllergens = scan, saving = false) }
             } else {
-                save(r, slot, at, unit, onDone)
+                save(r, slot, at, timeChosen, unit, onDone)
             }
         }
     }
 
     fun cancelAllergenConfirm() = review { it.copy(confirmingAllergens = null, saving = false) }
 
-    fun logAnyway(slot: MealSlot, at: Long, unit: PortionUnit, onDone: () -> Unit) {
+    fun logAnyway(slot: MealSlot, at: Long, unit: PortionUnit, onDone: () -> Unit, timeChosen: Boolean = false) {
         val r = _state.value.stage as? PhotoStage.Review ?: return
         val note = r.confirmingAllergens?.let { com.zeroindex.intake.domain.allergen.AllergenOverride.noteFor(it) }
         review { it.copy(confirmingAllergens = null, saving = true) }
-        viewModelScope.launch { save(r, slot, at, unit, onDone, note) }
+        viewModelScope.launch { save(r, slot, at, timeChosen, unit, onDone, note) }
     }
 
-    private suspend fun save(r: PhotoStage.Review, slot: MealSlot, requestedAt: Long, unit: PortionUnit, onDone: () -> Unit, overrideNote: String? = null) {
+    private suspend fun save(r: PhotoStage.Review, slot: MealSlot, requestedAt: Long, timeChosen: Boolean, unit: PortionUnit, onDone: () -> Unit, overrideNote: String? = null) {
         // Stamped when confirmed for today; a backdated day keeps its noon.
-        val at = com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, clock.nowMillis(), clock.zone())
+        val at = com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, timeChosen, clock.nowMillis(), clock.zone())
         tracker.log(
             shown = r.shown,
             originals = r.result.lines.mapIndexed { i, l -> i to l }.toMap(),

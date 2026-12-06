@@ -95,9 +95,9 @@ fun NutritionMealScreen(
     contentPadding: PaddingValues,
     onDone: () -> Unit,
     /** Log food for a `MealSlot` name, stamped at the given millis. Comes back here when it is done. */
-    onAddFood: (slot: String, atMillis: Long) -> Unit,
+    onAddFood: (slot: String, atMillis: Long, timeChosen: Boolean) -> Unit,
     /** Food detail for a food id, with the slot and time a Log from there goes to. */
-    onOpenFood: (foodId: String, slot: String, atMillis: Long) -> Unit,
+    onOpenFood: (foodId: String, slot: String, atMillis: Long, timeChosen: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: NutritionMealViewModel = hiltViewModel(),
 ) {
@@ -150,7 +150,7 @@ fun NutritionMealScreen(
                             onEdit = { editing = item },
                             onRemove = { viewModel.remove(item) },
                             onStep = { up -> viewModel.step(item, up) },
-                            onDetails = item.entry.foodId?.let { id -> { onOpenFood(id, state.slot.name, viewModel.loggingMillis()) } },
+                            onDetails = item.entry.foodId?.let { id -> { onOpenFood(id, state.slot.name, viewModel.loggingMillis(), viewModel.timeChosen()) } },
                         )
                     }
                 }
@@ -159,7 +159,7 @@ fun NutritionMealScreen(
         item(key = "actions") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = { onAddFood(state.slot.name, viewModel.loggingMillis()) },
+                    onClick = { onAddFood(state.slot.name, viewModel.loggingMillis(), viewModel.timeChosen()) },
                     shape = IntakeShape.Button,
                     modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget),
                 ) {

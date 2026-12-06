@@ -140,6 +140,7 @@ fun LogFoodScreen(
     slot: MealSlot,
     mealChosen: Boolean,
     loggedAtMillis: Long,
+    timeChosen: Boolean,
     initialTab: AddFoodTab,
     contentPadding: PaddingValues,
     onBack: () -> Unit,
@@ -220,15 +221,15 @@ fun LogFoodScreen(
                         onClear = { search.edit("") },
                         onSearchRemote = viewModel::searchRemote,
                         onOpen = openEntity,
-                        onQuickAdd = { food -> viewModel.quickAddDefault(food, mealSlot, loggedAtMillis) },
+                        onQuickAdd = { food -> viewModel.quickAddDefault(food, mealSlot, loggedAtMillis, timeChosen) },
                         onChooseRef = { ref -> viewModel.chooseRef(ref) { food, _ -> openEntity(food) } },
                         onChooseOff = { food -> viewModel.chooseOff(food, openEntity) },
-                        onLogMenu = { row -> viewModel.logMenuItem(row, mealSlot, loggedAtMillis) },
+                        onLogMenu = { row -> viewModel.logMenuItem(row, mealSlot, loggedAtMillis, timeChosen) },
                         recipes = recipes,
-                        onLogRecipe = { row -> recipeVm.requestLog(row, mealSlot, loggedAtMillis) },
+                        onLogRecipe = { row -> recipeVm.requestLog(row, mealSlot, loggedAtMillis, timeChosen) },
                         templates = templates,
                         templateVerdicts = templateVerdicts,
-                        onLogTemplate = { t -> templatesVm.logNow(t, mealSlot, loggedAtMillis) },
+                        onLogTemplate = { t -> templatesVm.logNow(t, mealSlot, loggedAtMillis, timeChosen) },
                         onOpenMoreDrinks = { onOpenDrinksForMeal(mealSlot) },
                         onOpenPhoto = { viewModel.selectTab(AddFoodTab.PHOTO) },
                         onOpenScan = { viewModel.selectTab(AddFoodTab.BARCODE) },
@@ -255,6 +256,7 @@ fun LogFoodScreen(
                         slot = mealSlot,
                         slotLabel = slotWord(mealSlot),
                         loggedAtMillis = loggedAtMillis,
+                        timeChosen = timeChosen,
                         onOpenAiSettings = onOpenAiSettings,
                         onManualEntry = { viewModel.selectTab(AddFoodTab.QUICK_ADD) },
                         onDone = onBack,
@@ -272,6 +274,7 @@ fun LogFoodScreen(
                                 macros = Macros(kcal = kcal, protein = protein, carbs = carbs, fat = fat),
                                 slot = mealSlot,
                                 requestedAt = loggedAtMillis,
+                                timeChosen = timeChosen,
                                 onLogged = onBack,
                             )
                         },
@@ -291,7 +294,7 @@ fun LogFoodScreen(
         }
     }
 
-    PendingLogSheets(state, viewModel, recipeVm, mealSlot, loggedAtMillis, onQuickAddLogged = onBack)
+    PendingLogSheets(state, viewModel, recipeVm, mealSlot, loggedAtMillis, timeChosen, onQuickAddLogged = onBack)
 
     // A template that matches the allergen profile waits here, exactly as on the Meal templates screen.
     templateState.pending?.let { p ->
@@ -317,6 +320,7 @@ internal fun PendingLogSheets(
     recipeVm: RecipeSearchViewModel,
     mealSlot: MealSlot,
     loggedAtMillis: Long,
+    timeChosen: Boolean,
     onQuickAddLogged: () -> Unit,
 ) {
     val pendingRecipe by recipeVm.pending.collectAsStateWithLifecycle()
@@ -328,7 +332,7 @@ internal fun PendingLogSheets(
             scan = pending.scan,
             ingredientText = pending.ingredientText,
             onDismiss = recipeVm::dismissPending,
-            onLogAnyway = { recipeVm.confirmPending(mealSlot, loggedAtMillis) },
+            onLogAnyway = { recipeVm.confirmPending(mealSlot, loggedAtMillis, timeChosen) },
         )
     }
 
@@ -350,7 +354,7 @@ internal fun PendingLogSheets(
                 }
             },
             onDismiss = viewModel::dismissPendingLog,
-            onLogAnyway = { viewModel.confirmPendingLog(mealSlot, loggedAtMillis) { if (pending.food == null) onQuickAddLogged() } },
+            onLogAnyway = { viewModel.confirmPendingLog(mealSlot, loggedAtMillis, timeChosen) { if (pending.food == null) onQuickAddLogged() } },
         )
     }
 }

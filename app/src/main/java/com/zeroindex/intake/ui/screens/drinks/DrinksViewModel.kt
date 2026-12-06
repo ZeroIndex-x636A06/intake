@@ -149,6 +149,8 @@ class DrinksViewModel @Inject constructor(
     private val mealSlot: com.zeroindex.intake.domain.model.MealSlot? =
         savedStateHandle.get<String>("slot")?.let { n -> com.zeroindex.intake.domain.model.MealSlot.entries.firstOrNull { it.name == n } }
     private val loggedAtMillis: Long = savedStateHandle.get<Long>("atMillis")?.takeIf { it > 0 } ?: 0L
+    /** True when the route's time was picked by the person (the Meal screen's time pill), so it is kept as it is. */
+    private val timeChosen: Boolean = savedStateHandle.get<Boolean>("timeChosen") ?: false
 
     private val category = MutableStateFlow<DrinkCategory?>(null)
     private val query = MutableStateFlow("")
@@ -406,7 +408,7 @@ class DrinksViewModel @Inject constructor(
 
     private suspend fun write(food: FoodEntity, ml: Double, overrideNote: String? = null) {
         val token = com.zeroindex.intake.domain.log.LogUndoToken()
-        val logged = drinks.log(food, ml, at = com.zeroindex.intake.domain.log.LogMoment.resolve(loggedAtMillis, clock.nowMillis(), clock.zone()), slot = mealSlot)
+        val logged = drinks.log(food, ml, at = com.zeroindex.intake.domain.log.LogMoment.resolve(loggedAtMillis, timeChosen, clock.nowMillis(), clock.zone()), slot = mealSlot)
         token.complete(com.zeroindex.intake.domain.log.LogUndoTarget.drink(logged.hydration.id, logged.foodLog?.id))
         if (overrideNote != null) logged.foodLog?.let { foodLog.markOverridden(it, overrideNote) }
         messages.post(

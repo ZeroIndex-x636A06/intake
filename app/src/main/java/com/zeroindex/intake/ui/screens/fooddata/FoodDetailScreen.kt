@@ -123,6 +123,7 @@ fun FoodDetailScreen(
     foodId: String,
     slot: String?,
     atMillis: Long,
+    timeChosen: Boolean = false,
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     onLogged: () -> Unit,
@@ -385,13 +386,13 @@ fun FoodDetailScreen(
                     if (risky) {
                         // Logging a flagged food stays the quiet, danger-soft path behind the warning sheet.
                         DangerButton(
-                            onClick = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = false, onLogged = onLogged) },
+                            onClick = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = false, onLogged = onLogged, timeChosen = timeChosen) },
                             enabled = amountProblem == null,
                             modifier = Modifier.weight(1f),
                         ) { Text(if (isDrink) "Log anyway…" else "Log anyway…") }
                     } else {
                         Button(
-                            onClick = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = false, onLogged = onLogged) },
+                            onClick = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = false, onLogged = onLogged, timeChosen = timeChosen) },
                             enabled = amountProblem == null,
                             shape = IntakeShape.Button,
                             modifier = Modifier.weight(1f).heightIn(min = IntakeSpacing.TouchTarget),
@@ -410,7 +411,7 @@ fun FoodDetailScreen(
             ingredientText = food.allergenTags.takeIf { it.isNotBlank() },
             foodDetail = "$amountShown · ${KcalFormat.format(food.kcalPer100g * f)} kcal",
             onDismiss = viewModel::dismissConfirm,
-            onLogAnyway = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = true, onLogged = onLogged) },
+            onLogAnyway = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = true, onLogged = onLogged, timeChosen = timeChosen) },
         )
     }
 
