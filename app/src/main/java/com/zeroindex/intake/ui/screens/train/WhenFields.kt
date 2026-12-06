@@ -51,7 +51,7 @@ fun WhenFields(
         LineButton(
             onClick = { pickingDate = true },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text("Date: " + DateTimeFormatter.ofPattern("EEE d MMM yyyy").format(date)) }
+        ) { Text("Date: " + com.zeroindex.intake.domain.time.DateText.mediumWithWeekday(date)) }
         Text("Start time", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
         TimeInput(state = timeState)
         OutlinedTextField(
