@@ -189,6 +189,14 @@ interface WorkoutDao {
     @Query("UPDATE set_log SET deletedAt = :now, updatedAt = :now WHERE sessionId = :sessionId AND deletedAt IS NULL")
     suspend fun softDeleteSetsOfSession(sessionId: String, now: Long)
 
+    /** Undo of "Delete workout": the session comes back. */
+    @Query("UPDATE workout_session SET deletedAt = NULL, updatedAt = :now WHERE id = :id")
+    suspend fun restoreSession(id: String, now: Long)
+
+    /** Undo of [softDeleteSetsOfSession]: only the sets hidden by that delete ([deletedAt]) come back, not ones removed earlier. */
+    @Query("UPDATE set_log SET deletedAt = NULL, updatedAt = :now WHERE sessionId = :sessionId AND deletedAt = :deletedAt")
+    suspend fun restoreSetsOfSession(sessionId: String, deletedAt: Long, now: Long)
+
     /** Every row touched since [since], deleted rows included, for Health Connect sync. */
     @Query("SELECT * FROM workout_session WHERE updatedAt > :since ORDER BY updatedAt")
     suspend fun changedSince(since: Long): List<WorkoutSessionEntity>
