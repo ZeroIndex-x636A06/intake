@@ -126,7 +126,7 @@ data class LabelRow(
 
 /** The label drawn by `NutritionFactsLabel`: a view of the stored values, never an image. */
 data class NutritionLabel(
-    /** Calories for the column shown, unrounded; use [LabelFormat.calories] to show it. */
+    /** Calories for the column shown, unrounded; the label shows it as the same whole number as the food's header. */
     val calories: Double,
     val rows: List<LabelRow>,
     val mode: LabelMode,
@@ -159,11 +159,15 @@ data class NutritionLabel(
             val fiber = scaled(per100.fiber)
             val sugar = scaled(per100.sugar)
             val protein = per100.protein * f
-            fun pct(v: Double?, dv: Double) = v?.let { DailyValues.percent(it, dv) }
+            // One rule: the % Daily Value is worked out from the amount the label prints (after FDA rounding), so "Saturated Fat
+            // 0 g" can never carry "2%". Calories are not FDA-rounded here: the label shows the same whole number as the
+            // food's header (see NutritionFactsLabel), so the two cannot disagree.
+            fun pct(v: Double?, dv: Double, mg: Boolean = false) =
+                v?.let { DailyValues.percent(if (mg) LabelFormat.roundedMilligrams(it) else LabelFormat.roundedGrams(it), dv) }
             val sodiumRow = if (saltInsteadOfSodium) {
-                LabelRow(LabelNutrient.SALT, "Salt", sodium?.let(DailyValues::saltGrams), "g", pct(sodium, DailyValues.SODIUM_MG), 0, true)
+                LabelRow(LabelNutrient.SALT, "Salt", sodium?.let(DailyValues::saltGrams), "g", pct(sodium, DailyValues.SODIUM_MG, mg = true), 0, true)
             } else {
-                LabelRow(LabelNutrient.SODIUM, "Sodium", sodium, "mg", pct(sodium, DailyValues.SODIUM_MG), 0, true)
+                LabelRow(LabelNutrient.SODIUM, "Sodium", sodium, "mg", pct(sodium, DailyValues.SODIUM_MG, mg = true), 0, true)
             }
             val rows = listOf(
                 LabelRow(LabelNutrient.TOTAL_FAT, "Total Fat", fat, "g", pct(fat, DailyValues.TOTAL_FAT_G), 0, true),
@@ -187,6 +191,12 @@ data class NutritionLabel(
 object LabelFormat {
     /** Up to 50 kcal to the nearest 5, above that to the nearest 10. */
     fun calories(kcal: Double): Int = (if (kcal <= 50.0) roundTo(kcal, 5.0) else roundTo(kcal, 10.0)).toInt()
+
+    /** The grams [grams] prints, as a number. */
+    fun roundedGrams(g: Double): Double = grams(g).toDouble()
+
+    /** The milligrams [milligrams] prints, as a number. */
+    fun roundedMilligrams(mg: Double): Double = milligrams(mg).toDouble()
 
     /** Under 0.5 g is "0"; under 5 g to the nearest half gram; otherwise whole grams. */
     fun grams(g: Double): String = when {

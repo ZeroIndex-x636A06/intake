@@ -100,4 +100,17 @@ class NutritionLabelTest {
         assertThat(Unlisted.decode(null)).isEmpty()
         assertThat(Unlisted.decode("")).isEmpty()
     }
+
+    @Test
+    fun `percent daily value comes from the amount the label prints`() {
+        // 0.4 g of saturated fat prints as "0 g", so it carries 0%, not 2%.
+        val label = NutritionLabel.build(bar.copy(saturatedFat = 0.4), grams = 100.0, mode = LabelMode.PER_PORTION, servingText = "100 g")
+        val sat = row(label, LabelNutrient.SATURATED_FAT)
+        assertThat(LabelFormat.amount(sat)).isEqualTo("0 g")
+        assertThat(sat.percentDv).isEqualTo(0)
+        // 2.2 g prints as 2 g (nearest half gram), 10%.
+        val more = NutritionLabel.build(bar.copy(saturatedFat = 2.2), grams = 100.0, mode = LabelMode.PER_PORTION, servingText = "100 g")
+        assertThat(LabelFormat.amount(row(more, LabelNutrient.SATURATED_FAT))).isEqualTo("2 g")
+        assertThat(row(more, LabelNutrient.SATURATED_FAT).percentDv).isEqualTo(10)
+    }
 }
