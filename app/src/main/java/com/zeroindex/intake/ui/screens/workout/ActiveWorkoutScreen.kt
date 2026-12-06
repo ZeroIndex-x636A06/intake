@@ -650,7 +650,7 @@ private fun WorkoutHeader(
 /**
  * Android 16 and later: says where Live Updates stand on this phone, and links to the system's "Live notifications" page
  * for the app when the person can turn them on there. Nothing shows when it is supported. Re-checked every time the app
- * comes back to the front. Preview builds add one grey diagnostic line.
+ * comes back to the front. Debug builds (not preview or release) add one grey diagnostic line.
  */
 @Composable
 private fun LiveUpdateHint(samsungNowBar: Boolean) {
@@ -664,7 +664,7 @@ private fun LiveUpdateHint(samsungNowBar: Boolean) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 support = wl.liveSupport(context)
-                if (com.zeroindex.intake.BuildConfig.DEBUG) diagnostic = wl.diagnosticLine(context, currentSamsungNowBar.value)
+                if (com.zeroindex.intake.BuildConfig.BUILD_TYPE == "debug") diagnostic = wl.diagnosticLine(context, currentSamsungNowBar.value)
             }
         }
         owner.lifecycle.addObserver(observer)

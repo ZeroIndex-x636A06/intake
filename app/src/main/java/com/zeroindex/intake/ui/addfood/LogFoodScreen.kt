@@ -460,9 +460,12 @@ private fun FoodRow(
     index: Int = 0,
     count: Int = 1,
     volume: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES,
+    lastMl: Double? = null,
 ) {
-    val perServing = food.servingSizeGrams / 100.0
     val isDrink = food.drinkCategory != null
+    // A drink reads at the size the Drinks page uses: last logged, else its serving.
+    val drinkMl = if (isDrink) com.zeroindex.intake.domain.drinks.DrinkSizes.defaultMl(lastMl, food.servingSizeGrams) else null
+    val perServing = (drinkMl ?: food.servingSizeGrams) / 100.0
     Column(Modifier.groupRow(index, count)) {
         GroupDivider(index)
         // The same row the Meal screen's list uses: photo, name, "brand · serving · kcal".
@@ -471,7 +474,9 @@ private fun FoodRow(
             meta = ServingDisplay.meta(
                 brand = food.brand,
                 // A drink's serving is a volume in the person's unit ("1 tbsp (15 ml)"), not grams.
-                serving = if (isDrink) ServingDisplay.drinkLine(food.servingLabel, food.servingSizeGrams, volume)
+                serving = if (isDrink) {
+                    if (lastMl != null && lastMl > 0) volume.format(lastMl) else ServingDisplay.drinkLine(food.servingLabel, food.servingSizeGrams, volume)
+                }
                 else ServingDisplay.line(food.servingLabel, food.servingSizeGrams, 1.0) { unit.format(it) },
                 kcal = (food.kcalPer100g * perServing).roundToInt(),
             ),
@@ -523,7 +528,7 @@ private fun FoodRow(
                     }
                 }
                 if (onQuickAdd != null) {
-                    RowPlus(if (isDrink) "Add one ${food.servingLabel} of ${food.name}" else "Log one serving of ${food.name}") { onQuickAdd(food) }
+                    RowPlus(if (isDrink) (if (lastMl != null && lastMl > 0) "Add ${volume.format(lastMl)} of ${food.name}" else "Add one ${food.servingLabel} of ${food.name}") else "Log one serving of ${food.name}") { onQuickAdd(food) }
                 }
             },
         )
@@ -672,7 +677,7 @@ private fun SearchTab(
             if (showMine && state.localResults.isNotEmpty()) {
                 item(key = "h-local") { SourceHeader("On this phone") }
                 itemsIndexed(items = state.localResults, key = { _, it -> "l-${it.id}" }) { i, food ->
-                    FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = state.localResults.size)
+                    FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = state.localResults.size)
                 }
             }
 
@@ -713,7 +718,7 @@ private fun SearchTab(
                 is OffUiState.Results -> if (offResults.isNotEmpty()) {
                     item(key = "h-off") { SourceHeader("Packaged foods (Open Food Facts)") }
                     itemsIndexed(items = offResults, key = { _, it -> "o-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onChooseOff, null, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = offResults.size)
+                        FoodRow(food, false, state.chipFor(food.id), onChooseOff, null, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = offResults.size)
                     }
                 }
                 OffUiState.Failed -> item(key = "off-failed") {
@@ -749,7 +754,7 @@ private fun SearchTab(
                 if (usdaApiResults.isNotEmpty()) {
                     item(key = "h-usda") { SourceHeader("USDA online (your key), saved to this phone") }
                     itemsIndexed(items = usdaApiResults, key = { _, it -> "u-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = usdaApiResults.size)
+                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = usdaApiResults.size)
                     }
                 }
             }
@@ -876,13 +881,13 @@ internal fun MyFoodsTab(
         if (favorites.isNotEmpty()) {
             item(key = "fav-header") { SourceHeader("Favourites") }
             itemsIndexed(items = favorites, key = { _, it -> "fav-${it.id}" }) { i, food ->
-                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = favorites.size)
+                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = favorites.size)
             }
         }
         if (mine.isNotEmpty()) {
             item(key = "mine-header") { SourceHeader("My foods and drinks") }
             itemsIndexed(items = mine, key = { _, it -> "mine-${it.id}" }) { i, food ->
-                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = mine.size)
+                FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = mine.size)
             }
         }
         if (myRecipes.isNotEmpty()) {
@@ -1438,19 +1443,19 @@ private fun LogFoodHomeList(
                 LogFoodHome.Section.RECENT -> {
                     item(key = "h-recent") { SourceHeader("Recent") }
                     itemsIndexed(items = recentFoods, key = { _, it -> "recent-${it.id}" }) { i, food ->
-                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = recentFoods.size)
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = recentFoods.size)
                     }
                 }
                 LogFoodHome.Section.YOURS -> {
                     item(key = "h-yours") { SourceHeader("Your foods") }
                     itemsIndexed(items = yours, key = { _, it -> "yours-${it.id}" }) { i, food ->
-                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = yours.size)
+                        FoodRow(food, food.id in state.safeFoodIds, state.chipFor(food.id), onOpen, onQuickAdd, onToggleFavorite, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = yours.size)
                     }
                 }
                 LogFoodHome.Section.DRINKS -> {
                     item(key = "h-drinks") { SourceHeader("Drinks") }
                     itemsIndexed(items = drinks, key = { _, it -> "drink-${it.id}" }) { i, food ->
-                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, index = i, count = drinks.size)
+                        FoodRow(food, false, state.chipFor(food.id), onOpen, onQuickAdd, unit = state.portionUnit, volume = state.volumeUnit, lastMl = state.lastDrinkMl[food.id], index = i, count = drinks.size)
                     }
                     item(key = "more-drinks") {
                         LineButton(

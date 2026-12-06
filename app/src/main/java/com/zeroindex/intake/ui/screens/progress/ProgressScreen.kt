@@ -466,7 +466,6 @@ private fun Bento(state: ProgressUiState, onOpen: (InsightMetric) -> Unit) {
         rows.forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.GridGap2)) {
                 pair.forEach { tile -> tile(Modifier.weight(1f).fillMaxHeight()) }
-                if (pair.size == 1 && !large) Spacer(Modifier.weight(1f))
             }
         }
     }

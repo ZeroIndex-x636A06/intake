@@ -39,6 +39,13 @@ object DrinkSizes {
         return out.sortedBy { it.ml }
     }
 
+    /**
+     * The size a drink is shown and quick-logged at, on Log food and on the Drinks page alike: the size it was last logged at,
+     * else its serving, else [fallbackMl].
+     */
+    fun defaultMl(lastMl: Double?, servingMl: Double?, fallbackMl: Double = 250.0): Double =
+        lastMl?.takeIf { it > 0 } ?: servingMl?.takeIf { it > 0 } ?: fallbackMl
+
     /** Rounds a typed amount in the person's unit to whole millilitres of stored volume (so 12 fl oz is 355 ml). */
     fun toMl(unit: VolumeUnit, typed: Double): Double = unit.toMl(typed).roundToInt().toDouble().coerceAtLeast(1.0)
 }

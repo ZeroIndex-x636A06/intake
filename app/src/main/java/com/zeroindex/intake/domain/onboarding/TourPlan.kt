@@ -186,7 +186,7 @@ object TourSteps {
         ),
         TourStep(
             TourArea.YOU, TourIds.YOU_SETTINGS, "Settings",
-            "The gear opens Settings: units, reminders, allergens, sync and AI. Search at the top finds any setting.",
+            "The gear opens Settings: units and theme, food, water, training, reminders, sync and AI. Search at the top finds any setting.",
         ),
     )
 

@@ -184,15 +184,6 @@ private fun PrivacyBody(contentPadding: PaddingValues, modifier: Modifier) {
 
         SectionLine("To servers you run")
         PathRow(
-            title = "Nightly backup",
-            tag = "Sends an encrypted copy to your server",
-            pill = "Off by default",
-            tone = PillTone.Wait,
-            sent = "Every table in the database, encrypted on the phone with your passphrase before it leaves. Photo files are not included. Never sent unencrypted.",
-            where = "The WebDAV, SFTP or SMB server you set up",
-            whenSent = "Around 2 AM, once a day on a network, only after you set a server and a passphrase.",
-        )
-        PathRow(
             title = "Device sync",
             tag = "Sends readable rows to your sync server",
             pill = "Off by default",

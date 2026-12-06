@@ -442,7 +442,11 @@ private fun IntakeAppContent(messages: AppMessages?, flow: AppFlowViewModel, sta
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
                     .padding(bottom = (if (pillVisible && !showRail) AboveDock else 0.dp) + (if (sessionBarShown) SessionBarHeight else 0.dp)),
             )
-            TourOverlay(tour)
+            TourOverlay(
+                tour,
+                weightUnit = flow.weightUnit.collectAsStateWithLifecycle().value,
+                volumeUnit = flow.volumeUnit.collectAsStateWithLifecycle().value,
+            )
             FullscreenLayer(fullscreenHost)
         }
     }

@@ -202,7 +202,7 @@ fun DrinksScreen(
             }
 
             if (mine.isNotEmpty()) {
-                item(key = "my") { QuickRow("My drinks", mine.map { QuickItem(it.food, lastSizes[it.food.id] ?: it.food.servingSizeGrams, it.allergen) }, unit, viewModel::log, viewModel::select) }
+                item(key = "my") { QuickRow("My drinks", mine.map { QuickItem(it.food, DrinkSizes.defaultMl(lastSizes[it.food.id], it.food.servingSizeGrams), it.allergen) }, unit, viewModel::log, viewModel::select) }
             }
             if (recent.isNotEmpty()) {
                 item(key = "recent") { QuickRow("Recent", recent.map { QuickItem(it.row.food, it.lastMl, it.row.allergen) }, unit, viewModel::log, viewModel::select) }
@@ -233,6 +233,7 @@ fun DrinksScreen(
                         index = i,
                         count = state.drinks.size,
                         unit = unit,
+                        lastMl = lastSizes[row.food.id],
                     )
                 }
             }
@@ -258,6 +259,7 @@ fun DrinksScreen(
                             // The nutrition label is for a drink that is on the phone already.
                             onInfo = if (row.origin == DrinkOrigin.MINE || row.origin == DrinkOrigin.USDA_ONLINE) ({ onOpenFood(row.food.id) }) else null,
                             unit = unit,
+                            lastMl = lastSizes[row.food.id],
                         )
                     }
                 }
@@ -344,7 +346,7 @@ fun DrinksScreen(
             allergen = allergen,
             unit = unit,
             sizes = sizes,
-            startMl = lastSizes[selected.id] ?: selected.servingSizeGrams.takeIf { it > 0 } ?: sizes.first().ml,
+            startMl = DrinkSizes.defaultMl(lastSizes[selected.id], selected.servingSizeGrams, sizes.first().ml),
             onDismiss = viewModel::clearSelection,
             onCustomise = { id -> viewModel.clearSelection(); onCustomise(id) },
             onDelete = { viewModel.deleteMyDrink(selected); viewModel.clearSelection() },
@@ -456,7 +458,7 @@ private fun QuickCard(item: QuickItem, unit: VolumeUnit, onLog: () -> Unit, onOp
 
 /** One drink, from the list or the search. Drinks are liquids: its numbers read per 100 ml, whatever the source. */
 @Composable
-private fun DrinkRow(food: FoodEntity, allergen: RowAllergen?, selected: Boolean, onSelect: () -> Unit, onInfo: (() -> Unit)?, index: Int = 0, count: Int = 1, unit: VolumeUnit = VolumeUnit.MILLILITRES) {
+private fun DrinkRow(food: FoodEntity, allergen: RowAllergen?, selected: Boolean, onSelect: () -> Unit, onInfo: (() -> Unit)?, index: Int = 0, count: Int = 1, unit: VolumeUnit = VolumeUnit.MILLILITRES, lastMl: Double? = null) {
     val f = food
     Column(Modifier.groupRow(index, count, gutter = false)) {
         GroupDivider(index)
@@ -477,7 +479,7 @@ private fun DrinkRow(food: FoodEntity, allergen: RowAllergen?, selected: Boolean
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 // "brand · 8 fl oz · 120 kcal": one serving, in the person's unit, like a food row in Search.
-                val ml = f.servingSizeGrams.takeIf { it > 0 } ?: 250.0
+                val ml = DrinkSizes.defaultMl(lastMl, f.servingSizeGrams)
                 Text(
                     buildString {
                         f.brand?.takeIf { it.isNotBlank() }?.let { append("$it · ") }

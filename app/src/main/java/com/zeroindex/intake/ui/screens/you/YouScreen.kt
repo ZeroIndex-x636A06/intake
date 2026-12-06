@@ -257,7 +257,7 @@ fun YouScreen(
                         if (t == null && missing != null) "needs the same details" else t?.let {
                             "${com.zeroindex.intake.domain.nutrition.GramsPerKg.text(it.proteinG.toDouble(), state.weightKg, s.proteinGramsPerKg)} and " +
                                 "${com.zeroindex.intake.domain.nutrition.GramsPerKg.text(it.fatG.toDouble(), state.weightKg, s.fatGramsPerKg)} g per kg"
-                        } ?: "${s.proteinGramsPerKg} and ${s.fatGramsPerKg} g per kg",
+                        } ?: "${com.zeroindex.intake.domain.nutrition.GramsPerKg.format(s.proteinGramsPerKg)} and ${com.zeroindex.intake.domain.nutrition.GramsPerKg.format(s.fatGramsPerKg)} g per kg",
                         it,
                     ) { onChangeSetting("nutrition", "proteinPerKg") }
                 })

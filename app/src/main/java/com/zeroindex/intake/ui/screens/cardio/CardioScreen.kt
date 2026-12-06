@@ -80,7 +80,7 @@ fun CardioScreen(
     val row = ui.row
     val unit = DistanceUnit.from(ui.settings.lengthUnit)
     val running = row != null && row.endedAt == null
-    var type by remember(row?.id) { mutableStateOf(CardioType.fromStored(row?.type)) }
+    var type by remember(row?.id) { mutableStateOf(if (row == null) CardioType.RUN else CardioType.fromStored(row.type)) }
 
     Column(
         modifier

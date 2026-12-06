@@ -174,8 +174,8 @@ fun SettingControl(
                         ),
                     )
                 }
-                "proteinPerKg" -> NumberSetting("Protein", "Per kg of body weight (lean mass when your body fat is known). 1.6 to 2.2 is the usual range.", s.proteinGramsPerKg, "g per kg", 0.8..3.5) { viewModel.setProteinPerKg(it) }
-                "fatPerKg" -> NumberSetting("Fat", "Per kg of weight. 0.6 is the minimum.", s.fatGramsPerKg, "g per kg", 0.3..2.0) { viewModel.setFatPerKg(it) }
+                "proteinPerKg" -> NumberSetting("Protein", "Per kg of body weight (lean mass when your body fat is known). 1.6 to 2.2 is the usual range.", s.proteinGramsPerKg, "g per kg", 0.8..3.5, display = com.zeroindex.intake.domain.nutrition.GramsPerKg::format) { viewModel.setProteinPerKg(it) }
+                "fatPerKg" -> NumberSetting("Fat", "Per kg of weight. 0.6 is the minimum.", s.fatGramsPerKg, "g per kg", 0.3..2.0, display = com.zeroindex.intake.domain.nutrition.GramsPerKg::format) { viewModel.setFatPerKg(it) }
                 "addActiveKcal" -> SwitchSetting(
                     "Add active calories to my target",
                     "Off by default. Only the burn inside workouts your watch or phone recorded is added, with resting burn taken out. Wearable estimates are often high, and counting them twice stalls a cut.",
@@ -474,9 +474,10 @@ private fun NumberSetting(
     value: Double,
     suffix: String,
     range: ClosedFloatingPointRange<Double>,
+    display: (Double) -> String = ::fmt,
     onCommit: (Double) -> Unit,
 ) {
-    val saved = fmt(value)
+    val saved = display(value)
     var text by remember { mutableStateOf(saved) }
     LaunchedEffect(saved) { if (text.toDoubleOrNull() != saved.toDoubleOrNull()) text = saved }
     SettingRow(title, subtitle) {
