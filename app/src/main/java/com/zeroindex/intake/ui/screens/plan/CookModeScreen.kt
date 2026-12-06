@@ -474,7 +474,8 @@ private fun Checklist(
                             Checkbox(checked = done, onCheckedChange = null)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                IngredientScaling.scaleLine(line.text, factor),
+                                // The same per-ingredient allergen marker as the recipe screen.
+                                ingredientTaggedText(IngredientScaling.scaleLine(line.text, factor), line.tag),
                                 fontSize = 20.sp,
                                 lineHeight = 26.sp,
                                 color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,

@@ -400,22 +400,30 @@ private fun ServingsStepper(servings: Double, onChange: (up: Boolean) -> Unit) {
 internal fun flaggedLinesDescription(count: Int): String =
     "Show the $count flagged ${if (count == 1) "ingredient line" else "ingredient lines"}"
 
-/** "heavy whipping cream · contains dairy": the line, then a small tag when the allergen engine flagged it. */
+/**
+ * "heavy whipping cream  ·  contains dairy": the line text, then the allergen engine's tag in its severity colour. Shared by
+ * the recipe screen and cook mode, so a flagged ingredient reads the same in both.
+ */
 @Composable
-private fun IngredientLine(line: IngredientView, highlighted: Boolean, modifier: Modifier = Modifier) {
-    val tag = line.tag
+internal fun ingredientTaggedText(lineText: String, tag: LineAllergenTag?): androidx.compose.ui.text.AnnotatedString {
     val tagColor = when (tag?.severity) {
         LineAllergenTag.Severity.CONTAINS -> MaterialTheme.intake.bad
         LineAllergenTag.Severity.MAY_CONTAIN -> MaterialTheme.intake.warn
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val text = buildAnnotatedString {
-        append(line.text)
+    return buildAnnotatedString {
+        append(lineText)
         if (tag != null) {
             append("  ·  ")
             withStyle(SpanStyle(color = tagColor)) { append(tag.text) }
         }
     }
+}
+
+/** "heavy whipping cream · contains dairy": the line, then a small tag when the allergen engine flagged it. */
+@Composable
+private fun IngredientLine(line: IngredientView, highlighted: Boolean, modifier: Modifier = Modifier) {
+    val text = ingredientTaggedText(line.text, line.tag)
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
