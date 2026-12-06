@@ -113,6 +113,7 @@ fun WorkoutSummaryScreen(
     var pickingExercise by remember { mutableStateOf(false) }
     var changingExerciseOf by remember { mutableStateOf<String?>(null) }
     var reopenConflict by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var keepName by remember { mutableStateOf("Workout " + DateText.medium(java.time.LocalDate.now())) }
@@ -309,6 +310,13 @@ fun WorkoutSummaryScreen(
                             minLines = 2,
                         )
                     }
+                    if (state.session?.finishedAt != null) {
+                        item(key = "delete") {
+                            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Delete workout", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -377,6 +385,19 @@ fun WorkoutSummaryScreen(
                 addingSetFor = null
             },
             onDismiss = { addingSetFor = null },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this workout?") },
+            text = { Text("Its sets go with it. You can undo right after.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; viewModel.deleteWorkout(onDone) }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
     if (reopenConflict) {

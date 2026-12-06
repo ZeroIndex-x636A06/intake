@@ -1284,10 +1284,18 @@ class TrainingRepository @Inject constructor(
     }
 
     /** "Discard workout": hides the session and its sets (soft delete), and stops the program rotation from moving. */
-    suspend fun discardSession(sessionId: String) = db.withTransaction {
+    suspend fun discardSession(sessionId: String): Long = db.withTransaction {
         val now = clock.nowMillis()
         workoutDao.softDeleteSetsOfSession(sessionId, now)
         workoutDao.softDeleteSession(sessionId, now)
+        now
+    }
+
+    /** Undo of [discardSession] (which returned [deletedAt]): the session and the sets that went with it come back. */
+    suspend fun restoreDiscardedSession(sessionId: String, deletedAt: Long) = db.withTransaction {
+        val now = clock.nowMillis()
+        workoutDao.restoreSession(sessionId, now)
+        workoutDao.restoreSetsOfSession(sessionId, deletedAt, now)
     }
 
     suspend fun dayName(dayId: String): String? = programDao.findDay(dayId)?.name

@@ -82,6 +82,7 @@ class WorkoutSummaryViewModel @Inject constructor(
     private val repository: TrainingRepository,
     private val settingsRepository: SettingsRepository,
     private val clock: Clock,
+    private val messages: com.zeroindex.intake.ui.AppMessages,
     private val pauseStore: com.zeroindex.intake.data.training.WorkoutPauseStore,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -267,6 +268,15 @@ class WorkoutSummaryViewModel @Inject constructor(
     fun restoreSet(setId: String) = viewModelScope.launch {
         repository.restoreSet(setId)
         load()
+    }
+
+    /** Soft-deletes the finished session and its sets, then offers Undo from the app's snackbar (it outlives this screen). */
+    fun deleteWorkout(then: () -> Unit) = viewModelScope.launch {
+        val deletedAt = repository.discardSession(sessionId)
+        messages.post(
+            com.zeroindex.intake.ui.AppMessage("Workout deleted", "Undo") { repository.restoreDiscardedSession(sessionId, deletedAt) },
+        )
+        then()
     }
 
     fun setNotes(text: String) { _state.value = _state.value.copy(notes = text) }

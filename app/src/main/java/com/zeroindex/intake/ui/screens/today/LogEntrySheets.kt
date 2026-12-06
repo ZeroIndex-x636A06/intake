@@ -151,6 +151,7 @@ fun LogEntryActionsSheet(
         SlotPickerSheet(
             title = if (mode == PickMode.COPY) "Copy to" else "Move to",
             onDismiss = { picking = null },
+            slots = com.zeroindex.intake.domain.log.SlotMoveRules.targets(entry.mealSlot),
             onPick = { slot ->
                 if (mode == PickMode.COPY) onCopyToSlot(slot) else onMoveToSlot(slot)
                 picking = null

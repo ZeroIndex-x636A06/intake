@@ -80,6 +80,12 @@ class BodyRepository @Inject constructor(
 
     suspend fun softDelete(id: String) = dao.softDelete(id, clock.nowMillis())
 
+    /** Undo of [softDelete]. */
+    suspend fun restore(id: String) = dao.restore(id, clock.nowMillis())
+
+    /** Corrects a weigh-in's weight; updatedAt is now, so the change syncs. */
+    suspend fun updateWeight(id: String, weightKg: Double) = dao.updateWeight(id, weightKg, clock.nowMillis())
+
     private fun List<BodyMetricEntity>.toWeightPoints(): List<WeightPoint> = map { metric ->
         WeightPoint(
             dayIndex = localDateOf(metric.measuredAt, clock.zone()).toEpochDay(),
