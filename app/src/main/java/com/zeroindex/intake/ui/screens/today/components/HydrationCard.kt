@@ -94,7 +94,8 @@ fun HydrationCard(
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${row.label} ${unit.format(row.volumeMl)} × ${row.count}",
+                    "${row.label} ${unit.format(row.volumeMl)} × ${row.count}" +
+                        (com.zeroindex.intake.domain.hydration.WaterRows.countsAsText(row, unit)?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )

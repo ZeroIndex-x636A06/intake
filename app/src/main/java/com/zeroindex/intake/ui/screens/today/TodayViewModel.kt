@@ -143,7 +143,7 @@ class TodayViewModel @Inject constructor(
                         com.zeroindex.intake.domain.hydration.WaterRows.group(
                             hydration.logs.map { h ->
                                 val f = h.foodLogId?.let(byId::get)
-                                com.zeroindex.intake.domain.hydration.WaterEntry(h.id, h.loggedAt, h.volumeMl, h.drinkType, f?.foodId, f?.foodNameAtLog)
+                                com.zeroindex.intake.domain.hydration.WaterEntry(h.id, h.loggedAt, h.volumeMl, h.drinkType, f?.foodId, f?.foodNameAtLog, h.hydrationFactor)
                             },
                         )
                     },

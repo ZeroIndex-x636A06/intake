@@ -60,4 +60,27 @@ class WaterRowsTest {
         assertEquals("Removed 8.1 fl oz Oat milk", WaterRows.removedText("Oat milk", "8.1 fl oz", "8.1 fl oz"))
         assertEquals("Removed 8.1 fl oz Milk, whole (water total -12.2 fl oz)", WaterRows.removedText("Milk, whole", "8.1 fl oz", "12.2 fl oz"))
     }
+
+    @Test fun rowsThatHydrateDifferentlyShowWhatTheyCountAsAndSumToTheTotal() {
+        val fl = com.zeroindex.intake.domain.units.VolumeUnit.US_FLUID_OUNCES
+        val rows = WaterRows.group(
+            listOf(
+                WaterEntry("a", 1, 240.0, DrinkType.WATER, null, null),
+                WaterEntry("b", 2, 240.0, DrinkType.MILK, "whole", "Milk, whole", 1.5),
+            ),
+        )
+        assertEquals(null, WaterRows.countsAsText(rows[0], fl))
+        assertEquals("counts as 12.2", WaterRows.countsAsText(rows[1], fl))
+        assertEquals(600.0, rows.sumOf { it.effectiveMl }, 1e-9)
+    }
+
+    @Test fun sameDrinkWithDifferentFrozenFactorsStaysInSeparateRows() {
+        val rows = WaterRows.group(
+            listOf(
+                WaterEntry("a", 1, 240.0, DrinkType.MILK, "whole", "Milk, whole", 1.5),
+                WaterEntry("b", 2, 240.0, DrinkType.MILK, "whole", "Milk, whole", 1.0),
+            ),
+        )
+        assertEquals(2, rows.size)
+    }
 }
