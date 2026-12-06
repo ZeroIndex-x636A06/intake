@@ -496,7 +496,7 @@ private fun NumberSetting(
             suffix = { Text(suffix, style = MaterialTheme.typography.labelSmall) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
             shape = IntakeShape.Field,
-            modifier = Modifier.width(150.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -539,7 +539,7 @@ private fun ManualCaloriesRow(currentKcal: Int?, onSet: (Int) -> Unit, warning: 
         note = warning?.let { w -> { SandNote(w) } },
         stackControl = true,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.filter(Char::isDigit).take(4) },
@@ -547,7 +547,7 @@ private fun ManualCaloriesRow(currentKcal: Int?, onSet: (Int) -> Unit, warning: 
                 suffix = { Text("kcal", style = MaterialTheme.typography.labelSmall) },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = IntakeShape.Field,
-                modifier = Modifier.width(130.dp),
+                modifier = Modifier.weight(1f),
             )
             Button(onClick = { kcal?.let(onSet) }, enabled = kcal != null && kcal != currentKcal, shape = IntakeShape.Chip) { Text("Save") }
         }
@@ -570,7 +570,7 @@ private fun HydrationBaseRow(baseMl: Double?, unit: VolumeUnit, onSet: (Double?)
             suffix = { Text(unit.label, style = MaterialTheme.typography.labelSmall) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
             shape = IntakeShape.Field,
-            modifier = Modifier.width(150.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

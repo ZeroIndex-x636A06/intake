@@ -91,19 +91,20 @@ fun SyncSection(viewModel: SyncViewModel = hiltViewModel()) {
                     placeholder = "https://intake-sync.example.com",
                     keyboardType = KeyboardType.Uri,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Stacked, not side by side: half a phone is too narrow for the default device name.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LabeledField(
                         label = "Pairing code",
                         value = code,
                         onValueChange = { viewModel.code.value = it.uppercase().take(9) },
                         placeholder = "XXXX-XXXX",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     LabeledField(
                         label = "Name this device",
                         value = deviceName,
                         onValueChange = { viewModel.deviceName.value = it.take(40) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Button(

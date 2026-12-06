@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import com.zeroindex.intake.domain.settings.SettingRowLayout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zeroindex.intake.ui.theme.IconSize
@@ -436,7 +437,13 @@ fun MenuItem(
     }
 }
 
-/** `.li` of Settings: label over hint on the left, a control on the right, separated by a 1 dp `line`. */
+/**
+ * `.li` of Settings: label over hint on the left, a control on the right, separated by a 1 dp `line`.
+ *
+ * The control is measured first. When it would leave the text under [SettingRowLayout.MIN_TEXT_SHARE] of the row it goes
+ * under the text instead, so no row can squeeze its text into a strip, whatever the control is. [stackControl] and
+ * [stackOnLargeFont] force the stacked layout.
+ */
 @Composable
 fun SettingRow(
     title: String,
@@ -445,16 +452,13 @@ fun SettingRow(
     showDivider: Boolean = true,
     note: (@Composable () -> Unit)? = null,
     stackOnLargeFont: Boolean = false,
-    // A control about 130 dp or wider (a text field with its button) leaves the label a sliver on a phone: always put it under the label.
     stackControl: Boolean = false,
     control: @Composable () -> Unit,
 ) {
-    // A wide control (a three-way Segmented) squeezes the label to a letter or two at a large font: drop it under the label.
-    val stack = stackControl || stackOnLargeFont && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+    val forced = stackControl || stackOnLargeFont && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
     Column(modifier) {
-        val rowModifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.ListRowMinHeight).padding(vertical = 6.dp)
-        val labelBlock: @Composable (Modifier) -> Unit = { m ->
-            Column(m) {
+        val labelBlock: @Composable () -> Unit = {
+            Column {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
@@ -470,15 +474,28 @@ fun SettingRow(
                 }
             }
         }
-        if (stack) {
-            Column(rowModifier) {
-                labelBlock(Modifier.fillMaxWidth().padding(bottom = 8.dp))
-                control()
-            }
-        } else {
-            Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
-                labelBlock(Modifier.weight(1f).padding(end = 10.dp))
-                control()
+        val minHeight = IntakeSpacing.ListRowMinHeight
+        androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { constraints ->
+            val width = constraints.maxWidth
+            val gap = 10.dp.roundToPx()
+            val vGap = 8.dp.roundToPx()
+            val controlP = subcompose("control", control).map { it.measure(Constraints(0, width, 0, Constraints.Infinity)) }
+            val controlW = controlP.maxOfOrNull { it.width } ?: 0
+            val controlH = controlP.maxOfOrNull { it.height } ?: 0
+            val stack = forced || SettingRowLayout.stackControl(width, controlW, gap)
+            val labelMax = if (stack) width else (width - controlW - gap).coerceAtLeast(0)
+            val labelP = subcompose("label", labelBlock).map { it.measure(Constraints(0, labelMax, 0, Constraints.Infinity)) }
+            val labelH = labelP.maxOfOrNull { it.height } ?: 0
+            val minH = (minHeight - 12.dp).roundToPx().coerceAtLeast(0)
+            val height = if (stack) labelH + vGap + controlH else maxOf(labelH, controlH, minH)
+            layout(width, height) {
+                if (stack) {
+                    labelP.forEach { it.placeRelative(0, 0) }
+                    controlP.forEach { it.placeRelative(0, labelH + vGap) }
+                } else {
+                    labelP.forEach { it.placeRelative(0, (height - labelH) / 2) }
+                    controlP.forEach { it.placeRelative(width - controlW, (height - controlH) / 2) }
+                }
             }
         }
         // A long note (a warning, say) goes under the row at full width, never in the control slot.
