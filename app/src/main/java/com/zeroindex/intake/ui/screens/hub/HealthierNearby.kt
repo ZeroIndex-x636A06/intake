@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.hub
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import com.zeroindex.intake.ui.theme.IntakeIcons
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -340,7 +342,7 @@ fun rememberHealthierBlock(
             onDismiss = viewModel::cancelOverride, onLogAnyway = viewModel::confirmOverride,
         )
     }
-    val timeFmt = remember(state.zone) { DateTimeFormatter.ofPattern("h:mm a").withZone(state.zone) }
+    val is24 = rememberIs24Hour()
     return {
         item(key = "healthier-head") { SectionLine("Healthier options", note = "your menus first, AI only on tap") }
         if (!state.open) {
@@ -369,7 +371,7 @@ fun rememberHealthierBlock(
                     lengthUnit = viewModel.lengthUnit.collectAsStateWithLifecycle().value,
                     title = "Find healthier options nearby",
                     blurb = " Healthier orders on the menus near you, by protein for the calories, fibre, saturated fat, sugar and salt.",
-                    foundTime = state.nearby.foundAt?.let { timeFmt.format(Instant.ofEpochMilli(it)) },
+                    foundTime = state.nearby.foundAt?.let { ClockLabel.fromMillis(it, state.zone, is24) },
                     locationDenied = locationDenied,
                     onUseLocation = {
                         if (state.nearby.hasLocation) viewModel.searchNearby() else launcher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)

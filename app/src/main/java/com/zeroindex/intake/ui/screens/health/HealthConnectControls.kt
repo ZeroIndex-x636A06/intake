@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.health
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,9 +41,11 @@ import com.zeroindex.intake.ui.components.SwitchRow
 import com.zeroindex.intake.ui.theme.IntakeShape
 import kotlin.math.roundToInt
 
-private fun formatSyncTime(millis: Long): String =
-    java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm")
-        .format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))
+private fun formatSyncTime(millis: Long, is24Hour: Boolean): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val day = java.time.format.DateTimeFormatter.ofPattern("d MMM").format(java.time.Instant.ofEpochMilli(millis).atZone(zone))
+    return day + ", " + ClockLabel.fromMillis(millis, zone, is24Hour)
+}
 
 /** SPEC §12: every type is requested on its own terms and any can be refused; revoking happens in Health Connect. */
 private fun openHealthConnectSettings(context: android.content.Context) {
@@ -115,7 +119,7 @@ fun HealthStatusHeader(modifier: Modifier = Modifier, viewModel: HealthConnectVi
                     StatusPill("${shown.count { it.permission in sync.granted }} of ${shown.size} allowed")
                 }
                 Text(
-                    lastAt?.let { formatSyncTime(it) } ?: "Not synced yet. The first sync reads the last 30 days.",
+                    lastAt?.let { formatSyncTime(it, rememberIs24Hour()) } ?: "Not synced yet. The first sync reads the last 30 days.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

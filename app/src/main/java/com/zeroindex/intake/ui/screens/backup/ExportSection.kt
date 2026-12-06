@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.backup
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import com.zeroindex.intake.domain.time.DateText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,8 +57,8 @@ fun ExportSection(modifier: Modifier = Modifier, viewModel: ExportViewModel = hi
     val lastExport by viewModel.lastExportAt.collectAsStateWithLifecycle()
     val includePhotos by viewModel.includePhotos.collectAsStateWithLifecycle()
     val retryExport by viewModel.retryExportId.collectAsStateWithLifecycle()
-    val timeFmt = remember { DateTimeFormatter.ofPattern("h:mm a") }
-    fun at(millis: Long) = DateText.medium(millis) + ", " + timeFmt.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+    val is24 = rememberIs24Hour()
+    fun at(millis: Long) = DateText.medium(millis) + ", " + ClockLabel.fromMillis(millis, ZoneId.systemDefault(), is24)
 
     var passphrase by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf(CsvKind.FOOD) }

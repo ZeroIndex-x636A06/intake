@@ -2,6 +2,8 @@
 
 package com.zeroindex.intake.ui.screens.cardio
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -142,7 +144,7 @@ private fun RunningTimer(row: CardioSessionEntity, onStop: () -> Unit, onDiscard
     Eyebrow(CardioType.fromStored(row.type).label + " in progress")
     Text(CardioFormat.clock(elapsed), style = MaterialTheme.typography.displayMedium)
     Text(
-        "Started ${DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(row.startedAt).atZone(ZoneId.systemDefault()))}. " +
+        "Started ${ClockLabel.fromMillis(row.startedAt, ZoneId.systemDefault(), rememberIs24Hour())}. " +
             "The timer keeps counting if you leave this screen.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

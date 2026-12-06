@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.backup
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -145,7 +147,7 @@ fun SyncSection(viewModel: SyncViewModel = hiltViewModel()) {
                             Text(c.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, letterSpacing = 2.sp)
                             Text(
                                 "On the other device: Backup & sync → this server's address → this code. " +
-                                    "Works once, until ${DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(c.expiresAt).atZone(ZoneId.systemDefault()))}.",
+                                    "Works once, until ${ClockLabel.fromMillis(c.expiresAt, ZoneId.systemDefault(), rememberIs24Hour())}.",
                                 style = MaterialTheme.typography.labelSmall,
                                 textAlign = TextAlign.Center,
                             )

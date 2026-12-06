@@ -2,6 +2,8 @@
 
 package com.zeroindex.intake.ui.screens.drinks
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
@@ -131,7 +133,7 @@ fun DrinksScreen(
 
     val selected = state.selected
     val sizes = remember(unit, state.presets) { DrinkSizes.buttons(unit, state.presets.map { DrinkSize(unit.format(it.volumeMl), it.volumeMl) }) }
-    val time = remember { DateTimeFormatter.ofPattern("h:mm a") }
+    val is24 = rememberIs24Hour()
     val cat = state.category
 
     // The quick cards follow the category chip: a drink of another category is hidden, not removed.
@@ -322,7 +324,7 @@ fun DrinksScreen(
                             Text(
                                 buildString {
                                     append(unit.format(e.log.volumeMl))
-                                    append(" · ").append(time.format(Instant.ofEpochMilli(e.log.loggedAt).atZone(ZoneId.systemDefault())))
+                                    append(" · ").append(ClockLabel.fromMillis(e.log.loggedAt, ZoneId.systemDefault(), is24))
                                     e.kcal?.let { append(" · ${it.roundToInt()} kcal") }
                                     if (e.log.caffeineMg >= 1) append(" · ${e.log.caffeineMg.roundToInt()} mg caffeine")
                                 },

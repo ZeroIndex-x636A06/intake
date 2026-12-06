@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.swap
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import com.zeroindex.intake.ui.components.IntakeChip
 import com.zeroindex.intake.ui.components.ChipTone
 import com.zeroindex.intake.ui.components.DangerButton
@@ -111,7 +113,7 @@ fun SwapSheet(
             onDismiss = viewModel::cancelOverride, onLogAnyway = { viewModel.confirmOverride(onDismiss) },
         )
     }
-    val timeFmt = remember(state.zone) { DateTimeFormatter.ofPattern("h:mm a").withZone(state.zone) }
+    val is24 = rememberIs24Hour()
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(
@@ -147,7 +149,7 @@ fun SwapSheet(
                     nearby = nearby,
                     lengthUnit = lengthUnit,
                     blurb = if (planned != null) " Ranked by how close each is to your planned meal." else "",
-                    foundTime = nearby.foundAt?.let { timeFmt.format(Instant.ofEpochMilli(it)) },
+                    foundTime = nearby.foundAt?.let { ClockLabel.fromMillis(it, state.zone, is24) },
                     locationDenied = locationDenied,
                     onUseLocation = {
                         if (nearby.hasLocation) viewModel.searchNearby() else locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
