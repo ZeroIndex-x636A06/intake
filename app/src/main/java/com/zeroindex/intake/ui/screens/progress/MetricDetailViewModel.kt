@@ -104,9 +104,11 @@ class MetricDetailViewModel @Inject constructor(
                 InsightMetric.RESTING_HR -> healthDao.observeInRange(start, end).map { rows ->
                     healthPoints(rows.map { it.toDailyHealth() }, zone) { HealthSeries.restingHeartRate(it) }
                 }
-                InsightMetric.WATER -> hydrationDao.observeLogsInRange(start, end).map { logs ->
+                InsightMetric.WATER -> combine(hydrationDao.observeLogsInRange(start, end), settingsFlow) { logs, s ->
                     logs.groupBy { localDateOf(it.loggedAt, zone) }
-                        .mapNotNull { (date, rows) -> rows.sumOf { it.effectiveMl }.takeIf { it > 0 }?.let { DayValue(date, it) } }
+                        .mapNotNull { (date, rows) ->
+                            rows.sumOf { it.effectiveMl }.takeIf { it > 0 }?.let { DayValue(date, s.volumeUnit.fromMl(it)) }
+                        }
                 }
                 InsightMetric.CALORIES, InsightMetric.PROTEIN -> combine(
                     foodLogRepository.observeDayTotalsByDate(from, today),

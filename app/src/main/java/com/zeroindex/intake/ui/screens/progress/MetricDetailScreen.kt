@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import com.zeroindex.intake.domain.progress.WeighInEdit
+import com.zeroindex.intake.domain.units.VolumeUnit
 import com.zeroindex.intake.domain.units.WeightUnit
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,7 +79,9 @@ private fun formatFor(metric: InsightMetric, state: MetricDetailUiState): Metric
         InsightMetric.STEPS -> MetricFormat("steps", whole, ::axisWhole, 1_000.0, "No step counts in this range. Steps come from Health Connect.", "Health Connect")
         InsightMetric.SLEEP -> MetricFormat("h", one, { v, d -> "%.${d}f".format(v) }, 2.0, "No sleep in this range. Sleep comes from Health Connect.", "Health Connect")
         InsightMetric.RESTING_HR -> MetricFormat("bpm", { it.roundToInt().toString() }, ::axisWhole, 6.0, "No resting heart rate in this range. It comes from Health Connect.", "Health Connect")
-        InsightMetric.WATER -> MetricFormat("ml", whole, ::axisWhole, 500.0, "No drinks logged in this range.", "Water log, drinks by how much they hydrate")
+        InsightMetric.WATER -> MetricFormat(
+            state.settings.volumeUnit.label, if (state.settings.volumeUnit == VolumeUnit.MILLILITRES) whole else one, ::axisWhole, state.settings.volumeUnit.fromMl(500.0), "No drinks logged in this range.", "Water log, drinks by how much they hydrate",
+        )
         InsightMetric.CALORIES -> MetricFormat("kcal", whole, ::axisWhole, 500.0, "No meals logged in this range.", "Food diary")
         InsightMetric.PROTEIN -> MetricFormat("g", whole, ::axisWhole, 30.0, "No meals logged in this range.", "Food diary")
         InsightMetric.TRAINING_VOLUME -> MetricFormat(weight, whole, ::axisWhole, 500.0, "No working sets in this range.", "Working sets (weight x reps), warm-ups left out")
