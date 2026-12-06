@@ -50,15 +50,6 @@ import com.zeroindex.intake.domain.units.VolumeUnit
 import com.zeroindex.intake.ui.components.IntakeCard
 import com.zeroindex.intake.ui.motion.WaterWave
 
-/** One drink and size with how many were logged today ("Water 250 ml x3"); [newest] is the entry a minus removes. */
-data class DrinkRow(val drink: DrinkType, val volumeMl: Double, val count: Int, val newest: HydrationLogEntity)
-
-/** Groups today's entries by drink and size, in the order the drinks were first logged. */
-fun drinkRows(logs: List<HydrationLogEntity>): List<DrinkRow> =
-    logs.sortedBy { it.loggedAt }.groupBy { it.drinkType to it.volumeMl }.map { (key, list) ->
-        DrinkRow(key.first, key.second, list.size, list.maxBy { it.loggedAt })
-    }
-
 /**
  * Option A's water card: today's total against the target, and one row per drink already logged today with a minus and
  * a plus. That is all it does (minus removes the newest of that drink, plus adds one more of the same drink and size).
@@ -68,14 +59,14 @@ fun drinkRows(logs: List<HydrationLogEntity>): List<DrinkRow> =
 @Composable
 fun HydrationCard(
     day: HydrationDay,
+    rows: List<com.zeroindex.intake.domain.hydration.WaterRow>,
     isToday: Boolean,
     unit: VolumeUnit,
-    onMinus: (HydrationLogEntity) -> Unit,
-    onPlus: (HydrationLogEntity) -> Unit,
+    onMinus: (String) -> Unit,
+    onPlus: (String) -> Unit,
     onOpenDrinks: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rows = drinkRows(day.logs)
     IntakeCard(modifier = modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Surface(color = MaterialTheme.intake.water, contentColor = MaterialTheme.colorScheme.surface, shape = IntakeShape.IconSmall, modifier = Modifier.size(32.dp)) {
@@ -103,13 +94,13 @@ fun HydrationCard(
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${row.drink.label} ${unit.format(row.volumeMl)} × ${row.count}",
+                    "${row.label} ${unit.format(row.volumeMl)} × ${row.count}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                StepperButton(IntakeIcons.Minus, "Remove one ${row.drink.label.lowercase()}") { onMinus(row.newest) }
+                StepperButton(IntakeIcons.Minus, "Remove one ${row.label}") { onMinus(row.newestId) }
                 Spacer(Modifier.width(8.dp))
-                StepperButton(IntakeIcons.Plus, "Add one more ${row.drink.label.lowercase()}") { onPlus(row.newest) }
+                StepperButton(IntakeIcons.Plus, "Add one more ${row.label}") { onPlus(row.newestId) }
             }
         }
         Spacer(Modifier.height(4.dp))

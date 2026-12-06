@@ -17,6 +17,8 @@ data class PendingEntryAllergen(
 ) {
     sealed interface Action {
         data class Copy(val entry: FoodLogEntity, val slot: MealSlot) : Action
+        /** The water card's "+": one more of exactly this drink (its hydration row and food row are copied). */
+        data class WaterAgain(val sample: com.zeroindex.intake.data.db.entity.HydrationLogEntity) : Action
         data class EatOut(val option: com.zeroindex.intake.data.db.entity.EatOutOptionEntity, val macros: com.zeroindex.intake.domain.nutrition.Macros?) : Action
         data class QuickCalories(val name: String, val kcal: Double, val slot: MealSlot, val at: Long) : Action
     }

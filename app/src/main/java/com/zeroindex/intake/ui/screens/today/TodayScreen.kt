@@ -250,8 +250,8 @@ private fun TodayContent(
     onAddToSlot: (MealSlot) -> Unit,
     onEntryLongPress: (FoodLogEntity) -> Unit,
     onEntrySwipedToCopy: (FoodLogEntity) -> Unit,
-    onWaterMinus: (com.zeroindex.intake.data.db.entity.HydrationLogEntity) -> Unit,
-    onWaterPlus: (com.zeroindex.intake.data.db.entity.HydrationLogEntity) -> Unit,
+    onWaterMinus: (String) -> Unit,
+    onWaterPlus: (String) -> Unit,
     onSaveTemplate: (MealSlot) -> Unit,
     onDismissInsight: (AiInsightEntity) -> Unit,
 ) {
@@ -335,8 +335,8 @@ private fun LazyListScope.mainItems(
     gate: StaggerGate,
     today: LocalDate,
     onSelectDay: (LocalDate) -> Unit,
-    onWaterMinus: (com.zeroindex.intake.data.db.entity.HydrationLogEntity) -> Unit,
-    onWaterPlus: (com.zeroindex.intake.data.db.entity.HydrationLogEntity) -> Unit,
+    onWaterMinus: (String) -> Unit,
+    onWaterPlus: (String) -> Unit,
     onDismissInsight: (AiInsightEntity) -> Unit,
     touring: Boolean,
 ) {
@@ -436,6 +436,7 @@ private fun LazyListScope.mainItems(
             item(key = "water") {
                 HydrationCard(
                     day = day,
+                    rows = state.waterRows,
                     isToday = state.isToday,
                     unit = s.volumeUnit,
                     onMinus = onWaterMinus,
