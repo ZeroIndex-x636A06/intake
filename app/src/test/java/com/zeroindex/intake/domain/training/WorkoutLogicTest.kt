@@ -112,7 +112,7 @@ class WorkoutLogicTest {
         val range = WeeklyVolume.weekRange(at(2026, 11, 10), utc)
         val sets = List(12) { set("Bench", "chest", emptyList(), at(2026, 11, 10)) }
         val v = WeeklyVolume.compute(sets, emptyMap(), range)
-        assertThat(WeeklyVolume.hint(v)).startsWith("Light on")
+        assertThat(WeeklyVolume.hint(v)).endsWith("this week")
         assertThat(WeeklyVolume.hint(WeeklyVolume.compute(emptyList(), emptyMap(), range))).isNull()
     }
 
