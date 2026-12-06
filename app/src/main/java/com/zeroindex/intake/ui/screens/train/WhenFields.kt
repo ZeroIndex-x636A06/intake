@@ -54,6 +54,8 @@ fun WhenFields(
         ) { Text("Date: " + com.zeroindex.intake.domain.time.DateText.mediumWithWeekday(date)) }
         Text("Start time", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
         TimeInput(state = timeState)
+        // The time input grabs focus on arrival and would raise the keyboard over the form.
+        com.zeroindex.intake.ui.components.ReleaseFocusOnArrival()
         OutlinedTextField(
             value = minutesText,
             onValueChange = { v -> onMinutes(v.filter { it.isDigit() }.take(4)) },
