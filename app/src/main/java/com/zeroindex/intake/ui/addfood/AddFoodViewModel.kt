@@ -544,10 +544,7 @@ class AddFoodViewModel @Inject constructor(
             // Only the Mine tab reads this list: the other tabs get an empty one, so a food written elsewhere does not
             // make a new state (and a new composition) for a list nobody is looking at.
             myFoods = if (tab == AddFoodTab.MY_FOODS) {
-                everything.foods.filter {
-                    it.createdAt != com.zeroindex.intake.data.db.entity.SEED_TIMESTAMP &&
-                        !com.zeroindex.intake.domain.food.LogFoodHome.isRecipePrivate(it.source, it.servingLabel)
-                }
+                everything.foods.filter { it.createdAt != com.zeroindex.intake.data.db.entity.SEED_TIMESTAMP }
             } else {
                 emptyList()
             },
