@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -180,7 +179,6 @@ private fun CardioForm(
         initialMinute = startZoned.minute,
         is24Hour = LocalContext.current.let { c -> remember(c) { DateFormat.is24HourFormat(c) } },
     )
-    com.zeroindex.intake.ui.components.ReleaseFocusOnArrival()
     val initialSec = figures?.durationSec ?: 0L
     var hours by remember { mutableStateOf(if (initialSec >= 3600) (initialSec / 3600).toString() else "") }
     var minutes by remember { mutableStateOf(if (initialSec > 0) ((initialSec % 3600) / 60).toString() else "") }
@@ -209,8 +207,7 @@ private fun CardioForm(
             Text("Date: " + com.zeroindex.intake.domain.time.DateText.mediumWithWeekday(date))
         }
     }
-    Text("Start time", style = MaterialTheme.typography.labelMedium)
-    TimeInput(state = timeState)
+    com.zeroindex.intake.ui.components.TimeField(timeState, "Start time")
 
     Text("Time taken", style = MaterialTheme.typography.labelMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
