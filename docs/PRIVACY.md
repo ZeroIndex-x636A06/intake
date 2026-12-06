@@ -270,3 +270,7 @@ This adds no network path and no new data leaving the phone: each task makes the
 ## Recipe Hunter recent searches
 
 Recipe Hunter keeps its last 20 searches on the phone so one can be reopened without spending again: the search parameters (goals, cuisines, notes, the AI-reading switch), the counts, the cost, the time, and every result's recipe as its page gave it (title, address, ingredients, steps, published numbers, picture address). Stored in its own preferences file (`intake_recipe_hunts`), not in the settings store the backup reads, so it is **not in a backup export and not synced**, and system backup is switched off for the app as before. Nothing is sent anywhere to keep or show it. Verdicts are not stored: reopening judges every recipe again on the phone against the allergen profile as it is then. Delete removes a search (its recipes are dropped and a small marker remains); nothing here is a secret.
+
+## ML Kit usage logging is cut off
+
+The bundled ML Kit barcode scanner queues usage events (`FIREBASE_ML_SDK`) through the Google data-transport library, which would upload them to Google's logging endpoint. `app/src/main/AndroidManifest.xml` removes the transport's backend registration (`TransportBackendDiscovery`) and its two upload schedulers (`JobInfoSchedulerService`, `AlarmManagerSchedulerBroadcastReceiver`) with `tools:node="remove"`. With no backend registered the library drops each event before storing or sending it. Scanning runs on the phone and is unchanged.

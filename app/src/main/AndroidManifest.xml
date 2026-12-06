@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Needed only by the three network paths in SPEC §3.1: food search,
          barcode lookup and AI photo estimation. Everything else is local. -->
@@ -181,6 +182,20 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/intake/remote/req" />
             </intent-filter>
         </service>
+        <!-- Privacy: the bundled ML Kit barcode scanner queues usage events for Google's logging endpoint through the
+             Google data-transport library. Removing the backend registration means no backend is registered, so every event
+             is dropped before it is stored or sent (the scanner itself runs on the phone and does not use this).
+             The two scheduler components exist only to upload that queue. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            tools:node="remove" />
+
     </application>
 
 </manifest>
