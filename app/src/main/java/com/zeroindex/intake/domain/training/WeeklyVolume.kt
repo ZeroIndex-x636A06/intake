@@ -185,12 +185,13 @@ object WeeklyVolume {
         val under = volumes.filter { it.status == VolumeStatus.UNDER }
         if (under.isEmpty()) return if (volumes.any { it.status == VolumeStatus.OVER }) "Plenty of volume this week" else "Every region is in range"
         val worst = under.minBy { it.sets / it.target }
+        if (worst.sets <= 0.0) return "No ${worst.region.label.lowercase()} sets yet this week"
         return "Light on ${worst.region.label.lowercase()} this week"
     }
 
-    /** Plain words for the bar: "a bit low", "about right", "a lot". */
-    fun words(status: VolumeStatus): String = when (status) {
-        VolumeStatus.UNDER -> "a bit low"
+    /** Plain words for the bar: "none yet" at zero sets, then "a bit low", "about right", "a lot". */
+    fun words(status: VolumeStatus, sets: Double): String = when (status) {
+        VolumeStatus.UNDER -> if (sets <= 0.0) "none yet" else "a bit low"
         VolumeStatus.IN_RANGE -> "about right"
         VolumeStatus.OVER -> "a lot"
     }

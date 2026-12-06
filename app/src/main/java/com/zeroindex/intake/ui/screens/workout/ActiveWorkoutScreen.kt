@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -583,22 +584,27 @@ private fun FinishDialog(
         onDismissRequest = onKeepGoing,
         title = { Text(if (hasWorkingSets) "Finish workout?" else "Nothing logged yet") },
         text = {
-            Text(
-                if (hasWorkingSets) {
-                    "You logged $doneSets ${if (doneSets == 1) "set" else "sets"}. Finishing opens your summary."
-                } else {
-                    "You have not logged a set. Keep going, or discard this workout."
-                },
-            )
+            Column {
+                Text(
+                    if (hasWorkingSets) {
+                        "You logged $doneSets ${if (doneSets == 1) "set" else "sets"}. Finishing opens your summary."
+                    } else {
+                        "You have not logged a set. Keep going, or discard this workout."
+                    },
+                )
+                // Destructive and on its own line, away from the safe buttons in the dialog's button row.
+                TextButton(
+                    onClick = onDiscard,
+                    modifier = Modifier.padding(top = 16.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Discard workout") }
+            }
         },
         confirmButton = {
             if (hasWorkingSets) TextButton(onClick = onFinish) { Text("Finish workout") } else TextButton(onClick = onKeepGoing) { Text("Keep going") }
         },
         dismissButton = {
-            Row {
-                if (hasWorkingSets) TextButton(onClick = onKeepGoing) { Text("Keep going") }
-                TextButton(onClick = onDiscard) { Text("Discard", color = MaterialTheme.colorScheme.error) }
-            }
+            if (hasWorkingSets) TextButton(onClick = onKeepGoing) { Text("Keep going") }
         },
     )
 }

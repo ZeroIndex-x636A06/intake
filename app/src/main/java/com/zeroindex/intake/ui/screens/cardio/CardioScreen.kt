@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -153,8 +154,13 @@ private fun RunningTimer(row: CardioSessionEntity, onStop: () -> Unit, onDiscard
             onDismissRequest = { confirm = false },
             title = { Text("Discard this timer?") },
             text = { Text("Nothing is logged.") },
-            confirmButton = { TextButton(onClick = { confirm = false; onDiscard() }) { Text("Discard") } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep going") } },
+            confirmButton = { TextButton(onClick = { confirm = false }) { Text("Keep going") } },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirm = false; onDiscard() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Discard") }
+            },
         )
     }
 }
