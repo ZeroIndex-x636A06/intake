@@ -317,13 +317,13 @@ private fun MatchDetail(
             Eyebrow("exact match · ${MatchWording.foundIn(match)}", color = accent)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "“${match.matchedTerm}” · ${match.allergen}",
+                text = "“${com.zeroindex.intake.domain.allergen.TagDisplay.clean(match.matchedTerm)}” · ${match.allergen}",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = match.note,
+                text = com.zeroindex.intake.domain.allergen.TagDisplay.clean(match.note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -335,7 +335,7 @@ private fun MatchDetail(
                 Eyebrow("ingredients")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = highlight(ingredientText, match.matchedTerm, accent),
+                    text = highlight(com.zeroindex.intake.domain.allergen.TagDisplay.clean(ingredientText), com.zeroindex.intake.domain.allergen.TagDisplay.clean(match.matchedTerm), accent),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

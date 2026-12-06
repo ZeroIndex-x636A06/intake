@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -87,15 +89,15 @@ fun WorkoutHistoryScreen(
         verticalArrangement = Arrangement.spacedBy(IntakeSpacing.StackGap),
     ) {
         item(key = "controls") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IntakeChip("List", tone = if (!calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = false })
                 IntakeChip("Calendar", tone = if (calendar) ChipTone.Ink else ChipTone.Neutral, onClick = { calendar = true })
-                Spacer(Modifier.weight(1f))
-                LineButton(onClick = onLogCardio, small = true) {
-                    Text("Log cardio")
+                // Equal width and height, so the two actions read as a pair.
+                LineButton(onClick = onLogCardio, small = true, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Text("Log cardio", maxLines = 1)
                 }
-                LineButton(onClick = { logging = true }, small = true) {
-                    Text("Past workout")
+                LineButton(onClick = { logging = true }, small = true, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Text("Past workout", maxLines = 1)
                 }
             }
         }

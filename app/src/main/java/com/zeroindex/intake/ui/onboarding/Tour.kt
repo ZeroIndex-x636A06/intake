@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.zeroindex.intake.domain.onboarding.BubblePlacement
 import com.zeroindex.intake.domain.onboarding.DemoDay
 import com.zeroindex.intake.domain.onboarding.DemoPresets
+import com.zeroindex.intake.domain.onboarding.TourUnits
 import com.zeroindex.intake.domain.onboarding.PxPoint
 import com.zeroindex.intake.domain.onboarding.PxRect
 import com.zeroindex.intake.domain.onboarding.TourArea
@@ -389,7 +390,24 @@ private const val OUTLINE_MILLIS = SCROLL_MILLIS
 
 /** Shown over the whole app. Put it last in the root `Box`, so it draws above the pill. */
 @Composable
-fun TourOverlay(tour: TourState, modifier: Modifier = Modifier) {
+fun TourOverlay(
+    tour: TourState,
+    modifier: Modifier = Modifier,
+    weightUnit: com.zeroindex.intake.domain.units.WeightUnit = com.zeroindex.intake.domain.units.WeightUnit.KILOGRAMS,
+    volumeUnit: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES,
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalTourUnits provides (weightUnit to volumeUnit)) {
+        TourOverlayBody(tour, modifier)
+    }
+}
+
+/** The display units the demo panel writes in, so the tour's sample amounts match Settings. */
+private val LocalTourUnits = androidx.compose.runtime.compositionLocalOf {
+    com.zeroindex.intake.domain.units.WeightUnit.KILOGRAMS to com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES
+}
+
+@Composable
+private fun TourOverlayBody(tour: TourState, modifier: Modifier) {
     val reduce = LocalReduceMotion.current
     BackHandler(enabled = tour.running) { tour.skip() }
 
@@ -722,11 +740,15 @@ private fun TryItPanel(tryIt: TryIt, demo: DemoDay, actions: TourLogActions) {
         shape = IntakeShape.Tile,
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val (weightUnit, volumeUnit) = LocalTourUnits.current
             val panel = when (tryIt) {
-                TryIt.WATER -> Panel(
-                    "Log ${DemoPresets.WATER_ML} ml of water",
-                    "Demo water: ${demo.waterMl} of ${demo.targetWaterMl} ml",
-                ) { actions.logWater(DemoPresets.WATER_ML) }
+                TryIt.WATER -> {
+                    val ml = TourUnits.waterPresetMl(volumeUnit)
+                    Panel(
+                        "Log ${TourUnits.water(ml, volumeUnit)} of water",
+                        "Demo water: ${TourUnits.waterProgress(demo.waterMl, demo.targetWaterMl, volumeUnit)}",
+                    ) { actions.logWater(ml) }
+                }
                 TryIt.FOOD -> {
                     val food = DemoPresets.foods[(demo.foods.size) % DemoPresets.foods.size]
                     Panel(
@@ -736,16 +758,17 @@ private fun TryItPanel(tryIt: TryIt, demo: DemoDay, actions: TourLogActions) {
                 }
                 TryIt.SET -> {
                     val set = DemoPresets.set
+                    val setKg = TourUnits.setKg(weightUnit)
                     Panel(
-                        "Log a set: ${set.exercise} ${set.kg.toInt()} kg x ${set.reps}",
+                        "Log a set: ${set.exercise} ${TourUnits.setWeight(setKg, weightUnit)} x ${set.reps}",
                         "Demo sets logged: ${demo.sets.size}",
-                    ) { actions.logSet(set.exercise, set.kg, set.reps) }
+                    ) { actions.logSet(set.exercise, setKg, set.reps) }
                 }
                 TryIt.WEIGH_IN -> {
                     val kg = DemoPresets.weighIns[demo.weighInsKg.size % DemoPresets.weighIns.size]
                     Panel(
-                        "Log a weigh-in of $kg kg",
-                        "Demo weight: ${demo.latestWeightKg ?: 0.0} kg (${demo.weighInsKg.size} weigh-ins)",
+                        "Log a weigh-in of ${TourUnits.bodyWeight(kg, weightUnit)}",
+                        "Demo weight: ${TourUnits.bodyWeight(demo.latestWeightKg ?: 0.0, weightUnit)} (${demo.weighInsKg.size} weigh-ins)",
                     ) { actions.logWeighIn(kg) }
                 }
             }

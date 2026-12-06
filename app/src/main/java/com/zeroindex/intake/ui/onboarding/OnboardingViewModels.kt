@@ -53,6 +53,14 @@ class AppFlowViewModel @Inject constructor(
         return active
     }
 
+    /** The display units, so the tour's demo amounts read in the person's units. */
+    val weightUnit: StateFlow<com.zeroindex.intake.domain.units.WeightUnit> = settingsRepository.settings
+        .map { it.weightUnit }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.zeroindex.intake.domain.units.WeightUnit.KILOGRAMS)
+    val volumeUnit: StateFlow<com.zeroindex.intake.domain.units.VolumeUnit> = settingsRepository.settings
+        .map { it.volumeUnit }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES)
+
     /** The in-app "Reduce motion" switch; combined with the system animation scale in IntakeApp. */
     val reduceMotionSetting: StateFlow<Boolean> = settingsRepository.settings
         .map { it.reduceMotion }

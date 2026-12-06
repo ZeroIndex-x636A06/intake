@@ -260,6 +260,8 @@ data class AddFoodUiState(
     val customFoods: List<FoodEntity> = emptyList(),
     /** The person's own drinks ("My drinks" and drinks typed in by hand), for the Drinks list before typing. */
     val myDrinks: List<FoodEntity> = emptyList(),
+    /** The size each drink was last logged at (ml), so a drink row reads like the Drinks page. */
+    val lastDrinkMl: Map<String, Double> = emptyMap(),
     /** The common drinks (water, coffee, milk...), most logged first, that fill the Drinks list after the person's own and recent ones. */
     val commonDrinks: List<FoodEntity> = emptyList(),
     val safeFoodIds: Set<String> = emptySet(),
@@ -436,9 +438,9 @@ class AddFoodViewModel @Inject constructor(
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** The whole food list, plus the two short lists the screen shows before anything is typed (the person's own foods and drinks). */
-    private class Everything(val foods: List<FoodEntity>, val customFoods: List<FoodEntity>, val myDrinks: List<FoodEntity>, val commonDrinks: List<FoodEntity>)
+    private class Everything(val foods: List<FoodEntity>, val customFoods: List<FoodEntity>, val myDrinks: List<FoodEntity>, val commonDrinks: List<FoodEntity>, val lastDrinkMl: Map<String, Double>)
 
-    private val everythingFlow = combine(allFoods, drinkRepository.observeMyDrinks(), drinkRepository.observeDrinks(null)) { foods, drinks, common ->
+    private val everythingFlow = combine(allFoods, drinkRepository.observeMyDrinks(), drinkRepository.observeDrinks(null), drinkRepository.observeRecentDrinks(limit = 60)) { foods, drinks, common, recent ->
         Everything(
             foods = foods,
             customFoods = foods
@@ -447,6 +449,8 @@ class AddFoodViewModel @Inject constructor(
                 .take(HOME_LIST_LIMIT),
             myDrinks = drinks.take(HOME_LIST_LIMIT),
             commonDrinks = common.take(HOME_LIST_LIMIT),
+            // Latest log first, so the first size per drink is the last-logged one: the Drinks page's rule.
+            lastDrinkMl = recent.asReversed().associate { it.food.id to it.lastMl },
         )
     }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
@@ -547,6 +551,7 @@ class AddFoodViewModel @Inject constructor(
             customFoods = everything.customFoods,
             myDrinks = everything.myDrinks,
             commonDrinks = everything.commonDrinks,
+            lastDrinkMl = everything.lastDrinkMl,
             safeFoodIds = lists.safeIds,
             searchState = search,
             barcodeState = extras.barcode,
@@ -754,7 +759,10 @@ class AddFoodViewModel @Inject constructor(
     fun quickAddDefault(food: FoodEntity, slot: MealSlot, at: Long) {
         // A fast double tap on the "+" must not write two identical entries: ignore a repeat for the same food at once.
         if (!acceptQuickTap(food.id)) return
-        requestLogFood(food, food.servingSizeGrams.coerceAtLeast(1.0), slot, at) { }
+        val amount = if (food.drinkCategory != null) {
+            com.zeroindex.intake.domain.drinks.DrinkSizes.defaultMl(uiState.value.lastDrinkMl[food.id], food.servingSizeGrams, 1.0)
+        } else food.servingSizeGrams.coerceAtLeast(1.0)
+        requestLogFood(food, amount.coerceAtLeast(1.0), slot, at) { }
     }
 
     private val quickTapGuard = com.zeroindex.intake.domain.log.TapGuard(QUICK_TAP_WINDOW_MS)
