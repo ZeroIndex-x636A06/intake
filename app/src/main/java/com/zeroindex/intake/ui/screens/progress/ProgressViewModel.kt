@@ -74,6 +74,8 @@ data class ProgressUiState(
     /** Progress photos (the dated timeline kept on this phone): how many, and when the newest was taken. */
     val photoCount: Int = 0,
     val photoNewestAt: Long? = null,
+    /** The newest progress photo, whose thumbnail the Insights card shows. */
+    val photoLatest: com.zeroindex.intake.domain.photos.PhotoMeta? = null,
     /** Kilograms per week over the last four weeks, whatever range is on screen; the same figure Today shows (Q11-4). */
     val weeklyChangeKg: Double? = null,
     val trendNowKg: Double? = null,
@@ -147,7 +149,7 @@ class ProgressViewModel @Inject constructor(
                         today.toEpochDay(),
                     )
                     val points = recent.map { WeightPoint(com.zeroindex.intake.domain.time.localDateOf(it.measuredAt, clock.zone()).toEpochDay(), it.weightKg) }
-                    Extras(rate, WeightRate.latestTrendKg(points, today.toEpochDay()), WeightRate.countInWindow(points, today.toEpochDay()), recent.map { com.zeroindex.intake.domain.time.localDateOf(it.measuredAt, clock.zone()).toEpochDay() }.toSet(), tdee, settings, photos, busyWeeksHealth.first, busyWeeksHealth.second, busyWeeksHealth.third, timeline.size, timeline.maxOfOrNull { it.takenAt })
+                    Extras(rate, WeightRate.latestTrendKg(points, today.toEpochDay()), WeightRate.countInWindow(points, today.toEpochDay()), recent.map { com.zeroindex.intake.domain.time.localDateOf(it.measuredAt, clock.zone()).toEpochDay() }.toSet(), tdee, settings, photos, busyWeeksHealth.first, busyWeeksHealth.second, busyWeeksHealth.third, timeline.size, timeline.maxOfOrNull { it.takenAt }, timeline.maxByOrNull { it.takenAt })
                 },
             ) { metrics, trend, intake, target, extras ->
                 val byDay = intake
@@ -179,6 +181,7 @@ class ProgressViewModel @Inject constructor(
                     health = extras.health,
                     photoCount = extras.photoCount,
                     photoNewestAt = extras.photoNewestAt,
+                    photoLatest = extras.photoLatest,
                     weeklyChangeKg = extras.weeklyChangeKg,
                     trendNowKg = extras.trendNowKg,
                     rateWeighIns = extras.rateWeighIns,
@@ -213,7 +216,10 @@ class ProgressViewModel @Inject constructor(
         val health: List<DailyHealth>,
         val photoCount: Int,
         val photoNewestAt: Long?,
+        val photoLatest: com.zeroindex.intake.domain.photos.PhotoMeta?,
     )
+
+    fun fileOf(meta: com.zeroindex.intake.domain.photos.PhotoMeta): java.io.File? = photoRepository.fileOf(meta)
 
     fun selectRange(next: ProgressRange) {
         range.value = next

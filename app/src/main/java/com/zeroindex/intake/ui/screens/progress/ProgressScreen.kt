@@ -155,7 +155,7 @@ fun ProgressScreen(
                         weightItem(state, onOpenMetric)
                         healthItems(state, onOpenMetric)
                         measurementsItem(state)
-                        photosItem(state, onOpenPhotos)
+                        photosItem(state, onOpenPhotos, viewModel::fileOf)
                     }
                 }
                 LazyColumn(
@@ -205,7 +205,7 @@ fun ProgressScreen(
                 healthItems(state, onOpenMetric)
                 caloriesItem(state, onOpenMetric)
                 measurementsItem(state)
-                photosItem(state, onOpenPhotos)
+                photosItem(state, onOpenPhotos, viewModel::fileOf)
                 averagesItem(state, viewModel::recalculateTdee, onOpenMetric)
                 waterItem(onOpenMetric)
                 item(key = "training") { TrainingStatsCard(training, onOpenLog = null, onOpenVolume = { onOpenMetric(InsightMetric.TRAINING_VOLUME) }) }
@@ -629,13 +629,19 @@ private fun MeasurementsCard(state: ProgressUiState) {
 
 private fun deltaText(d: Double, unit: LengthUnit): String = MeasurementDelta.text(d, unit)
 
-private fun LazyListScope.photosItem(state: ProgressUiState, onOpen: () -> Unit) {
+private fun LazyListScope.photosItem(state: ProgressUiState, onOpen: () -> Unit, fileOf: (com.zeroindex.intake.domain.photos.PhotoMeta) -> java.io.File?) {
     item(key = "photos") {
         IntakeCard(modifier = Modifier.clickable(role = Role.Button, onClick = onOpen)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Surface(color = MaterialTheme.intake.soft, shape = IntakeShape.Thumb, modifier = Modifier.size(width = 56.dp, height = 72.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(IntakeIcons.User, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.Default))
+                    val latest = state.photoLatest?.let(fileOf)
+                    if (latest != null) {
+                        // The newest photo itself, as the You screen shows it; the placeholder is only for no photo.
+                        com.zeroindex.intake.ui.screens.photos.PhotoImage(latest, Modifier.fillMaxSize(), targetPx = 300)
+                    } else {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(IntakeIcons.User, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.Default))
+                        }
                     }
                 }
                 Column(Modifier.weight(1f)) {
