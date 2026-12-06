@@ -315,4 +315,18 @@ class TourPlanTest {
         assertEquals(290f, TourScrollMap.topLimit(80f, 260f, 30f), 0.001f)
         assertEquals(110f, TourScrollMap.topLimit(80f, null, 30f), 0.001f)
     }
+
+    @Test
+    fun theTotalStaysTheSameWhenAStepIsDropped() {
+        var steps = full
+        var positions = steps.indices.toList()
+        val total = steps.size
+        assertEquals("3 of $total", TourPlan.stableLabel(positions, 2, total))
+        val left = TourPlan.drop(steps, 3)!!
+        positions = TourPlan.dropPosition(positions, 3)
+        steps = left.steps
+        assertEquals(positions.size, steps.size)
+        assertEquals("5 of $total", TourPlan.stableLabel(positions, left.index, total))
+        assertEquals("3 of $total", TourPlan.stableLabel(positions, 2, total))
+    }
 }

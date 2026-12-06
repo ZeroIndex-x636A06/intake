@@ -249,6 +249,16 @@ object TourPlan {
     /** "2 of 5" for the bubble. */
     fun label(index: Int, size: Int): String = "${index + 1} of $size"
 
+    /**
+     * "4 of 26" with a total that never changes. [positions] holds each remaining step's place in the plan the tour started
+     * with, so a step dropped for a missing target leaves a gap in the numbers instead of shrinking the total.
+     */
+    fun stableLabel(positions: List<Int>, index: Int, total: Int): String =
+        "${(positions.getOrNull(index) ?: index) + 1} of $total"
+
+    /** [positions] without the entry at [index], to go with [drop]. */
+    fun dropPosition(positions: List<Int>, index: Int): List<Int> = positions.filterIndexed { i, _ -> i != index }
+
     /** True when the tab changes between two steps, so the app has to navigate before showing the next one. */
     fun needsNavigation(from: TourArea?, to: TourArea): Boolean =
         from == null || from != to

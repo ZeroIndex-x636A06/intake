@@ -134,6 +134,12 @@ class TourState {
     var steps by mutableStateOf<List<TourStep>>(emptyList())
         private set
     var index by mutableIntStateOf(0)
+
+    /** Each remaining step's place in the plan the tour started with; [total] is that plan's size. Both stay put when a step is dropped. */
+    var positions by mutableStateOf<List<Int>>(emptyList())
+        private set
+    var total by mutableIntStateOf(0)
+        private set
         private set
 
     /** The demo day the "try it" panel shows. A new object after every demo write, so the panel recomposes. */
@@ -210,6 +216,8 @@ class TourState {
         sandbox.discard()
         demo = sandbox.day
         steps = shown
+        positions = shown.indices.toList()
+        total = shown.size
         index = 0
         running = true
         return true
@@ -244,6 +252,7 @@ class TourState {
         if (left == null) {
             finish(completed = true)
         } else {
+            positions = TourPlan.dropPosition(positions, index)
             steps = left.steps
             index = left.index
         }
@@ -694,7 +703,7 @@ private fun BubbleCard(tour: TourState, ready: Boolean) {
             ) { s ->
                 Column {
                     Text(
-                        text = "Tour, ${TourPlan.label(tour.index, tour.steps.size)}. Demo: nothing is saved.",
+                        text = "Tour, ${TourPlan.stableLabel(tour.positions, tour.index, tour.total)}. Demo: nothing is saved.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
