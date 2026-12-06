@@ -28,6 +28,12 @@ object QuantityLimits {
     fun gramsProblem(text: String, isDrink: Boolean = false): String? =
         gramsProblem(com.zeroindex.intake.domain.text.NumberInput.parse(text), isDrink)
 
+    /**
+     * The message for an amount typed in any unit, judged on the grams it works out to ([grams], null when the text is
+     * not a usable number). A blank box has no message: the caller decides whether an amount is required.
+     */
+    fun amountProblem(text: String, grams: Double?): String? = if (text.isBlank()) null else gramsProblem(grams)
+
     fun gramsValid(grams: Double?): Boolean = gramsProblem(grams) == null
 
     /** A recipe's servings count, typed as whole numbers: 1 to 100. */

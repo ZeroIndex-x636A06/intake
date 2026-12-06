@@ -42,4 +42,18 @@ class QuantityLimitsTest {
         assertEquals("Up to 100 servings", QuantityLimits.recipeServingsProblem("101"))
         assertEquals("Enter a number", QuantityLimits.recipeServingsProblem(""))
     }
+
+    @Test fun amountProblemJudgesTheGramsAnyUnitWorksOutTo() {
+        assertNull(QuantityLimits.amountProblem("", null))
+        assertNull(QuantityLimits.amountProblem("100", 100.0))
+        assertEquals("Up to 5,000 g per entry", QuantityLimits.amountProblem("100738087", 100738087.0))
+        assertEquals("Enter more than 0", QuantityLimits.amountProblem("0", 0.0))
+        assertEquals("Enter a number", QuantityLimits.amountProblem(".", null))
+    }
+
+    @Test fun commaTypedAmountKeepsItsDecimal() {
+        // "99,5" is 99.5 g, never 995 g.
+        assertNull(QuantityLimits.gramsProblem("99,5"))
+        assertEquals(99.5, com.zeroindex.intake.domain.text.NumberInput.parse("99,5")!!, 0.0)
+    }
 }

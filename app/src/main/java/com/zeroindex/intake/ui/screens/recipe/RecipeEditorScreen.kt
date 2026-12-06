@@ -501,10 +501,12 @@ private fun AmountInput(
     measured: Measured?,
     modifier: Modifier = Modifier,
 ) {
+    val problem = com.zeroindex.intake.domain.nutrition.QuantityLimits.amountProblem(amountText, measured?.grams)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             amountText, { onAmount(NumberInput.decimal(amountText, it, 9)) },
             label = { Text(if (foodName != null) "Amount of $foodName (${unit.label})" else "Amount (${unit.label})") },
+            isError = problem != null, supportingText = problem?.let { { Text(it) } },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
         )
         UnitChips(options = options, selected = unit, onSelect = onUnit)
@@ -570,7 +572,7 @@ private fun PickFood(initial: IngredientDraft?, newKey: () -> String, search: su
                     ),
                 )
             },
-            enabled = measured != null,
+            enabled = measured != null && com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(measured.grams) == null,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
         ) { Text("Add") }
     }
@@ -604,11 +606,14 @@ private fun TypedIngredient(initial: IngredientDraft?, newKey: () -> String, onS
         "Optional: macros per 100 g. With an amount and all four, this ingredient counts in the totals.",
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+    // Two by two, so a label such as "Protein" never wraps in a narrow field.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
         OutlinedTextField(kcal, { kcal = NumberInput.decimal(kcal, it, 9) }, label = { Text("kcal") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
-        OutlinedTextField(protein, { protein = NumberInput.decimal(protein, it, 9) }, label = { Text("Protein") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
-        OutlinedTextField(carbs, { carbs = NumberInput.decimal(carbs, it, 9) }, label = { Text("Carbs") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
-        OutlinedTextField(fat, { fat = NumberInput.decimal(fat, it, 9) }, label = { Text("Fat") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
+        OutlinedTextField(protein, { protein = NumberInput.decimal(protein, it, 9) }, label = { Text("Protein (g)", maxLines = 1) }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+        OutlinedTextField(carbs, { carbs = NumberInput.decimal(carbs, it, 9) }, label = { Text("Carbs (g)", maxLines = 1) }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
+        OutlinedTextField(fat, { fat = NumberInput.decimal(fat, it, 9) }, label = { Text("Fat (g)", maxLines = 1) }, singleLine = true, keyboardOptions = dec, modifier = Modifier.weight(1f))
     }
     Button(
         onClick = {
@@ -622,7 +627,8 @@ private fun TypedIngredient(initial: IngredientDraft?, newKey: () -> String, onS
                 ),
             )
         },
-        enabled = name.isNotBlank() && (kcal.toDoubleOrNull() ?: 0.0) <= 900.0 &&
+        enabled = name.isNotBlank() && com.zeroindex.intake.domain.nutrition.QuantityLimits.amountProblem(amountText, measured?.grams) == null &&
+            (kcal.toDoubleOrNull() ?: 0.0) <= 900.0 &&
             ((protein.toDoubleOrNull() ?: 0.0) + (carbs.toDoubleOrNull() ?: 0.0) + (fat.toDoubleOrNull() ?: 0.0)) <= 100.5,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
     ) { Text(if (initial == null) "Add" else "Save") }
