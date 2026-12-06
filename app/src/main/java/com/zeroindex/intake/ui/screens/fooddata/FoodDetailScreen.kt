@@ -177,9 +177,14 @@ fun FoodDetailScreen(
         return if (u == MeasureUnit.GRAM || u == MeasureUnit.MILLILITRE) v.roundToInt().toString() else MeasureConverter.number(v)
     }
     var amountText by remember(food.id, unit) { mutableStateOf(textIn(amount, unit)) }
+    // What the typed text comes to in grams, before any limit: null when it is not a number. A value outside one entry's range
+    // is shown as an error and cannot be logged, rather than being quietly changed.
+    var typedGrams by remember(food.id, unit) { mutableStateOf<Double?>(amount) }
+    val amountProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(typedGrams, isDrink)
     fun setAmount(grams: Double) {
         amount = grams.coerceIn(1.0, 5000.0)
         amountText = textIn(amount, unit)
+        typedGrams = amount
     }
     var mode by remember { mutableStateOf(LabelMode.PER_PORTION) }
     var menu by remember { mutableStateOf(false) }
@@ -288,10 +293,11 @@ fun FoodDetailScreen(
                         onValueChange = { t ->
                             amountText = t.filter { c -> c.isDigit() || c == '.' }
                             val typed = amountText.toDoubleOrNull()
-                            if (typed != null && typed > 0) {
-                                MeasureConverter.toGrams(typed, unit, density, pieceGrams, food.servingSizeGrams)?.let { amount = it.grams.coerceIn(1.0, 5000.0) }
-                            }
+                            typedGrams = typed?.let { v -> if (v <= 0.0) 0.0 else MeasureConverter.toGrams(v, unit, density, pieceGrams, food.servingSizeGrams)?.grams }
+                            typedGrams?.takeIf { com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsValid(it) }?.let { amount = it }
                         },
+                        isError = amountProblem != null && amountText.isNotEmpty(),
+                        supporting = if (amountText.isNotEmpty()) amountProblem else null,
                         keyboardType = KeyboardType.Decimal,
                     )
                     UnitChips(options = unitOptions, selected = unit, onSelect = { unit = it })
@@ -375,11 +381,13 @@ fun FoodDetailScreen(
                         // Logging a flagged food stays the quiet, danger-soft path behind the warning sheet.
                         DangerButton(
                             onClick = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = false, onLogged = onLogged) },
+                            enabled = amountProblem == null,
                             modifier = Modifier.weight(1f),
                         ) { Text(if (isDrink) "Log anyway…" else "Log anyway…") }
                     } else {
                         Button(
                             onClick = { viewModel.log(food, amount, slotChoice.name, atMillis, confirmed = false, onLogged = onLogged) },
+                            enabled = amountProblem == null,
                             shape = IntakeShape.Button,
                             modifier = Modifier.weight(1f).heightIn(min = IntakeSpacing.TouchTarget),
                         ) { Text("Log") }

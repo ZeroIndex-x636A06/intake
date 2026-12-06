@@ -259,6 +259,7 @@ fun RecipeEditorScreen(
 
     if (!state.loaded) return
     val servings = state.servings.toIntOrNull() ?: 1
+    val servingsProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.recipeServingsProblem(state.servings)
     val macros = RecipeEditing.macros(state.ingredients, servings)
 
     Column(
@@ -270,6 +271,7 @@ fun RecipeEditorScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 state.servings, viewModel::setServings, label = { Text("Servings") }, singleLine = true,
+                isError = servingsProblem != null, supportingText = { if (servingsProblem != null) Text(servingsProblem) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
@@ -316,6 +318,7 @@ fun RecipeEditorScreen(
         state.error?.let { SandNote(it) }
         Button(
             onClick = viewModel::save,
+            enabled = servingsProblem == null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         ) { Text(if (state.id == null) "Save recipe" else "Save changes") }
         Spacer(Modifier.height(24.dp))

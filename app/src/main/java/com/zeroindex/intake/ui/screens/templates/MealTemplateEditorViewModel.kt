@@ -293,6 +293,16 @@ class MealTemplateEditorViewModel @Inject constructor(
             p.parseToGrams(item.amountText)
         }
 
+    /** Why this line's amount cannot be saved ("Up to 5,000 g per entry"), or null. A blank box is not flagged until saving. */
+    fun lineProblem(item: EditorItem, p: PortionUnit): String? {
+        if (item.amountText.isBlank()) return null
+        val grams = gramsOf(item, p)
+        if (item.isRecipe && grams != null && grams > com.zeroindex.intake.domain.nutrition.QuantityLimits.MAX_GRAMS) {
+            return "Up to ${(com.zeroindex.intake.domain.nutrition.QuantityLimits.MAX_GRAMS / RecipeFood.SERVING_GRAMS).roundToInt()} servings per entry"
+        }
+        return com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(grams)
+    }
+
     /** The totals line under the list, from what is typed now. Unreadable amounts count as nothing yet. */
     fun linesOf(s: EditorUi): List<TemplateLine> = s.items.map { i ->
         TemplateLine(i.name, gramsOf(i, s.unit) ?: 0.0, i.kcalPer100g, i.proteinPer100g, i.proteinListed)

@@ -87,6 +87,10 @@ fun CustomDrinkScreen(
 
     var volumeText by remember(base.id, state.editingId) { mutableStateOf(formatVolume(unit.fromMl(state.baseVolumeMl))) }
     val result = state.result
+    // The typed size and the whole glass (base plus liquid add-ins) must each be a sane single entry: up to 5,000 ml.
+    val typedMl = volumeText.replace(',', '.').toDoubleOrNull()?.let { v -> if (v <= 0.0) 0.0 else unit.toMl(v) }
+    val volumeProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(typedMl, isDrink = true)
+        ?: result?.let { com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(it.totalVolumeMl, isDrink = true) }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth().imePadding(),
@@ -110,6 +114,8 @@ fun CustomDrinkScreen(
                         volumeText.replace(',', '.').toDoubleOrNull()?.takeIf { v -> v > 0 }?.let { v -> viewModel.setBaseVolumeMl(DrinkSizes.toMl(unit, v)) }
                     },
                     label = { Text("How much ${base.name.lowercase()} (${unit.label})") },
+                    isError = volumeProblem != null,
+                    supportingText = { if (volumeProblem != null) Text(volumeProblem) },
                     singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = IntakeShape.Field,
@@ -199,8 +205,8 @@ fun CustomDrinkScreen(
         }
         item(key = "actions") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { viewModel.logOnce(onDone) }, modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget)) { Text("Log it once") }
-                LineButton(onClick = { viewModel.save(onDone) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { viewModel.logOnce(onDone) }, enabled = volumeProblem == null, modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget)) { Text("Log it once") }
+                LineButton(onClick = { viewModel.save(onDone) }, enabled = volumeProblem == null, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.editingId != null) "Save changes" else "Save as My drink")
                 }
                 if (state.editingId != null) {

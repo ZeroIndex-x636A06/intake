@@ -523,6 +523,10 @@ private fun DrinkSheet(
     var custom by remember(drink.id) { mutableStateOf(false) }
     var text by remember(drink.id) { mutableStateOf("") }
     val saved = drink.customDrink != null
+    // A custom amount is checked as millilitres (one entry holds up to 5,000); a quick size is always fine.
+    val customProblem = if (custom) com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(
+        text.replace(',', '.').toDoubleOrNull()?.let { v -> if (v <= 0.0) 0.0 else DrinkSizes.toMl(unit, v) }, isDrink = true,
+    ) else null
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = IntakeSpacing.ScreenGutter).padding(bottom = 16.dp),
@@ -542,6 +546,8 @@ private fun DrinkSheet(
                         text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }?.let { ml = DrinkSizes.toMl(unit, it) }
                     },
                     label = { Text("Amount (${unit.label})") },
+                    isError = customProblem != null && text.isNotEmpty(),
+                    supportingText = { if (customProblem != null && text.isNotEmpty()) Text(customProblem) },
                     singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = IntakeShape.Field,
@@ -560,7 +566,7 @@ private fun DrinkSheet(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 com.zeroindex.intake.ui.components.SoftButton(onClick = { onCustomise(drink.id) }, modifier = Modifier.weight(1f)) { Text(if (saved) "Edit" else "Customise") }
-                Button(onClick = { onLog(ml) }, enabled = ml > 0, modifier = Modifier.weight(1f).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Log") }
+                Button(onClick = { onLog(ml) }, enabled = ml > 0 && customProblem == null, modifier = Modifier.weight(1f).heightIn(min = IntakeSpacing.TouchTarget)) { Text("Log") }
             }
             if (saved || drink.source == com.zeroindex.intake.domain.model.FoodSource.MANUAL) {
                 com.zeroindex.intake.ui.components.GhostButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) { Text("Delete this drink", color = MaterialTheme.intake.bad) }

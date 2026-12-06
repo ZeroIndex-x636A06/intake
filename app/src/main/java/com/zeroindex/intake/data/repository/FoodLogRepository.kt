@@ -225,6 +225,8 @@ class FoodLogRepository @Inject constructor(
 
     /** Rescales an entry to a new gram amount, proportionally to what was logged. */
     suspend fun updateQuantity(log: FoodLogEntity, newGrams: Double) {
+        // The screens already stop these; this keeps a slipped value (0, 99999999 g) out of the log whatever calls in.
+        if (!com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsValid(newGrams)) return
         val oldGrams = log.quantityGrams
         val factor = if (oldGrams != null && oldGrams > 0) newGrams / oldGrams else 1.0
         foodLogDao.upsert(
