@@ -244,7 +244,9 @@ class PhotoEstimateViewModel @Inject constructor(
         viewModelScope.launch { save(r, slot, at, unit, onDone, note) }
     }
 
-    private suspend fun save(r: PhotoStage.Review, slot: MealSlot, at: Long, unit: PortionUnit, onDone: () -> Unit, overrideNote: String? = null) {
+    private suspend fun save(r: PhotoStage.Review, slot: MealSlot, requestedAt: Long, unit: PortionUnit, onDone: () -> Unit, overrideNote: String? = null) {
+        // Stamped when confirmed for today; a backdated day keeps its noon.
+        val at = com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, clock.nowMillis(), clock.zone())
         tracker.log(
             shown = r.shown,
             originals = r.result.lines.mapIndexed { i, l -> i to l }.toMap(),

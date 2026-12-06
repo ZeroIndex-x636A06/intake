@@ -113,7 +113,7 @@ class FoodDetailViewModel @Inject constructor(
             needsConfirm.value = false
             // "Log it anyway" on a flagged food: the entry keeps "Logged despite: ..." (nothing is cleared).
             val overrideNote = if (scan.hasAnything && confirmed) com.zeroindex.intake.domain.allergen.AllergenOverride.noteFor(scan) else null
-            val at = if (atMillis > 0) atMillis else clock.nowMillis()
+            val at = com.zeroindex.intake.domain.log.LogMoment.resolve(atMillis, clock.nowMillis(), clock.zone())
             val slot = slotName?.let { n -> MealSlot.entries.firstOrNull { it.name == n } }
                 ?: if (food.drinkCategory != null) MealSlot.DRINKS
                 else TemplateLink.slotFor(java.time.Instant.ofEpochMilli(at).atZone(clock.zone()).toLocalTime())

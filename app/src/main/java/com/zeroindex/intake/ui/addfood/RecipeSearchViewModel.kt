@@ -68,6 +68,7 @@ class RecipeSearchViewModel @Inject constructor(
     private val estimator: com.zeroindex.intake.data.recipe.RecipeNutritionEstimator,
     private val foodLog: FoodLogRepository,
     private val messages: AppMessages,
+    private val clock: com.zeroindex.intake.domain.time.Clock,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -191,7 +192,9 @@ class RecipeSearchViewModel @Inject constructor(
 
     fun dismissPending() { _pending.value = null }
 
-    private suspend fun logNow(recipe: RecipeEntity, slot: MealSlot, at: Long, overrideNote: String? = null) {
+    private suspend fun logNow(recipe: RecipeEntity, slot: MealSlot, requestedAt: Long, overrideNote: String? = null) {
+        // Stamped when confirmed for today; a backdated day keeps its noon.
+        val at = com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, clock.nowMillis(), clock.zone())
         val logged = logger.logServings(recipe, slot, estimate = estimateTotalsFor(recipe), servings = 1.0, at = at) ?: return
         val entry = if (overrideNote != null) foodLog.markOverridden(logged, overrideNote) else logged
         messages.post(AppMessage("Logged ${recipe.name} to ${slot.label}", "Undo", logConfirmation = true) { foodLog.softDelete(entry.id) })

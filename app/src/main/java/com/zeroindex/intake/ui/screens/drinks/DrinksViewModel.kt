@@ -406,7 +406,7 @@ class DrinksViewModel @Inject constructor(
 
     private suspend fun write(food: FoodEntity, ml: Double, overrideNote: String? = null) {
         val token = com.zeroindex.intake.domain.log.LogUndoToken()
-        val logged = drinks.log(food, ml, at = if (loggedAtMillis > 0) loggedAtMillis else clock.nowMillis(), slot = mealSlot)
+        val logged = drinks.log(food, ml, at = com.zeroindex.intake.domain.log.LogMoment.resolve(loggedAtMillis, clock.nowMillis(), clock.zone()), slot = mealSlot)
         token.complete(com.zeroindex.intake.domain.log.LogUndoTarget.drink(logged.hydration.id, logged.foodLog?.id))
         if (overrideNote != null) logged.foodLog?.let { foodLog.markOverridden(it, overrideNote) }
         messages.post(

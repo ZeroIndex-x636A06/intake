@@ -65,6 +65,7 @@ class MealTemplatesViewModel @Inject constructor(
     private val repository: MealTemplateRepository,
     private val allergens: com.zeroindex.intake.data.repository.AllergenRepository,
     private val messages: AppMessages,
+    private val clock: com.zeroindex.intake.domain.time.Clock,
 ) : ViewModel() {
 
     val templates: StateFlow<List<TemplateSummary>> =
@@ -169,20 +170,22 @@ class MealTemplatesViewModel @Inject constructor(
             _state.update { it.copy(pending = PendingTemplateLog(t, slot, check, at)) }
             return@launch
         }
-        logChecked(t, slot, confirmed = false, at = at)
+        logChecked(t, slot, confirmed = false, requestedAt = at)
     }
 
     /** "Log it anyway": logs every food and keeps "Logged despite: ..." on each flagged entry. */
     fun confirmPending() = viewModelScope.launch {
         val p = _state.value.pending ?: return@launch
         _state.update { it.copy(pending = null) }
-        logChecked(p.summary, p.slot, confirmed = true, at = p.at)
+        logChecked(p.summary, p.slot, confirmed = true, requestedAt = p.at)
     }
 
     fun dismissPending() = _state.update { it.copy(pending = null) }
 
     /** Logs the template and reports it as a snackbar with Undo, the same as a single food log. */
-    private suspend fun logChecked(t: TemplateSummary, slot: MealSlot, confirmed: Boolean, at: Long = 0L) {
+    private suspend fun logChecked(t: TemplateSummary, slot: MealSlot, confirmed: Boolean, requestedAt: Long = 0L) {
+        // Stamped when confirmed for today; a backdated day keeps its noon.
+        val at = if (requestedAt > 0) com.zeroindex.intake.domain.log.LogMoment.resolve(requestedAt, clock.nowMillis(), clock.zone()) else 0L
         val result = if (at > 0) {
             repository.log(t.template.id, slot, at = at, allergenOverride = confirmed, noteDespite = confirmed)
         } else {
