@@ -303,7 +303,11 @@ fun RecipeEditorScreen(
             ) { Text("Add ingredients") }
         }
 
-        MacroSummary(macros, servings, state.carried)
+        // With servings not valid there is no per-serving figure; the card says so rather than dividing by a stale count.
+        if (servingsProblem == null) MacroSummary(macros, servings, state.carried) else IntakeCard {
+            Text("Per serving", style = MaterialTheme.typography.titleMedium)
+            Text(com.zeroindex.intake.domain.nutrition.MacroFormat.PLACEHOLDER, style = MaterialTheme.typography.bodyMedium)
+        }
         AllergenChips(state.scan, ingredientLineCount = state.ingredients.size, readLineCount = state.ingredients.count { it.allergenTags.isNotBlank() })
 
         OutlinedTextField(
