@@ -7,6 +7,7 @@ import com.zeroindex.intake.domain.units.KcalFormat
 import com.zeroindex.intake.domain.units.format
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -313,12 +314,18 @@ fun YouScreen(
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.RowGap), modifier = Modifier.fillMaxWidth()) {
                         state.recentDays.forEach { d ->
-                            Box(Modifier.weight(1f).aspectRatio(0.82f).clip(IntakeShape.InnerCard)) {
+                            Box(
+                                Modifier.weight(1f).aspectRatio(0.82f).clip(IntakeShape.InnerCard)
+                                    .clickable(onClickLabel = "Open progress photos", onClick = onOpenPhotos),
+                            ) {
                                 PhotoImage(d.cover?.let(viewModel::fileOf), Modifier.matchParentSize(), targetPx = 400)
                                 Text(
                                     DateText.medium(LocalDate.ofEpochDay(d.epochDay)),
                                     style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White,
-                                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                                    // A dark scrim, so the white date reads over a pale photo.
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
                         }
