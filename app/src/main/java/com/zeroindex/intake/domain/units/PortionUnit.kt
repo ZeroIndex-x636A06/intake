@@ -30,6 +30,12 @@ enum class PortionUnit(val label: String, private val gramsPerUnit: Double) {
         OUNCES -> String.format(Locale.US, "%.1f", fromGrams(grams))
     }
 
+    /** The number as an edit field shows it: grams to a tenth only when they are not whole ("99.5", "100"), ounces to a tenth. */
+    fun editNumber(grams: Double): String = when (this) {
+        GRAMS -> if (kotlin.math.abs(grams - grams.roundToInt()) < 0.05) grams.roundToInt().toString() else String.format(Locale.US, "%.1f", grams)
+        OUNCES -> String.format(Locale.US, "%.1f", fromGrams(grams))
+    }
+
     /** "150-190 g" for a range, collapsing to one value when the ends round alike. */
     fun formatRange(lowGrams: Double, highGrams: Double): String {
         val lo = number(lowGrams)

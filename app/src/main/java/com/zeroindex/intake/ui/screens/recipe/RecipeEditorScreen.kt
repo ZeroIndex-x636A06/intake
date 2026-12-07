@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -353,6 +354,7 @@ fun RecipeEditorScreen(
             onDismiss = { adding = false; sheetFor = null },
             onSave = { viewModel.upsertIngredient(it); adding = false; sheetFor = null },
             onPasteLines = { text, group -> viewModel.addLines(text, group); adding = false; sheetFor = null },
+            volume = volumeUnit,
         )
     }
 }
@@ -412,7 +414,7 @@ internal fun MacroSummary(
             if (!macros.isComplete) {
                 SandNote(
                     "Incomplete. Not counted: ${macros.missing.take(8).joinToString()}${if (macros.missing.size > 8) "…" else ""}. " +
-                        "The total above is lower than the real dish until these have grams and macros; the recipe page adds an estimate for them.",
+                        "The total above is lower than the real dish until these have grams and macros per 100 g.",
                 )
             }
         }
@@ -455,12 +457,14 @@ private fun IngredientSheet(
     onDismiss: () -> Unit,
     onSave: (IngredientDraft) -> Unit,
     onPasteLines: (String, String?) -> Unit,
+    volume: com.zeroindex.intake.domain.units.VolumeUnit,
 ) {
     var tab by remember { mutableIntStateOf(if (initial != null && initial.foodId == null) 1 else 0) }
     // One group for whatever this sheet adds or saves; blank is no group.
     var group by remember { mutableStateOf(initial?.group.orEmpty()) }
     val groupOrNull = group.trim().takeIf { it.isNotEmpty() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    // The sheet is as tall as the screen allows; the status bar padding keeps its top edge below the clock and icons.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), modifier = Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
             Text(if (initial == null) "Add ingredients" else "Edit ingredient", style = MaterialTheme.typography.titleMedium)
             // Scrollable, so "From my foods" is never cut to "From my" on a narrow sheet.
@@ -477,7 +481,7 @@ private fun IngredientSheet(
             )
             Spacer(Modifier.height(6.dp))
             when (tab) {
-                0 -> PickFood(initial, newKey, search) { onSave(it.copy(group = groupOrNull)) }
+                0 -> PickFood(initial, newKey, search, volume) { onSave(it.copy(group = groupOrNull)) }
                 1 -> TypedIngredient(initial, newKey) { onSave(it.copy(group = groupOrNull)) }
                 else -> {
                     var text by remember { mutableStateOf("") }
@@ -529,7 +533,7 @@ private fun AmountInput(
 }
 
 @Composable
-private fun PickFood(initial: IngredientDraft?, newKey: () -> String, search: suspend (String) -> List<FoodEntity>, onSave: (IngredientDraft) -> Unit) {
+private fun PickFood(initial: IngredientDraft?, newKey: () -> String, search: suspend (String) -> List<FoodEntity>, volume: com.zeroindex.intake.domain.units.VolumeUnit, onSave: (IngredientDraft) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<FoodEntity>>(emptyList()) }
     var chosen by remember { mutableStateOf<FoodEntity?>(null) }
@@ -545,8 +549,14 @@ private fun PickFood(initial: IngredientDraft?, newKey: () -> String, search: su
     results.take(12).forEach { f ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable {
+                val chosenBefore = chosen
                 chosen = f
-                if (amountText.isBlank()) { unit = MeasureUnit.GRAM; amountText = f.servingSizeGrams.roundToInt().toString() }
+                if (amountText.isBlank() || (chosenBefore?.id != f.id && initial == null)) {
+                    // A drink is asked in the volume unit (about a cup); a food in grams, its serving.
+                    val start = com.zeroindex.intake.domain.recipe.DrinkAmountDefault.start(f.drinkCategory != null, f.servingSizeGrams, volume)
+                    unit = start.unit
+                    amountText = MeasureConverter.number(start.amount)
+                }
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -133,7 +133,7 @@ fun DrinksScreen(
     val listState = rememberLazyListState()
 
     val selected = state.selected
-    val sizes = remember(unit, state.presets) { DrinkSizes.buttons(unit, state.presets.map { DrinkSize(unit.format(it.volumeMl), it.volumeMl) }) }
+    val sizes = remember(unit, state.presets) { DrinkSizes.buttons(unit, state.presets.map { DrinkSize(DrinkSizes.presetLabel(it.name, unit.format(it.volumeMl)), it.volumeMl) }) }
     val is24 = rememberIs24Hour()
     val cat = state.category
 

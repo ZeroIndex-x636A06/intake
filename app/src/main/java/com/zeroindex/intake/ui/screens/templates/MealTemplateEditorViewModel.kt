@@ -60,6 +60,9 @@ data class EditorItem(
     val proteinListed: Boolean,
     val isRecipe: Boolean,
     val amountText: String,
+    /** The grams the line was saved with and the text shown for them: untouched, the line counts the stored grams, not the text. */
+    val storedGrams: Double? = null,
+    val shownText: String = amountText,
 )
 
 /** The picker: Recent and All saved (filtered by the typed words), then the offline USDA hits for them. */
@@ -252,7 +255,8 @@ class MealTemplateEditorViewModel @Inject constructor(
             proteinPer100g = food.proteinPer100g,
             proteinListed = line.proteinListed,
             isRecipe = recipe,
-            amountText = if (recipe) RecipeFood.servingsText(grams) else p.number(grams),
+            amountText = if (recipe) RecipeFood.servingsText(grams) else p.editNumber(grams),
+            storedGrams = grams,
         )
     }
 
@@ -287,7 +291,9 @@ class MealTemplateEditorViewModel @Inject constructor(
     }
 
     private fun gramsOf(item: EditorItem, p: PortionUnit): Double? =
-        if (item.isRecipe) {
+        if (item.storedGrams != null && item.amountText == item.shownText) {
+            item.storedGrams
+        } else if (item.isRecipe) {
             item.amountText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let(RecipeFood::gramsForServings)
         } else {
             p.parseToGrams(item.amountText)

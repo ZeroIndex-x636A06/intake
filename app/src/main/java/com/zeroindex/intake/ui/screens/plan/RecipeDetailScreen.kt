@@ -281,6 +281,8 @@ fun RecipeDetailScreen(
                     }
                 } else {
                     var seenFirst = false
+                    val uncounted = com.zeroindex.intake.domain.recipe.UncountedLines.indexes(ingredients.map { it.counted != null })
+                    val uncountedKeys = ingredients.filterIndexed { i, _ -> i in uncounted }.map { it.key }.toSet()
                     IngredientSections.of(ingredients) { it.group }.forEach { section ->
                         section.label?.let {
                             Text(
@@ -296,8 +298,16 @@ fun RecipeDetailScreen(
                             } else {
                                 Modifier
                             }
-                            IngredientLine(line, highlight && line.tag != null, mod)
+                            IngredientLine(line, highlight && line.tag != null, mod, notCounted = line.key in uncountedKeys)
                         }
+                    }
+                    if (uncountedKeys.isNotEmpty()) {
+                        Text(
+                            com.zeroindex.intake.domain.recipe.UncountedLines.note(ingredients.filter { it.key in uncountedKeys }.map { it.text }),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
                     }
                 }
             }
@@ -423,8 +433,8 @@ internal fun ingredientTaggedText(lineText: String, tag: LineAllergenTag?): andr
 
 /** "heavy whipping cream · contains dairy": the line, then a small tag when the allergen engine flagged it. */
 @Composable
-private fun IngredientLine(line: IngredientView, highlighted: Boolean, modifier: Modifier = Modifier) {
-    val text = ingredientTaggedText(line.text, line.tag)
+private fun IngredientLine(line: IngredientView, highlighted: Boolean, modifier: Modifier = Modifier, notCounted: Boolean = false) {
+    val text = ingredientTaggedText(line.text + if (notCounted) " · not counted" else "", line.tag)
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,

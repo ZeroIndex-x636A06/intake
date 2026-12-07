@@ -773,7 +773,11 @@ class AddFoodViewModel @Inject constructor(
         val amount = if (food.drinkCategory != null) {
             com.zeroindex.intake.domain.drinks.DrinkSizes.defaultMl(uiState.value.lastDrinkMl[food.id], food.servingSizeGrams, 1.0)
         } else food.servingSizeGrams.coerceAtLeast(1.0)
-        requestLogFood(food, amount.coerceAtLeast(1.0), slot, at, timeChosen) { }.invokeOnCompletion { quickInFlight.remove(food.id) }
+        requestLogFood(food, amount.coerceAtLeast(1.0), slot, at, timeChosen) { }.invokeOnCompletion {
+            // The repeat window restarts when the write ends, then the in-flight mark goes.
+            quickTapGuard.finished(food.id, System.currentTimeMillis())
+            quickInFlight.remove(food.id)
+        }
     }
 
     private val quickInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()

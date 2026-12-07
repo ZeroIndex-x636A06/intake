@@ -40,4 +40,12 @@ class PortionUnitTest {
         val oz = PortionUnit.OUNCES.fromGrams(grams)
         assertThat(PortionUnit.OUNCES.toGrams(oz)).isWithin(1e-9).of(grams)
     }
+
+    @Test
+    fun `an edit field shows 99 point 5 grams as it is and whole grams without a decimal`() {
+        assertThat(PortionUnit.GRAMS.editNumber(99.5)).isEqualTo("99.5")
+        assertThat(PortionUnit.GRAMS.editNumber(100.0)).isEqualTo("100")
+        assertThat(PortionUnit.GRAMS.editNumber(100.02)).isEqualTo("100")
+        assertThat(PortionUnit.OUNCES.editNumber(113.4)).isEqualTo("4.0")
+    }
 }
