@@ -30,6 +30,10 @@ object DrinkSizes {
         )
     }
 
+    /** A saved quick size's button text, named as in Settings ("Shaker 24 fl oz"); a blank name leaves just the amount. */
+    fun presetLabel(name: String, formattedVolume: String): String =
+        if (name.isBlank()) formattedVolume else "${name.trim()} $formattedVolume"
+
     /** The defaults plus any saved quick size whose volume is not already there (within 2 ml), smallest first. */
     fun buttons(unit: VolumeUnit, saved: List<DrinkSize>): List<DrinkSize> {
         val out = defaults(unit).toMutableList()
