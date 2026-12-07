@@ -450,7 +450,7 @@ fun IntakeNavHost(
                         onOpenTrainingStats = { navController.navigate(Route.TrainingStats) },
                         onOpenCheckIn = { navController.navigate(Route.WeeklyCheckIn) },
                         onOpenPhotos = { navController.navigate(Route.ProgressPhotos) },
-                        onOpenMetric = { navController.navigate(Route.MetricDetail(it.routeKey)) },
+                        onOpenMetricIn = { metric, range -> navController.navigate(Route.MetricDetail(metric.routeKey, range.name)) },
                     )
                 }
             }

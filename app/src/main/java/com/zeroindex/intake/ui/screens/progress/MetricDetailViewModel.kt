@@ -79,7 +79,14 @@ class MetricDetailViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val metric = MutableStateFlow(InsightMetric.fromKey(savedStateHandle.toRoute<Route.MetricDetail>().metric))
-    private val requestedRange = MutableStateFlow(HistoryRange.MONTH)
+    private val requestedRange = MutableStateFlow(
+        // Opens on the Insights range it was reached from; a range with too little data still falls back to the longest that has some.
+        when (savedStateHandle.toRoute<Route.MetricDetail>().range?.let { r -> ProgressRange.entries.firstOrNull { it.name == r } }) {
+            ProgressRange.THREE_MONTHS, ProgressRange.SIX_MONTHS -> HistoryRange.THREE_MONTHS
+            ProgressRange.YEAR, ProgressRange.ALL -> HistoryRange.YEAR
+            else -> HistoryRange.MONTH
+        },
+    )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<MetricDetailUiState> = metric

@@ -150,7 +150,7 @@ internal fun SetRowsBlock(
                 reps = repsText,
                 unitLabel = unit.label,
                 weightPlaceholder = if (bodyweight) SetRowText.BODYWEIGHT else null,
-                canLog = repsText.toIntOrNull() != null &&
+                canLog = NumberInput.parseWhole(repsText) != null &&
                     (weightText.toDoubleOrNull() != null || (bodyweight && weightText.isBlank())),
                 displayWeight = { kg -> SetRowText.load(kg, bodyweight, unit) },
                 flash = flashed[row.index] ?: 0,
@@ -164,7 +164,7 @@ internal fun SetRowsBlock(
                 onRepsChange = { next -> edits[row.index] = weightText to next },
                 onLog = {
                     val w = (weightText.toDoubleOrNull() ?: if (bodyweight && weightText.isBlank()) 0.0 else null)
-                    val r = repsText.toIntOrNull()
+                    val r = NumberInput.parseWhole(repsText)
                     if (w != null && r != null) {
                         onLogSet(
                             row.index,
@@ -397,13 +397,13 @@ private fun NumberCell(
     decimal: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
-    var separatorRefused by remember { mutableStateOf(false) }
+    val wholeError = !decimal && NumberInput.wholeError(value)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     if (caption != null) Eyebrow(caption)
     Surface(
         color = MaterialTheme.intake.soft,
         shape = IntakeShape.ExtraSmall,
-        border = if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (wholeError) BorderStroke(2.dp, MaterialTheme.colorScheme.error) else if (focused) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp).height(48.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -421,9 +421,7 @@ private fun NumberCell(
                     if (decimal) {
                         onValueChange(NumberInput.decimal(value, next, 7))
                     } else {
-                        val edit = NumberInput.whole(value, next, 4)
-                        separatorRefused = edit.separatorRefused
-                        onValueChange(edit.text)
+                        onValueChange(NumberInput.wholeEdit(value, next, 4))
                     }
                 },
                 singleLine = true,
@@ -433,12 +431,12 @@ private fun NumberCell(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
-                    .onFocusChanged { focused = it.isFocused; if (!it.isFocused) separatorRefused = false }
+                    .onFocusChanged { focused = it.isFocused }
                     .semantics { contentDescription = label },
             )
         }
     }
-    if (separatorRefused) {
+    if (wholeError) {
         Text(
             NumberInput.WHOLE_REPS_HINT,
             style = MaterialTheme.typography.labelSmall,

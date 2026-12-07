@@ -80,8 +80,8 @@ private fun OneRepMaxAndPercentages(s: AppSettings, unit: WeightUnit) {
     var weight by rememberSaveable { mutableStateOf("") }
     var reps by rememberSaveable { mutableStateOf("") }
     var known by rememberSaveable { mutableStateOf("") }
-    var repsSeparator by remember { mutableStateOf(false) }
-    val repsInt = reps.trim().toIntOrNull()
+    val repsInt = NumberInput.parseWhole(reps.trim())
+    val repsSeparator = NumberInput.wholeError(reps)
     val estimateKg = TrainingCalculators.estimate(parse(weight)?.let(unit::toKg), repsInt)
     val knownKg = parse(known)?.takeIf { it > 0 }?.let(unit::toKg)
     val baseKg = knownKg ?: estimateKg
@@ -91,7 +91,7 @@ private fun OneRepMaxAndPercentages(s: AppSettings, unit: WeightUnit) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             LabeledField("Weight lifted (${unit.label})", weight, { weight = NumberInput.decimal(weight, it, 9) }, Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
             LabeledField(
-                "Reps", reps, { v -> val e = NumberInput.whole(reps, v, 2); reps = e.text; repsSeparator = e.separatorRefused }, Modifier.weight(1f),
+                "Reps", reps, { v -> reps = NumberInput.wholeEdit(reps, v, 2) }, Modifier.weight(1f),
                 keyboardType = KeyboardType.Number, isError = repsSeparator, supporting = if (repsSeparator) NumberInput.WHOLE_REPS_HINT else null,
             )
         }

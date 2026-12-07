@@ -451,7 +451,7 @@ private fun EditSetDialog(
 ) {
     var weight by remember(row.setId) { mutableStateOf(SetEdit.weightText(row.weightKg, unit)) }
     var reps by remember(row.setId) { mutableStateOf(row.reps.toString()) }
-    var repsSeparator by remember(row.setId) { mutableStateOf(false) }
+    val repsSeparator = NumberInput.wholeError(reps)
     var done by remember(row.setId) { mutableStateOf(true) }
     val valid = SetEdit.parse(weight, reps, unit) != null
     AlertDialog(
@@ -469,7 +469,7 @@ private fun EditSetDialog(
                 )
                 OutlinedTextField(
                     value = reps,
-                    onValueChange = { v -> val e = NumberInput.whole(reps, v, 3); reps = e.text; repsSeparator = e.separatorRefused },
+                    onValueChange = { v -> reps = NumberInput.wholeEdit(reps, v, 3) },
                     label = { Text("Reps") },
                     isError = repsSeparator,
                     supportingText = if (repsSeparator) ({ Text(NumberInput.WHOLE_REPS_HINT) }) else null,
@@ -638,7 +638,7 @@ private fun AddSetDialog(
 ) {
     var weight by remember(exerciseName) { mutableStateOf(if (initialWeightKg > 0) SetEdit.weightText(initialWeightKg, unit) else "") }
     var reps by remember(exerciseName) { mutableStateOf(initialReps?.toString().orEmpty()) }
-    var repsSeparator by remember(exerciseName) { mutableStateOf(false) }
+    val repsSeparator = NumberInput.wholeError(reps)
     val valid = SetEdit.parse(weight, reps, unit) != null
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -655,7 +655,7 @@ private fun AddSetDialog(
                 )
                 OutlinedTextField(
                     value = reps,
-                    onValueChange = { v -> val e = NumberInput.whole(reps, v, 3); reps = e.text; repsSeparator = e.separatorRefused },
+                    onValueChange = { v -> reps = NumberInput.wholeEdit(reps, v, 3) },
                     label = { Text("Reps") },
                     isError = repsSeparator,
                     supportingText = if (repsSeparator) ({ Text(NumberInput.WHOLE_REPS_HINT) }) else null,
