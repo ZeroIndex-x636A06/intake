@@ -25,6 +25,22 @@ object NumberInput {
     fun integer(previous: String, next: String, maxLength: Int = DEFAULT_MAX_LENGTH): String =
         if (next.length <= maxLength && INTEGER.matches(next)) next else previous
 
+    /** The result of an edit to a whole-number field: the text to keep, and whether a decimal separator was refused. */
+    data class WholeEdit(val text: String, val separatorRefused: Boolean)
+
+    /** Short line a field shows after a separator was refused. */
+    const val WHOLE_REPS_HINT = "Whole reps only"
+
+    /**
+     * [integer] that also says when the edit was refused because it added a "," or "." (so the field can explain itself instead
+     * of looking like the key did nothing; the next digit then does not read as a merged number).
+     */
+    fun whole(previous: String, next: String, maxLength: Int = DEFAULT_MAX_LENGTH): WholeEdit {
+        val kept = integer(previous, next, maxLength)
+        val refused = kept == previous && next != previous && next.length <= maxLength && DECIMAL.matches(next) && next.any { it == '.' || it == ',' }
+        return WholeEdit(kept, refused)
+    }
+
     /** [text] as a number, or null when blank, not a plain number, or not finite. "1,5" and "1.5" are both 1.5. */
     fun parse(text: String): Double? {
         val t = text.trim()

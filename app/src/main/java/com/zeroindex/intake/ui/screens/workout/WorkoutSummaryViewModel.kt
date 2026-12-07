@@ -287,6 +287,15 @@ class WorkoutSummaryViewModel @Inject constructor(
     fun saveNotes(then: () -> Unit) = viewModelScope.launch {
         val s = _state.value
         val session = s.session
+        if (session != null && !s.loading && com.zeroindex.intake.domain.training.EmptyWorkout.discardOnDone(s.exercises.sumOf { it.sets })) {
+            // A workout with no sets is not kept (as an empty live workout is not): it goes the way of Delete, with Undo.
+            val deletedAt = repository.discardSession(sessionId)
+            then()
+            messages.post(
+                com.zeroindex.intake.ui.AppMessage("Empty workout not kept", "Undo") { repository.restoreDiscardedSession(sessionId, deletedAt) },
+            )
+            return@launch
+        }
         if (session != null && s.notes.trim() != session.notes.orEmpty().trim()) {
             repository.saveSessions(listOf(session.copy(notes = s.notes.trim().ifBlank { null }, updatedAt = clock.nowMillis())))
         }

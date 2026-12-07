@@ -159,13 +159,14 @@ class MetricDetailViewModel @Inject constructor(
     /** Soft-deletes a weigh-in and offers Undo. */
     fun deleteWeighIn(id: String) = viewModelScope.launch {
         bodyRepository.softDelete(id)
-        refreshTargets()
+        // Post at once: recalculating the targets can take seconds on a slow phone, and the Undo window must not be spent on it.
         messages.post(
             com.zeroindex.intake.ui.AppMessage("Weigh-in deleted", "Undo") {
                 bodyRepository.restore(id)
                 refreshTargets()
             },
         )
+        refreshTargets()
     }
 
     private suspend fun refreshTargets() {

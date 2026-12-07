@@ -170,6 +170,13 @@ class TrainHomeViewModel @Inject constructor(
         s?.let { RunningWorkout(it.id, it.programDayId?.let { d -> repository.dayName(d) } ?: "Workout", it.startedAt) }
     }
 
+    /**
+     * The running workout as the database says now. Unlike [state] (which keeps its last value while nobody watches), this
+     * drops back to null once unwatched, so a card for a workout that finished or was deleted meanwhile never shows on return.
+     */
+    val runningNow: StateFlow<String?> = running.mapLatest { it?.sessionId }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
+
     private val volume: Flow<Triple<List<RegionVolume>, List<MuscleVolume>, WeightUnit>> = settingsRepository.settings.flatMapLatest { app ->
         val range = WeeklyVolume.weekRange(clock.nowMillis(), clock.zone())
         val targets = WeeklySets.parse(app.weeklySetsCsv).mapKeys { (k, _) -> BodyRegion.valueOf(k.name) }
