@@ -20,8 +20,9 @@ class RecipeNutritionEstimator @Inject constructor(private val refs: FoodRefRepo
         lines: List<String>,
         servings: Int,
         overrides: Map<Int, ReferenceFood> = emptyMap(),
+        skip: Set<Int> = emptySet(),
     ): RecipeEstimate =
-        IngredientEstimator.estimate(lines, servings, { q -> refs.search(q, limit = 30).map(::toReference) }, overrides)
+        IngredientEstimator.estimate(lines, servings, { q -> refs.search(q, limit = 30).map(::toReference) }, overrides, skip)
 
     /** The estimate for a saved recipe's lines: lines the recipe counts use their own figures (see [EstimateInputs]). */
     suspend fun estimateView(
@@ -30,7 +31,7 @@ class RecipeNutritionEstimator @Inject constructor(private val refs: FoodRefRepo
         picks: Map<Int, ReferenceFood> = emptyMap(),
     ): RecipeEstimate {
         val inputs = com.zeroindex.intake.domain.recipe.EstimateInputs.build(ingredients.map { it.estimateItem }, picks)
-        return estimate(inputs.lines, servings, inputs.overrides)
+        return estimate(inputs.lines, servings, inputs.overrides, inputs.skip)
     }
 
     private fun toReference(f: RefFood) = ReferenceFood(

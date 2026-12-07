@@ -79,8 +79,13 @@ object IngredientEstimator {
         servings: Int,
         lookup: suspend (query: String) -> List<ReferenceFood>,
         overrides: Map<Int, ReferenceFood> = emptyMap(),
+        /** Lines that are left out whatever their words match: they count 0 and are listed as not counted (see [EstimateInputs]). */
+        skip: Set<Int> = emptySet(),
     ): RecipeEstimate {
-        val results = lines.mapIndexed { i, raw -> estimateLine(raw, lookup, overrides[i]) }
+        val results = lines.mapIndexed { i, raw ->
+            if (i in skip && overrides[i] == null) EstimatedLine(raw.trim(), null, null, EstimateInputs.NO_MACROS_REASON)
+            else estimateLine(raw, lookup, overrides[i])
+        }
         val counted = results.filter { it.counted }
         val n = servings.coerceAtLeast(1).toDouble()
         val per = if (counted.isEmpty()) null else {
@@ -257,7 +262,10 @@ data class EstimateItem(
  * editor's total for those lines whatever unit the amount was shown in; only the lines the recipe cannot count are estimated.
  */
 object EstimateInputs {
-    class Inputs(val lines: List<String>, val overrides: Map<Int, ReferenceFood>)
+    const val NO_MACROS_REASON = "no grams or macros per 100 g"
+
+    /** [skip] are the text-only lines of a recipe that counts other lines itself: they add nothing, as in the editor. */
+    class Inputs(val lines: List<String>, val overrides: Map<Int, ReferenceFood>, val skip: Set<Int> = emptySet())
 
     fun build(items: List<EstimateItem>, picks: Map<Int, ReferenceFood> = emptyMap()): Inputs {
         val lines = ArrayList<String>(items.size)
@@ -272,7 +280,12 @@ object EstimateInputs {
                 lines += item.text
             }
         }
+        // One rule everywhere: when the recipe counts any line itself, a line without grams and macros contributes nothing
+        // (the editor's total), and is never name-matched against the USDA list. A recipe with no counted line at all
+        // (an imported page, text only) is estimated from its words as before.
+        val anyCounted = overrides.isNotEmpty()
+        val skip = if (anyCounted) items.indices.filter { it !in overrides }.toSet() else emptySet()
         overrides.putAll(picks)
-        return Inputs(lines, overrides)
+        return Inputs(lines, overrides, skip - picks.keys)
     }
 }

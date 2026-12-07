@@ -137,7 +137,7 @@ class CookModeViewModel @Inject constructor(
         viewModelScope.launch {
             val scan = logger.scan(recipe)
             if (scan.hasAnything) {
-                _pending.value = PendingRecipeLog(recipe.id, recipe.name, scan, recipe.ingredientsText.takeIf { it.isNotBlank() })
+                _pending.value = PendingRecipeLog(recipe.id, recipe.name, scan, logger.evidenceText(recipe))
             } else if (logNow(recipe, slot)) {
                 onLogged()
             }

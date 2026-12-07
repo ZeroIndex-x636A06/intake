@@ -175,7 +175,7 @@ class RecipeSearchViewModel @Inject constructor(
         val recipe = recipeDao.findById(row.recipe.id) ?: return@launch
         val scan = scanOf(recipe)
         if (scan.hasAnything) {
-            _pending.value = PendingRecipeLog(recipe.id, recipe.name, scan, recipe.ingredientsText.takeIf { it.isNotBlank() })
+            _pending.value = PendingRecipeLog(recipe.id, recipe.name, scan, logger.evidenceText(recipe))
         } else {
             logNow(recipe, slot, at, timeChosen)
         }
