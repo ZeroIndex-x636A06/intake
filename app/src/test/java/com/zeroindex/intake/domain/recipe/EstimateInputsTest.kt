@@ -37,15 +37,14 @@ class EstimateInputsTest {
         for ((amount, unit) in listOf(8.0 to MeasureUnit.FLUID_OUNCE, 240.0 to MeasureUnit.MILLILITRE, 240.0 to MeasureUnit.GRAM)) {
             val milk = milk(amount, unit)
             val editor = RecipeEditing.macros(listOf(milk, oats), 4)
-            // The editor leaves the plain-text oats out; the estimate adds them to the milk it counts itself.
+            // One rule: the plain-text oats have no grams or macros, so they add nothing here either.
             assertThat(editor.missing).containsExactly(oats.line)
             val inputs = EstimateInputs.build(listOf(item(milk), item(oats)))
-            val estimate = IngredientEstimator.estimate(inputs.lines, 4, lookup, inputs.overrides)
-            val milkOnly = IngredientEstimator.estimate(inputs.lines.take(1), 4, lookup, inputs.overrides)
-            assertThat(milkOnly.perServing!!.kcal).isWithin(0.01).of(editor.perServing.kcal)
-            assertThat(milkOnly.perServing!!.protein).isWithin(0.01).of(editor.perServing.protein)
-            // And the line it estimated is on top of that.
-            assertThat(estimate.perServing!!.kcal).isGreaterThan(editor.perServing.kcal)
+            val estimate = IngredientEstimator.estimate(inputs.lines, 4, lookup, inputs.overrides, inputs.skip)
+            assertThat(estimate.perServing!!.kcal).isWithin(0.01).of(editor.perServing.kcal)
+            assertThat(estimate.perServing!!.protein).isWithin(0.01).of(editor.perServing.protein)
+            assertThat(estimate.countedLines).isEqualTo(1)
+            assertThat(estimate.notCountedLines.map { it.line }).containsExactly(oats.line)
             assertThat(estimate.lines[0].food!!.kcal).isEqualTo(61.0)
         }
     }
@@ -66,5 +65,31 @@ class EstimateInputsTest {
         val milk = milk(240.0, MeasureUnit.MILLILITRE)
         val inputs = EstimateInputs.build(listOf(item(milk)), mapOf(0 to wrongMilk))
         assertThat(inputs.overrides[0]).isEqualTo(wrongMilk)
+    }
+
+    @Test
+    fun `a text-only recipe with nothing counted is still estimated from its words`() = runBlocking {
+        val inputs = EstimateInputs.build(listOf(item(oats), item(IngredientDraft(key = "x", name = "Oats", quantityText = "2 cups"))))
+        assertThat(inputs.skip).isEmpty()
+        val estimate = IngredientEstimator.estimate(inputs.lines, 1, lookup, inputs.overrides, inputs.skip)
+        assertThat(estimate.countedLines).isEqualTo(2)
+    }
+
+    @Test
+    fun `the QA45 recipe shows the editor's number with the spice line not counted`() = runBlocking {
+        val milk = milk(8.0, MeasureUnit.FLUID_OUNCE)
+        val spice = IngredientDraft(key = "s", name = "Spice", quantityText = "10 g")
+        val editor = RecipeEditing.macros(listOf(milk, spice), 4)
+        val inputs = EstimateInputs.build(listOf(item(milk), item(spice)))
+        assertThat(inputs.skip).containsExactly(1)
+        // Even a lookup that knows "spice" does not bring the line back.
+        val spiceRef = ReferenceFood(3, "Spices, mixed", 250.0, 10.0, 50.0, 5.0, 0.0, 0.0, 0.0, 0.0)
+        val estimate = IngredientEstimator.estimate(inputs.lines, 4, { if (it.contains("spice", true)) listOf(spiceRef) else listOf(wrongMilk) }, inputs.overrides, inputs.skip)
+        assertThat(estimate.perServing!!.kcal).isWithin(0.01).of(editor.perServing.kcal)
+        assertThat(estimate.countedLines).isEqualTo(1)
+        assertThat(estimate.lines[1].notCounted).isEqualTo(EstimateInputs.NO_MACROS_REASON)
+        // The recipe screen's mark and the footer agree: one line marked, 1 of 2 counted.
+        assertThat(UncountedLines.indexes(listOf(true, false))).containsExactly(1)
+        Unit
     }
 }

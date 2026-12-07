@@ -166,7 +166,7 @@ class RecipeLibraryViewModel @Inject constructor(
         val scan = recipeLogger.scan(recipe)
         if (com.zeroindex.intake.domain.allergen.AllergenLogGate.decide(scan) is com.zeroindex.intake.domain.allergen.AllergenLogGate.Decision.Review) {
             _pendingLog.value = PendingServing(
-                PendingRecipeLog(recipe.id, recipe.name, scan, recipe.ingredientsText.takeIf { it.isNotBlank() }),
+                PendingRecipeLog(recipe.id, recipe.name, scan, recipeLogger.evidenceText(recipe)),
                 recipe, slot, estimate, servings,
             )
         } else if (writeServing(recipe, slot, estimate, servings, overrideNote = null)) {

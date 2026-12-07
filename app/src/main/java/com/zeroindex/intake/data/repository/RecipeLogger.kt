@@ -42,6 +42,16 @@ class RecipeLogger @Inject constructor(
     }
 
     /**
+     * The ingredient text the allergen sheet shows: every line (picked foods and typed lines), not only the typed ones
+     * kept in `ingredientsText`, so a match is shown in the line that produced it.
+     */
+    suspend fun evidenceText(recipe: RecipeEntity): String? {
+        val drafts = runCatching { recipes.load(recipe.id)?.ingredients }.getOrNull()
+        return if (drafts != null) com.zeroindex.intake.domain.recipe.RecipeAllergenEvidence.text(drafts)
+        else recipe.ingredientsText.takeIf { it.isNotBlank() }
+    }
+
+    /**
      * The one allergen chip of a saved recipe, for every surface that lists or opens it (`recipeRowAllergenOf`): the
      * scan above plus how many of its ingredient lines were read from a label or allergen tags.
      */

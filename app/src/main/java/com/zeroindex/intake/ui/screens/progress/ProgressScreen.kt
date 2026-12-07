@@ -305,9 +305,15 @@ private fun RangeSegments(selected: ProgressRange, onSelect: (ProgressRange) -> 
 @Composable
 private fun StatHeader(title: String, caption: String?) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Eyebrow(title, Modifier.weight(1f))
+        // The title is measured first at its full width, so a long range caption can no longer squeeze it into "AVERAG / ES";
+        // the caption takes what is left and ends with an ellipsis if it must.
+        Eyebrow(title)
         if (caption != null) {
-            Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
