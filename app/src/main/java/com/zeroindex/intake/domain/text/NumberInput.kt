@@ -25,21 +25,22 @@ object NumberInput {
     fun integer(previous: String, next: String, maxLength: Int = DEFAULT_MAX_LENGTH): String =
         if (next.length <= maxLength && INTEGER.matches(next)) next else previous
 
-    /** The result of an edit to a whole-number field: the text to keep, and whether a decimal separator was refused. */
-    data class WholeEdit(val text: String, val separatorRefused: Boolean)
-
-    /** Short line a field shows after a separator was refused. */
+    /** Short line a whole-number field (reps) shows while its text has a "," or ".". */
     const val WHOLE_REPS_HINT = "Whole reps only"
 
     /**
-     * [integer] that also says when the edit was refused because it added a "," or "." (so the field can explain itself instead
-     * of looking like the key did nothing; the next digit then does not read as a merged number).
+     * The text a whole-number field (reps) keeps after an edit from [previous] to [next]. Digits with at most one "," or "." are
+     * accepted as typed, so the person sees what they entered ("1,5" stays "1,5", never 15); [wholeError] then flags it and
+     * [parseWhole] reads it as no number at all. Anything else (letters, a minus, a second separator, more than [maxLength] digits) is refused.
      */
-    fun whole(previous: String, next: String, maxLength: Int = DEFAULT_MAX_LENGTH): WholeEdit {
-        val kept = integer(previous, next, maxLength)
-        val refused = kept == previous && next != previous && next.length <= maxLength && DECIMAL.matches(next) && next.any { it == '.' || it == ',' }
-        return WholeEdit(kept, refused)
-    }
+    fun wholeEdit(previous: String, next: String, maxLength: Int = DEFAULT_MAX_LENGTH): String =
+        if (DECIMAL.matches(next) && next.count { it.isDigit() } <= maxLength) next else previous
+
+    /** True when [text] looks like a decimal number ("1,5", "6.5", "5."): a whole-number field must show [WHOLE_REPS_HINT]. */
+    fun wholeError(text: String): Boolean = text.any { it == '.' || it == ',' }
+
+    /** [text] as a whole number, or null when blank, decimal-looking or not only digits. Never "1,5" as 15. */
+    fun parseWhole(text: String): Int? = if (wholeError(text)) null else parseInt(text)
 
     /** [text] as a number, or null when blank, not a plain number, or not finite. "1,5" and "1.5" are both 1.5. */
     fun parse(text: String): Double? {

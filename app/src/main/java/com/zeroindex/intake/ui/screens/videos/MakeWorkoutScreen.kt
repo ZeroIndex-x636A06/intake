@@ -77,6 +77,8 @@ fun MakeWorkoutScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingFor by remember { mutableStateOf<Int?>(null) }
+    // Cards whose Reps box holds a decimal-looking text: nothing can be saved while one does.
+    val badReps = remember { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
 
     if (state.loading) {
         Box(modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -145,6 +147,7 @@ fun MakeWorkoutScreen(
                     onPick = { pickingFor = item.key },
                     onMove = { viewModel.move(item.key, it) },
                     onRemove = { viewModel.remove(item.key) },
+                    onRepsInvalid = { bad -> if (bad) badReps[item.key] = true else badReps.remove(item.key) },
                 )
             }
             item(key = "add") {
@@ -311,13 +314,13 @@ fun MakeWorkoutScreen(
                 if (!imeOpen) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.save(false, onSaved) },
-                        enabled = state.includedCount > 0 && !state.saving && state.name.isNotBlank(),
+                        enabled = state.includedCount > 0 && !state.saving && state.name.isNotBlank() && badReps.isEmpty(),
                         shape = IntakeShape.Button,
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                     ) { Text("Save workout") }
                     Button(
                         onClick = { viewModel.save(true, onSaved) },
-                        enabled = state.includedCount > 0 && !state.saving && state.name.isNotBlank() && !state.workoutRunning,
+                        enabled = state.includedCount > 0 && !state.saving && state.name.isNotBlank() && !state.workoutRunning && badReps.isEmpty(),
                         shape = IntakeShape.Button,
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                     ) { Text("Save and start") }
@@ -360,6 +363,7 @@ private fun DraftCard(
     onPick: () -> Unit,
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
+    onRepsInvalid: (Boolean) -> Unit = {},
 ) {
     val timed = item.seconds != null
     IntakeCard {
@@ -419,7 +423,7 @@ private fun DraftCard(
             if (timed) {
                 NumberField(Modifier.weight(1f), "Seconds", item.seconds.toString()) { v -> v.toIntOrNull()?.let { n -> onChange { it.copy(seconds = n.coerceIn(5, 3600)) } } }
             } else {
-                NumberField(Modifier.weight(1f), "Reps", item.reps.toString()) { v -> v.toIntOrNull()?.let { n -> onChange { it.copy(reps = n.coerceIn(1, 100)) } } }
+                NumberField(Modifier.weight(1f), "Reps", item.reps.toString(), onInvalid = onRepsInvalid) { v -> v.toIntOrNull()?.let { n -> onChange { it.copy(reps = n.coerceIn(1, 100)) } } }
             }
             NumberField(Modifier.weight(1f), "Rest (s)", item.restSec.toString()) { v -> v.toIntOrNull()?.let { n -> onChange { it.copy(restSec = n.coerceIn(0, 600)) } } }
         }
@@ -464,16 +468,17 @@ private fun EquipmentCard(equipmentSet: Boolean, ownedCount: Int, flagged: Int, 
 private object VideoDefaults { const val REPS = 10 }
 
 @Composable
-private fun NumberField(modifier: Modifier, label: String, value: String, onValue: (String) -> Unit) {
+private fun NumberField(modifier: Modifier, label: String, value: String, onInvalid: (Boolean) -> Unit = {}, onValue: (String) -> Unit) {
     // Keeps what is typed (even an empty box) while the number is only applied when it reads as one.
     var text by remember(value) { mutableStateOf(value) }
-    var separatorRefused by remember { mutableStateOf(false) }
+    val isReps = label == "Reps"
+    val separatorRefused = isReps && NumberInput.wholeError(text)
+    androidx.compose.runtime.LaunchedEffect(separatorRefused) { onInvalid(separatorRefused) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onInvalid(false) } }
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->
-            val edit = NumberInput.whole(text, raw, 4)
-            text = edit.text
-            separatorRefused = label == "Reps" && edit.separatorRefused
+            text = if (isReps) NumberInput.wholeEdit(text, raw, 4) else NumberInput.integer(text, raw, 4)
             onValue(text)
         },
         isError = separatorRefused,

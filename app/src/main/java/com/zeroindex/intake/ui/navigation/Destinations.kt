@@ -126,7 +126,7 @@ sealed interface Route {
     /** Progress > Training stats: estimated 1RM, recent records and this weeks sets. */
     @Serializable data object TrainingStats : Route
     /** Progress > a card's history: [metric] is an `InsightMetric.routeKey` (weight, steps, sleep, resting_hr, water, calories, protein, training_volume). */
-    @Serializable data class MetricDetail(val metric: String) : Route
+    @Serializable data class MetricDetail(val metric: String, val range: String? = null) : Route
     /** Calculators: estimated 1RM, percentage table and plate loader. Opened from Train and from Training stats, so it is a shared route. */
     @Serializable data object TrainTools : Route
     /**

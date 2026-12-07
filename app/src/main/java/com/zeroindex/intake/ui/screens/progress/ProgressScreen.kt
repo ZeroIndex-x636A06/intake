@@ -105,11 +105,13 @@ fun ProgressScreen(
     onOpenCheckIn: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhotos: () -> Unit = {},
-    onOpenMetric: (InsightMetric) -> Unit = {},
+    onOpenMetricIn: (InsightMetric, ProgressRange) -> Unit = { _, _ -> },
     viewModel: ProgressViewModel = hiltViewModel(),
     trainingModel: TrainingStatsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // A card's history opens on the range chosen above it (1M, 3M ...), as far as its data reaches.
+    val onOpenMetric: (InsightMetric) -> Unit = { onOpenMetricIn(it, state.range) }
     val training by trainingModel.uiState.collectAsStateWithLifecycle()
     val startInset = contentPadding.calculateStartPadding(LayoutDirection.Ltr)
     val endInset = contentPadding.calculateEndPadding(LayoutDirection.Ltr)

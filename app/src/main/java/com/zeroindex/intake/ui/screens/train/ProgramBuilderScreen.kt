@@ -572,7 +572,7 @@ private fun ExerciseEditSheet(
                 NumberField(repsMin, { repsMin = it }, "Reps from", Modifier.weight(1f), reps = true)
                 NumberField(repsMax, { repsMax = it }, "Reps to", Modifier.weight(1f), reps = true)
             }
-            if (RepTarget.isAmrap(repsMin.toIntOrNull() ?: 0, repsMax.toIntOrNull() ?: 0)) {
+            if (RepTarget.isAmrap(NumberInput.parseWhole(repsMin) ?: 0, NumberInput.parseWhole(repsMax) ?: 0)) {
                 // 1 to 99 is how "as many as you can" is stored.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(RepTarget.AMRAP_LABEL, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -662,8 +662,8 @@ private fun ExerciseEditSheet(
                     viewModel.saveExercise(
                         row = pe.copy(
                             targetSets = sets.toIntOrNull() ?: pe.targetSets,
-                            targetRepsMin = repsMin.toIntOrNull() ?: pe.targetRepsMin,
-                            targetRepsMax = repsMax.toIntOrNull() ?: pe.targetRepsMax,
+                            targetRepsMin = NumberInput.parseWhole(repsMin) ?: pe.targetRepsMin,
+                            targetRepsMax = NumberInput.parseWhole(repsMax) ?: pe.targetRepsMax,
                             targetRpe = effort.toDoubleOrNull()?.coerceIn(1.0, 10.0) ?: if (needsEffort) 8.0 else null,
                             restSec = rest.toIntOrNull() ?: pe.restSec,
                         ),
@@ -672,6 +672,7 @@ private fun ExerciseEditSheet(
                     )
                     onDismiss()
                 },
+                enabled = !NumberInput.wholeError(repsMin) && !NumberInput.wholeError(repsMax),
                 shape = IntakeShape.Button,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text("Save") }
@@ -714,17 +715,17 @@ private fun NumberField(
     /** True for rep counts: a refused "," or "." then says "Whole reps only". */
     reps: Boolean = false,
 ) {
-    var separatorRefused by remember { mutableStateOf(false) }
+    val separatorRefused = reps && NumberInput.wholeError(value)
     OutlinedTextField(
         value = value,
         onValueChange = { next ->
-            if (decimal) {
-                onValueChange(NumberInput.decimal(value, next, 6))
-            } else {
-                val edit = NumberInput.whole(value, next, 6)
-                separatorRefused = reps && edit.separatorRefused
-                onValueChange(edit.text)
-            }
+            onValueChange(
+                when {
+                    decimal -> NumberInput.decimal(value, next, 6)
+                    reps -> NumberInput.wholeEdit(value, next, 6)
+                    else -> NumberInput.integer(value, next, 6)
+                },
+            )
         },
         isError = separatorRefused,
         supportingText = if (separatorRefused) ({ Text(NumberInput.WHOLE_REPS_HINT, maxLines = 1) }) else null,

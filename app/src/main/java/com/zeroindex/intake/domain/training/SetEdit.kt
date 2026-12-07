@@ -16,7 +16,7 @@ object SetEdit {
      */
     fun parse(weightText: String, repsText: String, unit: WeightUnit): SetEditValues? {
         val weight = if (weightText.isBlank()) 0.0 else weightText.trim().toDoubleOrNull() ?: return null
-        val reps = repsText.trim().toIntOrNull() ?: return null
+        val reps = com.zeroindex.intake.domain.text.NumberInput.parseWhole(repsText.trim()) ?: return null
         if (weight.isNaN() || weight < 0 || weight > MAX_WEIGHT_DISPLAY) return null
         if (reps < 1 || reps > MAX_REPS) return null
         return SetEditValues(unit.toKg(weight), reps)
