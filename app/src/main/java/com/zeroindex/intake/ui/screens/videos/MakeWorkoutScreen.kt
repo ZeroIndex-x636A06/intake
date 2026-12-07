@@ -467,9 +467,17 @@ private object VideoDefaults { const val REPS = 10 }
 private fun NumberField(modifier: Modifier, label: String, value: String, onValue: (String) -> Unit) {
     // Keeps what is typed (even an empty box) while the number is only applied when it reads as one.
     var text by remember(value) { mutableStateOf(value) }
+    var separatorRefused by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = text,
-        onValueChange = { raw -> text = NumberInput.integer(text, raw, 4); onValue(text) },
+        onValueChange = { raw ->
+            val edit = NumberInput.whole(text, raw, 4)
+            text = edit.text
+            separatorRefused = label == "Reps" && edit.separatorRefused
+            onValue(text)
+        },
+        isError = separatorRefused,
+        supportingText = if (separatorRefused) ({ Text(NumberInput.WHOLE_REPS_HINT, maxLines = 1) }) else null,
         label = { Text(label, maxLines = 1) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

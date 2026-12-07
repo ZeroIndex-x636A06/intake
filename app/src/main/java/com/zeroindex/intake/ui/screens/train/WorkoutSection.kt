@@ -112,7 +112,8 @@ fun WorkoutSection(
     var workoutSheet by remember { mutableStateOf(false) }
     var openRegion by remember { mutableStateOf<BodyRegion?>(null) }
     var openMuscle by remember { mutableStateOf<MuscleRegion?>(null) }
-    val running = state.running
+    val runningNow by viewModel.runningNow.collectAsStateWithLifecycle()
+    val running = state.running?.takeIf { com.zeroindex.intake.domain.training.RunningCardRule.confirmed(it.sessionId, runningNow) }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val tourKeys = buildList {

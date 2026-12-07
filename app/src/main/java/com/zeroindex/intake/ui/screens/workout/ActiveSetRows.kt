@@ -397,6 +397,7 @@ private fun NumberCell(
     decimal: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
+    var separatorRefused by remember { mutableStateOf(false) }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     if (caption != null) Eyebrow(caption)
     Surface(
@@ -416,7 +417,15 @@ private fun NumberCell(
             }
             BasicTextField(
                 value = value,
-                onValueChange = { next -> onValueChange(if (decimal) NumberInput.decimal(value, next, 7) else NumberInput.integer(value, next, 4)) },
+                onValueChange = { next ->
+                    if (decimal) {
+                        onValueChange(NumberInput.decimal(value, next, 7))
+                    } else {
+                        val edit = NumberInput.whole(value, next, 4)
+                        separatorRefused = edit.separatorRefused
+                        onValueChange(edit.text)
+                    }
+                },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
@@ -424,10 +433,18 @@ private fun NumberCell(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
-                    .onFocusChanged { focused = it.isFocused }
+                    .onFocusChanged { focused = it.isFocused; if (!it.isFocused) separatorRefused = false }
                     .semantics { contentDescription = label },
             )
         }
+    }
+    if (separatorRefused) {
+        Text(
+            NumberInput.WHOLE_REPS_HINT,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+        )
     }
     }
 }

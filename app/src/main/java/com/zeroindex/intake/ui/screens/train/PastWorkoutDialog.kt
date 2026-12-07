@@ -62,7 +62,7 @@ fun PastWorkoutDialog(
             Column {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "For a workout you did but did not record. Pick when it was, then add its sets.",
+                    "For a workout you did but did not record. Pick when it was, then add its sets. A workout with no sets is not kept.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

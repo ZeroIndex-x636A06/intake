@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
@@ -23,7 +24,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import com.zeroindex.intake.ui.components.scrollIntoViewOnFocus
+import com.zeroindex.intake.domain.units.GoalWeightCommit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,7 +116,7 @@ fun ProfileScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().imePadding(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 32.dp,
@@ -454,6 +459,9 @@ private fun GoalWeightField(savedKg: Double?, unit: WeightUnit, onSet: (Double?)
         }
     }
     val error = BodyWeight.errorFor(text, unit)
+    val textNow by rememberUpdatedState(text)
+    val savedNow by rememberUpdatedState(savedKg)
+    val onSetNow by rememberUpdatedState(onSet)
     LabeledField(
         label = "Goal weight (${unit.label})",
         value = text,
@@ -468,10 +476,14 @@ private fun GoalWeightField(savedKg: Double?, unit: WeightUnit, onSet: (Double?)
         keyboardType = KeyboardType.Decimal,
         isError = error != null,
         supporting = error,
-        modifier = Modifier.onFocusChanged { f ->
-            if (!f.hasFocus && text.isBlank() && savedKg != null) onSet(null)
+        modifier = Modifier.scrollIntoViewOnFocus().onFocusChanged { f ->
+            if (!f.hasFocus && GoalWeightCommit.clearsOnLeave(text, savedNow)) onSet(null)
         },
     )
+    // Leaving the screen (Back) without moving focus still commits a blank field as "no goal". Idempotent with the blur path.
+    DisposableEffect(Unit) {
+        onDispose { if (GoalWeightCommit.clearsOnLeave(textNow, savedNow)) onSetNow(null) }
+    }
 }
 
 @Composable

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.zeroindex.intake.domain.training.RotationLabel
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -176,9 +178,10 @@ fun ProgramBuilderScreen(
                     )
                 }
             }
-            items(items = state.days, key = { "day-${it.day.id}" }) { d ->
+            itemsIndexed(items = state.days, key = { _, it -> "day-${it.day.id}" }) { index, d ->
                 DayCard(
                     day = d,
+                    scheduleLine = RotationLabel.line(d.day.weekday, index, program.currentDayIndex, state.days.size),
                     isFirst = d.day.id == state.days.first().day.id,
                     isLast = d.day.id == state.days.last().day.id,
                     viewModel = viewModel,
@@ -315,6 +318,7 @@ private fun AddDayCard(nextNumber: Int, onAdd: (String) -> Unit) {
 @Composable
 private fun DayCard(
     day: BuilderDay,
+    scheduleLine: String,
     isFirst: Boolean,
     isLast: Boolean,
     viewModel: ProgramBuilderViewModel,
@@ -336,7 +340,7 @@ private fun DayCard(
                 Text(day.day.name, style = MaterialTheme.typography.titleMedium)
                 if (!standalone) {
                     Text(
-                        text = day.day.weekday?.let { "Scheduled on ${WorkoutSchedule.weekdayName(it)}" } ?: "Next in the rotation",
+                        text = scheduleLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -565,8 +569,8 @@ private fun ExerciseEditSheet(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField(sets, { sets = it }, "Sets", Modifier.weight(1f))
-                NumberField(repsMin, { repsMin = it }, "Reps from", Modifier.weight(1f))
-                NumberField(repsMax, { repsMax = it }, "Reps to", Modifier.weight(1f))
+                NumberField(repsMin, { repsMin = it }, "Reps from", Modifier.weight(1f), reps = true)
+                NumberField(repsMax, { repsMax = it }, "Reps to", Modifier.weight(1f), reps = true)
             }
             if (RepTarget.isAmrap(repsMin.toIntOrNull() ?: 0, repsMax.toIntOrNull() ?: 0)) {
                 // 1 to 99 is how "as many as you can" is stored.
@@ -707,10 +711,23 @@ private fun NumberField(
     label: String,
     modifier: Modifier = Modifier,
     decimal: Boolean = false,
+    /** True for rep counts: a refused "," or "." then says "Whole reps only". */
+    reps: Boolean = false,
 ) {
+    var separatorRefused by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
-        onValueChange = { next -> onValueChange(if (decimal) NumberInput.decimal(value, next, 6) else NumberInput.integer(value, next, 6)) },
+        onValueChange = { next ->
+            if (decimal) {
+                onValueChange(NumberInput.decimal(value, next, 6))
+            } else {
+                val edit = NumberInput.whole(value, next, 6)
+                separatorRefused = reps && edit.separatorRefused
+                onValueChange(edit.text)
+            }
+        },
+        isError = separatorRefused,
+        supportingText = if (separatorRefused) ({ Text(NumberInput.WHOLE_REPS_HINT, maxLines = 1) }) else null,
         label = { Text(label, maxLines = 1) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
