@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 class ProgressPhotoRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: ProgressPhotoDao,
+    private val profilePhoto: ProfilePhotoRepository,
     private val clock: Clock,
 ) {
     companion object {
@@ -47,6 +48,10 @@ class ProgressPhotoRepository @Inject constructor(
     private val dir: File get() = File(context.filesDir, DIR).apply { mkdirs() }
 
     fun observe(): Flow<List<PhotoMeta>> = dao.observeAll().map { rows -> rows.map { PhotoMeta(it.id, it.takenAt, it.angle, it.fileName) } }
+
+    /** Every photo including the hidden ones (their [PhotoMeta.hiddenAt] is set). */
+    fun observeIncludingHidden(): Flow<List<PhotoMeta>> =
+        dao.observeAllIncludingHidden().map { rows -> rows.map { PhotoMeta(it.id, it.takenAt, it.angle, it.fileName, it.deletedAt) } }
 
     fun observeNewestAt(): Flow<Long?> = dao.observeNewestAt()
 
@@ -95,8 +100,11 @@ class ProgressPhotoRepository @Inject constructor(
     /** Soft delete: the row is hidden, nothing is removed from disk. */
     suspend fun hide(id: String) = dao.softDelete(id, clock.nowMillis())
 
+    /** Shows a hidden photo again. Nothing was removed when it was hidden, so this only clears the flag. */
+    suspend fun unhide(id: String) = dao.unhide(id, clock.nowMillis())
+
     /** How many image files are on this phone, for the export line. */
-    suspend fun fileCount(): Int = withContext(Dispatchers.IO) { dir.listFiles()?.count { it.isFile } ?: 0 }
+    suspend fun fileCount(): Int = withContext(Dispatchers.IO) { (dir.listFiles()?.count { it.isFile } ?: 0) + (if (profilePhoto.file() != null) 1 else 0) }
 
     /** Writes every image file into a zip on [out]. Returns the number of files written. Only called on request. */
     suspend fun writeZip(out: OutputStream): Int = withContext(Dispatchers.IO) {
@@ -104,6 +112,12 @@ class ProgressPhotoRepository @Inject constructor(
         ZipOutputStream(out.buffered()).use { zip ->
             dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { f ->
                 zip.putNextEntry(ZipEntry(f.name))
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+                n++
+            }
+            profilePhoto.file()?.let { f ->
+                zip.putNextEntry(ZipEntry(ProfilePhotoRepository.ZIP_ENTRY))
                 f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
                 n++

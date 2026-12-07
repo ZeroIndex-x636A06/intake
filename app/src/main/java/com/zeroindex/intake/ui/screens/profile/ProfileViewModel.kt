@@ -79,7 +79,8 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun setDisplayName(name: String) { viewModelScope.launch { settingsRepository.setDisplayName(name) } }
-    fun setGoalWeight(kg: Double?) { viewModelScope.launch { settingsRepository.setGoalWeightKg(kg) } }
+    // NonCancellable: the profile screen commits a cleared goal as it is left, when this scope may already be ending.
+    fun setGoalWeight(kg: Double?) { viewModelScope.launch(kotlinx.coroutines.NonCancellable) { settingsRepository.setGoalWeightKg(kg) } }
     fun setGoalRate(kgPerWeek: Double) { viewModelScope.launch { settingsRepository.setGoalRateKgPerWeek(kgPerWeek) } }
 
     fun logWeighIn(weightKg: Double, bodyFatPercent: Double?) {

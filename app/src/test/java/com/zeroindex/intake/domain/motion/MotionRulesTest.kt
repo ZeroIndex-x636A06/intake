@@ -69,4 +69,16 @@ class MotionRulesTest {
         assertThat(MotionRules.restRemainingFraction(5, 0)).isEqualTo(0f)
         assertThat(MotionRules.restRemainingFraction(200, 120)).isEqualTo(1f)
     }
+
+    @Test fun restRingGlidesToTheNextSecondWhileRunning() {
+        assertThat(MotionRules.restRingTarget(90, 90, running = true, paused = false)).isWithin(1e-6f).of(89f / 90)
+        assertThat(MotionRules.restRingTarget(1, 90, running = true, paused = false)).isEqualTo(0f)
+    }
+
+    @Test fun restRingHoldsWhenPausedStoppedOrDone() {
+        assertThat(MotionRules.restRingTarget(60, 120, running = true, paused = true)).isEqualTo(0.5f)
+        assertThat(MotionRules.restRingTarget(60, 120, running = false, paused = false)).isEqualTo(0.5f)
+        assertThat(MotionRules.restRingTarget(0, 120, running = true, paused = false)).isEqualTo(0f)
+        assertThat(MotionRules.restRingTarget(5, 0, running = true, paused = false)).isEqualTo(0f)
+    }
 }

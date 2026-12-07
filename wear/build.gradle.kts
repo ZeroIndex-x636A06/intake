@@ -1,6 +1,7 @@
 import java.io.FileInputStream
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 
 plugins {
@@ -20,7 +21,17 @@ val releaseStoreFile = localProp("RELEASE_STORE_FILE")?.let { File(it.replaceFir
 val hasReleaseKeystore = releaseStoreFile?.exists() == true &&
     localProp("RELEASE_STORE_PASSWORD") != null && localProp("RELEASE_KEY_ALIAS") != null && localProp("RELEASE_KEY_PASSWORD") != null
 
-val buildStamp: LocalDateTime = LocalDateTime.now(ZoneOffset.UTC)
+// A ValueSource is re-evaluated on every build even when the configuration
+// cache is reused; if the hour changed the cache entry is discarded. A plain
+// LocalDateTime.now() here would be frozen into the cache (two builds hours
+// apart got the same versionCode).
+abstract class BuildHourSource : ValueSource<String, ValueSourceParameters.None> {
+    override fun obtain(): String =
+        LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH"))
+}
+val buildStamp: LocalDateTime = LocalDateTime.parse(
+    providers.of(BuildHourSource::class.java) {}.get() + ":00"
+)
 
 android {
     namespace = "com.zeroindex.intake.wear"
@@ -50,6 +61,15 @@ android {
         debug {
             // Matches the phone's debug build, so debug watch talks to debug phone.
             applicationIdSuffix = ".debug"
+        }
+        // Pairs with the phone's "preview" build (Intake Preview, com.zeroindex.intake.preview): the Data Layer only
+        // connects a watch app and a phone app with the same package name and the same signing key, so the preview
+        // phone app needs a preview watch app. Built from debug, so it is signed with the same debug key as the
+        // phone's preview build.
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".preview"
+            matchingFallbacks += "debug"
         }
         release {
             isMinifyEnabled = true

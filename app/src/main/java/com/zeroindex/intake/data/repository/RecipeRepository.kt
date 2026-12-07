@@ -1,5 +1,7 @@
 package com.zeroindex.intake.data.repository
 
+import com.zeroindex.intake.domain.units.MeasureConverter
+import com.zeroindex.intake.domain.units.MeasureUnit
 import androidx.room.withTransaction
 import com.zeroindex.intake.data.db.IntakeDatabase
 import com.zeroindex.intake.data.db.dao.FoodDao
@@ -50,7 +52,18 @@ data class RecipeSaveRequest(
 )
 
 /** One ingredient line as the recipe screen shows it. */
-data class IngredientView(val key: String, val text: String, val group: String?, val tag: LineAllergenTag?)
+data class IngredientView(
+    val key: String,
+    val text: String,
+    val group: String?,
+    val tag: LineAllergenTag?,
+    /** Set when the recipe counts this line itself (grams and macros), so an estimate uses these and not a guess from the words. */
+    val counted: com.zeroindex.intake.domain.recipe.EstimateItem? = null,
+) {
+    /** What the estimator is given for this line (see [com.zeroindex.intake.domain.recipe.EstimateInputs]). */
+    val estimateItem: com.zeroindex.intake.domain.recipe.EstimateItem
+        get() = counted ?: com.zeroindex.intake.domain.recipe.EstimateItem(text)
+}
 
 /** A recipe ready to show: its ingredients in order with their group and allergen tag. */
 data class RecipeView(
@@ -98,6 +111,11 @@ class RecipeRepository @Inject constructor(
                     kcalPer100g = f.kcalPer100g, proteinPer100g = f.proteinPer100g,
                     carbsPer100g = f.carbsPer100g, fatPer100g = f.fatPer100g, allergenTags = f.allergenTags,
                     group = row.groupLabel,
+                    enteredAmount = row.enteredAmount, enteredUnit = row.enteredUnit,
+                    isDrink = f.drinkCategory != null,
+                    approximate = MeasureUnit.fromStored(row.enteredUnit)?.let {
+                        MeasureConverter.isApproximate(it, MeasureConverter.densityOfFood(f.servingLabel, f.servingSizeGrams, f.drinkCategory != null))
+                    } == true,
                 )
             }
         }
@@ -110,12 +128,22 @@ class RecipeRepository @Inject constructor(
     }
 
     /** A recipe for the detail screen: every ingredient (picked foods and text lines), its group, and its own allergen tag. */
-    suspend fun view(id: String): RecipeView? {
+    suspend fun view(id: String, volume: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES): RecipeView? {
         val e = load(id) ?: return null
         val scan = allergens.lineScanner()
         val lines = e.ingredients.filter { it.name.isNotBlank() }.map { d ->
             val tag = LineAllergens.tagOf(scan(listOf(d.line, d.allergenTags).filter(String::isNotBlank).joinToString(" ")))
-            IngredientView(d.key, d.line, d.group, tag)
+            val n = d.nutrition()
+            val counted = n?.let {
+                com.zeroindex.intake.domain.recipe.EstimateItem(
+                    d.lineIn(volume), it.grams,
+                    com.zeroindex.intake.domain.recipe.ReferenceFood(
+                        id = -1, name = d.name.trim(), kcal = it.kcalPer100g, protein = it.proteinPer100g, carbs = it.carbsPer100g,
+                        fat = it.fatPer100g, fiber = 0.0, sugar = 0.0, sodiumMg = 0.0, saturatedFat = 0.0,
+                    ),
+                )
+            }
+            IngredientView(d.key, d.lineIn(volume), d.group, tag, counted)
         }
         return RecipeView(e.recipe, lines, e.steps)
     }
@@ -147,6 +175,7 @@ class RecipeRepository @Inject constructor(
                 rows += RecipeIngredientEntity(
                     recipeId = rid, foodId = foodId, quantityGrams = d.grams!!, displayOrder = index,
                     groupLabel = d.group?.trim()?.takeIf { it.isNotEmpty() },
+                    enteredAmount = d.enteredAmount?.takeIf { d.enteredUnit != null && it > 0.0 }, enteredUnit = d.enteredUnit,
                     createdAt = now, updatedAt = now,
                 )
             } else {

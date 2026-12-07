@@ -1,8 +1,11 @@
 package com.zeroindex.intake.ui.screens.today
 
+import kotlin.math.roundToInt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zeroindex.intake.data.ai.insight.DailyInsights
+import com.zeroindex.intake.ui.AppMessage
+import com.zeroindex.intake.ui.AppMessages
 import com.zeroindex.intake.data.db.entity.AiInsightEntity
 import com.zeroindex.intake.data.db.entity.FoodLogEntity
 import com.zeroindex.intake.data.db.entity.HydrationLogEntity
@@ -24,12 +27,15 @@ import com.zeroindex.intake.domain.units.VolumeUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +48,8 @@ data class TodayUiState(
     val slots: List<MealSlotUi> = emptyList(),
     val hasTarget: Boolean = false,
     val hydration: HydrationDay? = null,
+    /** The water card's rows: one per actual drink and size (not per drink type). */
+    val waterRows: List<com.zeroindex.intake.domain.hydration.WaterRow> = emptyList(),
     val hydrationPresets: List<HydrationPresetEntity> = emptyList(),
     val settings: AppSettings = AppSettings(),
     /** Net workout kcal included in the target (SPEC §12: clearly labelled). */
@@ -60,31 +68,33 @@ data class TodayUiState(
 data class MealSlotUi(
     val slot: MealSlot,
     val entries: List<FoodLogEntity>,
+    /** For the Drinks card: entry id to "with Lunch", for a drink that was logged for a meal. A drink with no meal has none. */
+    val mealLabels: Map<String, String> = emptyMap(),
 ) {
-    val kcal: Double get() = entries.sumOf { it.kcal }
+    /** Each entry as its row shows it (whole kcal), so a meal card equals its rows and the day (Q24-3). */
+    val kcal: Double get() = entries.sumOf { it.kcal.roundToInt().toDouble() }
     val protein: Double get() = entries.sumOf { it.protein }
 }
 
-internal fun MealSlot.displayName(): String = when (this) {
-    MealSlot.BREAKFAST -> "Breakfast"
-    MealSlot.LUNCH -> "Lunch"
-    MealSlot.DINNER -> "Dinner"
-    MealSlot.SNACK -> "Snacks"
-}
+internal fun MealSlot.displayName(): String = label
 
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     private val foodLogRepository: FoodLogRepository,
+    private val allergens: com.zeroindex.intake.data.repository.AllergenRepository,
     private val targetRepository: TargetRepository,
     private val hydrationRepository: HydrationRepository,
+    private val drinkRepository: com.zeroindex.intake.data.repository.DrinkRepository,
     private val settingsRepository: SettingsRepository,
     private val templates: MealTemplateRepository,
     private val insights: DailyInsights,
     private val body: BodyRepository,
     private val clock: Clock,
+    private val sharedDay: com.zeroindex.intake.ui.SharedDay,
+    private val messages: AppMessages,
 ) : ViewModel() {
 
-    private val selectedDate = MutableStateFlow(clock.today())
+    private val selectedDate = sharedDay.date
 
     init {
         viewModelScope.launch { hydrationRepository.ensureDefaultPresets() }
@@ -96,7 +106,7 @@ class TodayViewModel @Inject constructor(
     val uiState: StateFlow<TodayUiState> = selectedDate
         .flatMapLatest { date ->
             combine(
-                foodLogRepository.observeDay(date),
+                combine(foodLogRepository.observeDay(date), foodLogRepository.observeDrinkLogIds(date)) { rows, drinkIds -> rows to drinkIds },
                 foodLogRepository.observeDayTotals(date),
                 targetRepository.observeTargetFor(date),
                 hydrationRepository.observeDay(date),
@@ -107,28 +117,48 @@ class TodayViewModel @Inject constructor(
                     insights.observeToday(),
                     body.observeAll(),
                 ) { presets, settings, bonus, insight, metrics -> Extras(presets, settings, bonus, insight, metrics) },
-            ) { logs, totals, target, hydration, presetsAndSettings ->
+            ) { (logs, drinkIds), totals, target, hydration, presetsAndSettings ->
                 val today = clock.today()
+                val slotOf = { e: FoodLogEntity -> e.mealSlot }
+                val linked = { e: FoodLogEntity -> e.id in drinkIds }
+                val drinks = com.zeroindex.intake.domain.nutrition.DiaryGrouping.drinks(logs, slotOf, linked)
                 TodayUiState(
                     date = date,
                     isToday = date == today,
                     isFuture = date.isAfter(today),
                     progress = DayProgress(consumed = totals, target = target),
-                    slots = MealSlot.entries.map { slot ->
-                        MealSlotUi(slot = slot, entries = logs.filter { it.mealSlot == slot })
-                    },
+                    // The four meals always show, with their foods only. "Drinks" shows once any drink was logged that day,
+                    // wherever it was logged from; a drink logged for a meal says which one and is not also under the meal.
+                    slots = MealSlot.MEALS.map { slot ->
+                        MealSlotUi(slot = slot, entries = com.zeroindex.intake.domain.nutrition.DiaryGrouping.inMeal(logs, slot, slotOf, linked))
+                    } + MealSlotUi(
+                        slot = MealSlot.DRINKS,
+                        entries = drinks,
+                        mealLabels = drinks.mapNotNull { e -> com.zeroindex.intake.domain.nutrition.DiaryGrouping.mealLabel(e.mealSlot)?.let { e.id to it } }.toMap(),
+                    ).takeIf { it.entries.isNotEmpty() }.let { listOfNotNull(it) },
                     hasTarget = target != null,
                     hydration = hydration,
+                    waterRows = run {
+                        val byId = logs.associateBy { it.id }
+                        com.zeroindex.intake.domain.hydration.WaterRows.group(
+                            hydration.logs.map { h ->
+                                val f = h.foodLogId?.let(byId::get)
+                                com.zeroindex.intake.domain.hydration.WaterEntry(h.id, h.loggedAt, h.volumeMl, h.drinkType, f?.foodId, f?.foodNameAtLog, h.hydrationFactor)
+                            },
+                        )
+                    },
                     hydrationPresets = presetsAndSettings.presets,
                     settings = presetsAndSettings.settings,
                     activityBonusKcal = presetsAndSettings.bonus,
                     insight = presetsAndSettings.insight?.takeIf { date == today && it.dismissedAt == null },
                     latestWeightKg = presetsAndSettings.metrics.firstOrNull()?.weightKg,
-                    weightWeekDeltaKg = weekDelta(presetsAndSettings.metrics, clock.nowMillis()),
+                    weightWeekDeltaKg = weeklyRate(presetsAndSettings.metrics),
                     loaded = true,
                 )
             }
         }
+        // The combine builds the whole state, including the weight smoothing: off the main thread (Q16-1, a cold-start ANR).
+        .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -143,22 +173,44 @@ class TodayViewModel @Inject constructor(
         val metrics: List<com.zeroindex.intake.data.db.entity.BodyMetricEntity>,
     )
 
-    /** Newest weigh-in minus the newest one at least six days older; null without both. [metrics] is newest first. */
-    private fun weekDelta(metrics: List<com.zeroindex.intake.data.db.entity.BodyMetricEntity>, now: Long): Double? {
-        val latest = metrics.firstOrNull() ?: return null
-        val older = metrics.firstOrNull { latest.measuredAt - it.measuredAt >= 6 * 86_400_000L } ?: return null
-        return latest.weightKg - older.weightKg
+    /** Kilograms per week over the last four weeks: the same number the Insights screen shows (Q11-4, [WeightRate]). */
+    private fun weeklyRate(metrics: List<com.zeroindex.intake.data.db.entity.BodyMetricEntity>): Double? {
+        val zone = clock.zone()
+        val points = metrics.map {
+            com.zeroindex.intake.domain.tdee.WeightPoint(com.zeroindex.intake.domain.time.localDateOf(it.measuredAt, zone).toEpochDay(), it.weightKg)
+        }
+        return com.zeroindex.intake.domain.tdee.WeightRate.weeklyKg(points, clock.today().toEpochDay())
     }
 
-    /** Water card "+": one more of the same drink and size. */
-    fun addAnother(sample: HydrationLogEntity) {
+    /**
+     * Water card "+": one more of exactly the entry's drink and portion (its food row and hydration numbers are copied,
+     * never a generic drink picked by type). The food is scanned like any log: a warning waits behind the standard sheet.
+     */
+    fun addAnother(sampleId: String) {
+        val sample = uiState.value.hydration?.logs?.firstOrNull { it.id == sampleId } ?: return
+        if (!messages.logTapAllowed()) return
         viewModelScope.launch {
-            hydrationRepository.log(sample.volumeMl, timestampForSelectedDay(), sample.presetId, sample.drinkType)
+            val src = sample.foodLogId?.let { foodLogRepository.findById(it) }
+            if (src != null) {
+                val food = src.foodId?.let { drinkRepository.findFood(it) }
+                val scan = if (food != null) allergens.scan(food) else allergens.scan(name = com.zeroindex.intake.domain.allergen.AllergenOverride.stripNote(src.foodNameAtLog))
+                if (com.zeroindex.intake.domain.allergen.AllergenLogGate.decide(scan) is com.zeroindex.intake.domain.allergen.AllergenLogGate.Decision.Review) {
+                    _pendingCopy.value = com.zeroindex.intake.ui.allergen.PendingEntryAllergen(
+                        com.zeroindex.intake.ui.allergen.PendingEntryAllergen.Action.WaterAgain(sample),
+                        com.zeroindex.intake.domain.allergen.AllergenOverride.stripNote(src.foodNameAtLog), scan,
+                    )
+                    return@launch
+                }
+            }
+            drinkRepository.logAgain(sample, timestampForSelectedDay())
         }
     }
 
-    /** Water card "-": removes the newest entry of that drink and size (a soft delete). */
-    fun removeLast(sample: HydrationLogEntity) { deleteWater(sample) }
+    /** Water card "-": removes the newest entry of that drink and size (a soft delete of its hydration and food rows). */
+    fun removeLast(sampleId: String) {
+        val log = uiState.value.hydration?.logs?.firstOrNull { it.id == sampleId } ?: return
+        deleteWater(log)
+    }
 
     /** The epoch day the protein burst last played; it plays once per day. */
     val lastCelebration: StateFlow<Long?> = settingsRepository.celebratedProteinDay
@@ -169,16 +221,65 @@ class TodayViewModel @Inject constructor(
     fun dismissInsight(insight: AiInsightEntity) = viewModelScope.launch { insights.dismiss(insight.id) }
 
     fun showPreviousDay() { selectedDate.value = selectedDate.value.minusDays(1) }
-    fun showNextDay() { selectedDate.value = selectedDate.value.plusDays(1) }
+    /** Stops at today: a future day has nothing logged yet and would read as "today" (QA Q1-10). */
+    fun showNextDay() {
+        val next = selectedDate.value.plusDays(1)
+        if (!next.isAfter(clock.today())) selectedDate.value = next
+    }
     fun showToday() { selectedDate.value = clock.today() }
+    /** The week strip and the month calendar: any day up to today (a later one is ignored by clamping to today). */
+    fun showDay(date: LocalDate) { selectedDate.value = com.zeroindex.intake.domain.time.WeekStrip.clampToToday(clock.today(), date) }
+    fun today(): LocalDate = clock.today()
 
+    /** Soft delete with an Undo that brings the entry back (and its drink row, if it has one). */
     fun deleteLog(log: FoodLogEntity) = viewModelScope.launch {
         foodLogRepository.softDelete(log.id)
+        messages.post(AppMessage("Removed ${log.foodNameAtLog}", "Undo") { foodLogRepository.restore(listOf(log)) })
     }
 
+    private val _pendingCopy = MutableStateFlow<com.zeroindex.intake.ui.allergen.PendingEntryAllergen?>(null)
+    val pendingCopy: StateFlow<com.zeroindex.intake.ui.allergen.PendingEntryAllergen?> = _pendingCopy.asStateFlow()
+
+    /**
+     * Copies an entry to another meal. The name is scanned as the profile is now (an entry that already says "Logged
+     * despite" was chosen before and keeps that note), and a match waits behind the warning sheet.
+     */
     fun copyLogToSlot(log: FoodLogEntity, slot: MealSlot) = viewModelScope.launch {
-        foodLogRepository.copyToSlot(log, slot)
+        val scan = if (com.zeroindex.intake.domain.allergen.AllergenOverride.alreadyNoted(log.foodNameAtLog)) {
+            com.zeroindex.intake.domain.allergen.AllergenScanResult.CLEAN
+        } else {
+            allergens.scan(name = log.foodNameAtLog)
+        }
+        if (com.zeroindex.intake.domain.allergen.AllergenLogGate.decide(scan) is com.zeroindex.intake.domain.allergen.AllergenLogGate.Decision.Review) {
+            _pendingCopy.value = com.zeroindex.intake.ui.allergen.PendingEntryAllergen(
+                com.zeroindex.intake.ui.allergen.PendingEntryAllergen.Action.Copy(log, slot), log.foodNameAtLog, scan,
+            )
+        } else {
+            foodLogRepository.copyToSlot(log, slot)
+        }
     }
+
+    /** "Log it anyway" on the warning sheet. */
+    fun confirmPendingCopy() {
+        val p = _pendingCopy.value ?: return
+        _pendingCopy.value = null
+        (p.action as? com.zeroindex.intake.ui.allergen.PendingEntryAllergen.Action.WaterAgain)?.let { w ->
+            viewModelScope.launch {
+                val logged = drinkRepository.logAgain(w.sample, timestampForSelectedDay())
+                logged.foodLog?.let { foodLogRepository.markOverridden(it, com.zeroindex.intake.domain.allergen.AllergenLogGate.overrideNote(p.scan)) }
+            }
+            return
+        }
+        val a = p.action as? com.zeroindex.intake.ui.allergen.PendingEntryAllergen.Action.Copy ?: return
+        viewModelScope.launch {
+            foodLogRepository.markOverridden(
+                foodLogRepository.copyToSlot(a.entry, a.slot),
+                com.zeroindex.intake.domain.allergen.AllergenLogGate.overrideNote(p.scan),
+            )
+        }
+    }
+
+    fun dismissPendingCopy() { _pendingCopy.value = null }
 
     fun moveLogToSlot(log: FoodLogEntity, slot: MealSlot) = viewModelScope.launch {
         foodLogRepository.moveToSlot(log, slot)
@@ -206,7 +307,19 @@ class TodayViewModel @Inject constructor(
             onLogged(hydrationRepository.log(volumeMl, timestampForSelectedDay(), presetId, drink))
         }
 
-    fun deleteWater(log: HydrationLogEntity) = viewModelScope.launch { hydrationRepository.delete(log.id) }
+    fun deleteWater(log: HydrationLogEntity) = viewModelScope.launch {
+        // Names the actual drink, in the person's unit: "Removed 8.1 fl oz Oat milk, unsweetened".
+        val name = log.foodLogId?.let { foodLogRepository.findById(it)?.foodNameAtLog }
+            ?.let(com.zeroindex.intake.domain.allergen.AllergenOverride::stripNote) ?: log.drinkType.label
+        hydrationRepository.delete(log.id)
+        val unit = uiState.value.settings.volumeUnit
+        messages.post(
+            AppMessage(
+                com.zeroindex.intake.domain.hydration.WaterRows.removedText(name, unit.format(log.volumeMl), unit.format(log.effectiveMl)),
+                "Undo",
+            ) { hydrationRepository.restore(log) },
+        )
+    }
     fun restoreWater(log: HydrationLogEntity) = viewModelScope.launch { hydrationRepository.restore(log) }
 
     fun saveWaterPreset(name: String, volumeMl: Double, existing: HydrationPresetEntity?, drink: DrinkType? = null) =

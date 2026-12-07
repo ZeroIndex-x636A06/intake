@@ -57,12 +57,12 @@ class CoachNotifier @Inject constructor(
         val text = if (suggestions > 0) {
             "$suggestions suggestion${if (suggestions == 1) "" else "s"} from your week. Nothing changes until you tap Apply."
         } else {
-            "All on track this week. Open it for your week at a glance."
+            "Open it for your week at a glance."
         }
         manager.notify(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_stat_intake)
                 .setContentTitle("Your weekly check-in is ready")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

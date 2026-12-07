@@ -2,7 +2,13 @@
 
 package com.zeroindex.intake.ui.screens.today
 
+import com.zeroindex.intake.domain.text.NumberInput
+import com.zeroindex.intake.domain.units.KcalFormat
+import com.zeroindex.intake.domain.nutrition.CoreMacro
+import com.zeroindex.intake.domain.nutrition.Unlisted
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +55,10 @@ fun LogEntryActionsSheet(
     onQuantityChange: (Double) -> Unit,
     onMoveToSlot: (MealSlot) -> Unit,
     onCopyToSlot: (MealSlot) -> Unit,
+    /** What the amount is in words ("20 Chicken McNuggets (324 g) · 2 servings"), shown under the name when known. */
+    servingText: String? = null,
+    /** A drink: its amount is in millilitres, and it is not copied (a copy would have no water row). */
+    isDrink: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var picking by remember { mutableStateOf<PickMode?>(null) }
@@ -58,16 +68,27 @@ fun LogEntryActionsSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp),
         ) {
             Text(
                 text = entry.foodNameAtLog,
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
             )
+            if (!servingText.isNullOrBlank()) {
+                Text(
+                    text = servingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 2.dp),
+                )
+            }
             Text(
-                text = "${entry.kcal.roundToInt()} kcal · ${entry.protein.roundToInt()} g protein · " +
-                    "${entry.carbs.roundToInt()} g carbs · ${entry.fat.roundToInt()} g fat",
+                text = run {
+                    val unknown = Unlisted.decodeMacros(entry.unlistedNutrients)
+                    fun g(v: Double, m: CoreMacro) = if (m in unknown) "${m.label} not listed" else "${v.roundToInt()} g ${m.label}"
+                    "${KcalFormat.format(entry.kcal)} kcal · ${g(entry.protein, CoreMacro.PROTEIN)} · " +
+                        "${g(entry.carbs, CoreMacro.CARBS)} · ${g(entry.fat, CoreMacro.FAT)}"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp),
@@ -79,17 +100,20 @@ fun LogEntryActionsSheet(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    val gramsProblem = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(grams, isDrink)
                     OutlinedTextField(
                         value = grams,
-                        onValueChange = { grams = it.filter(Char::isDigit) },
-                        label = { Text("Grams") },
+                        onValueChange = { grams = NumberInput.decimal(grams, it, 9) },
+                        label = { Text(if (isDrink) "Millilitres" else "Grams") },
+                        isError = gramsProblem != null && grams.isNotEmpty(),
+                        supportingText = { if (gramsProblem != null && grams.isNotEmpty()) Text(gramsProblem) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                     )
                     Button(
-                        onClick = { grams.toDoubleOrNull()?.let(onQuantityChange) },
-                        enabled = grams.toDoubleOrNull()?.let { it > 0 } == true,
+                        onClick = { NumberInput.parse(grams)?.takeIf { com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsValid(it) }?.let(onQuantityChange) },
+                        enabled = com.zeroindex.intake.domain.nutrition.QuantityLimits.gramsProblem(grams, isDrink) == null,
                         modifier = Modifier.height(56.dp),
                     ) { Text("Update") }
                 }
@@ -98,13 +122,13 @@ fun LogEntryActionsSheet(
 
             HorizontalDivider()
 
-            ListItem(
+            if (!isDrink) ListItem(
                 headlineContent = { Text("Copy to another meal") },
                 leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                 modifier = Modifier.clickableRow { picking = PickMode.COPY },
             )
             ListItem(
-                headlineContent = { Text("Move to another meal") },
+                headlineContent = { Text(if (isDrink) "Change the meal it is with" else "Move to another meal") },
                 leadingContent = { Icon(Icons.Filled.DriveFileMove, contentDescription = null) },
                 modifier = Modifier.clickableRow { picking = PickMode.MOVE },
             )
@@ -112,7 +136,7 @@ fun LogEntryActionsSheet(
                 headlineContent = { Text("Delete this entry") },
                 leadingContent = {
                     Icon(
-                        Icons.Filled.Delete,
+                        com.zeroindex.intake.ui.theme.IntakeIcons.Trash,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                     )
@@ -131,6 +155,7 @@ fun LogEntryActionsSheet(
         SlotPickerSheet(
             title = if (mode == PickMode.COPY) "Copy to" else "Move to",
             onDismiss = { picking = null },
+            slots = com.zeroindex.intake.domain.log.SlotMoveRules.targets(entry.mealSlot),
             onPick = { slot ->
                 if (mode == PickMode.COPY) onCopyToSlot(slot) else onMoveToSlot(slot)
                 picking = null
@@ -146,18 +171,20 @@ fun SlotPickerSheet(
     title: String,
     onDismiss: () -> Unit,
     onPick: (MealSlot) -> Unit,
+    /** The slots offered. A recipe is a meal, so its callers pass [MealSlot.MEALS] and Drinks is not offered. */
+    slots: List<MealSlot> = MealSlot.entries,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp),
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(start = 24.dp, bottom = 8.dp),
             )
-            MealSlot.entries.forEach { slot ->
+            slots.forEach { slot ->
                 ListItem(
                     headlineContent = { Text(slot.displayName()) },
                     modifier = Modifier.clickableRow { onPick(slot) },

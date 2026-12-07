@@ -180,6 +180,8 @@ object PlanImportBuilder {
                     serving = w.serving.trim(),
                     servingTitle = w.servingTitle.trim(),
                     variations = w.variations.map { it.trim() }.filter { it.isNotEmpty() },
+                    mealTime = w.mealTime.trim(),
+                    mealSlot = w.mealSlot.trim().uppercase(),
                 ).encode(),
                 createdAt = now,
                 updatedAt = now,

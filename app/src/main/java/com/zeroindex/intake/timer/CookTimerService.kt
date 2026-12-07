@@ -19,6 +19,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.zeroindex.intake.MainActivity
 import com.zeroindex.intake.R
+import com.zeroindex.intake.domain.notify.LivePromotion
+import com.zeroindex.intake.domain.task.CookTimerLine
+import com.zeroindex.intake.domain.task.CookTimerLive
+import com.zeroindex.intake.domain.theme.NotificationAccent
+import com.zeroindex.intake.domain.training.RestSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +47,8 @@ data class CookTimer(
     val label: String,
     val totalSeconds: Int,
     val endsAtElapsed: Long,
+    /** The rest-end sound chosen in Settings when this timer started; played when it ends. */
+    val sound: RestSound = RestSound.DEFAULT,
 ) {
     fun remainingSeconds(nowElapsed: Long = SystemClock.elapsedRealtime()): Int =
         (((endsAtElapsed - nowElapsed) + 999) / 1000).toInt().coerceAtLeast(0)
@@ -50,14 +57,15 @@ data class CookTimer(
 /**
  * SPEC §9: cook-mode step timers as a foreground service, so they survive
  * leaving the app. Several can run at once, one notification lists them with a
- * countdown chronometer for the one ending soonest. A finished timer posts its
- * own notification that chimes and vibrates. Separate from [TimerService] (the
+ * live-update bar and chip text for the one ending soonest. A finished timer
+ * posts its own notification, vibrates and plays the rest sound. Separate from [TimerService] (the
  * rest timer), whose short-service type is capped at about three minutes.
  */
 class CookTimerService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var ticker: Job? = null
+    private val ongoingLock = Any()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,9 +81,10 @@ class CookTimerService : Service() {
                 val seconds = intent.getIntExtra(EXTRA_SECONDS, 0)
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty().ifBlank { "Timer" }
                 if (seconds <= 0) return stopIfIdle()
+                val sound = RestSound.fromName(intent.getStringExtra(EXTRA_SOUND))
                 _timers.update { list ->
                     list.filterNot { it.id == id } +
-                        CookTimer(id, label, seconds, SystemClock.elapsedRealtime() + seconds * 1000L)
+                        CookTimer(id, label, seconds, SystemClock.elapsedRealtime() + seconds * 1000L, sound)
                 }
                 enterForeground()
                 ensureTicker()
@@ -83,6 +92,15 @@ class CookTimerService : Service() {
             ACTION_CANCEL -> {
                 val id = intent.getStringExtra(EXTRA_ID)
                 _timers.update { list -> if (id == null) emptyList() else list.filterNot { it.id == id } }
+                if (_timers.value.isEmpty()) shutDown() else refreshOngoing()
+            }
+            ACTION_EXTEND -> {
+                // "+1 min" on the notification extends the timer ending soonest (or the one named).
+                val id = intent.getStringExtra(EXTRA_ID) ?: _timers.value.minByOrNull { it.endsAtElapsed }?.id
+                val extra = intent.getIntExtra(EXTRA_SECONDS, EXTEND_SECONDS)
+                _timers.update { list ->
+                    list.map { if (it.id == id) it.copy(endsAtElapsed = it.endsAtElapsed + extra * 1000L, totalSeconds = it.totalSeconds + extra) else it }
+                }
                 if (_timers.value.isEmpty()) shutDown() else refreshOngoing()
             }
             else -> return stopIfIdle()
@@ -116,18 +134,29 @@ class CookTimerService : Service() {
     private fun ensureTicker() {
         if (ticker?.isActive == true) return
         ticker = scope.launch {
+            var shownSecond = -1
             while (isActive) {
-                delay(500)
+                delay(250)
                 val now = SystemClock.elapsedRealtime()
                 val finished = _timers.value.filter { it.endsAtElapsed <= now }
                 if (finished.isNotEmpty()) {
                     _timers.update { list -> list.filterNot { t -> finished.any { it.id == t.id } } }
                     finished.forEach { done(it) }
+                    if (_timers.value.isNotEmpty()) refreshOngoing()
+                    // The rest sound, on the alarm stream, once for the batch. Awaited here so stopping the service cannot cut it short.
+                    finished.first().sound.takeIf { it != RestSound.OFF }?.let { RestSoundPlayer.play(this@CookTimerService, it) }
                     if (_timers.value.isEmpty()) {
                         shutDown(keepDoneNotifications = true)
                         return@launch
                     }
-                    refreshOngoing()
+                    shownSecond = -1
+                } else {
+                    // The clock and the bar are drawn by this service (no system chronometer), so post when the soonest second changes.
+                    val soonest = _timers.value.minOfOrNull { it.remainingSeconds(now) } ?: continue
+                    if (soonest != shownSecond) {
+                        shownSecond = soonest
+                        refreshOngoing()
+                    }
                 }
             }
         }
@@ -135,26 +164,40 @@ class CookTimerService : Service() {
 
     private fun done(timer: CookTimer) {
         vibrate()
+        // The tone comes from RestSoundPlayer (alarm volume), so the notification adds no sound of its own.
         val notification = NotificationCompat.Builder(this, DONE_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("${timer.label} is done")
+            .setSmallIcon(R.drawable.ic_stat_intake)
+            .setContentTitle(CookTimerLive.doneTitle(timer.label))
             .setContentText("Timer finished")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(openApp())
+            .apply { NotificationAccent.argb()?.let { setColor(it) } }
             .build()
         runCatching { notificationManager().notify(DONE_BASE_ID + (timer.id.hashCode() and 0xffff), notification) }
     }
 
+    /**
+     * Posts the running-timers notification. Under [ongoingLock] and only while a timer is left: the ticker runs on another thread
+     * and could otherwise re-post the notification just after the last timer was cancelled and the service stopped, leaving it
+     * on screen with nothing running (QA 32).
+     */
     private fun refreshOngoing() {
-        runCatching { notificationManager().notify(ONGOING_ID, buildOngoing()) }
+        synchronized(ongoingLock) {
+            if (_timers.value.isEmpty()) return
+            runCatching { notificationManager().notify(ONGOING_ID, buildOngoing()) }
+        }
     }
 
     private fun shutDown(keepDoneNotifications: Boolean = true) {
         ticker?.cancel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        if (!keepDoneNotifications) notificationManager().cancelAll()
+        synchronized(ongoingLock) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            // Explicit as well: the notification must be gone now, not when the system gets round to the service stop.
+            runCatching { notificationManager().cancel(ONGOING_ID) }
+            if (!keepDoneNotifications) notificationManager().cancelAll()
+        }
         stopSelf()
     }
 
@@ -163,31 +206,33 @@ class CookTimerService : Service() {
         super.onDestroy()
     }
 
+    /** The live update: a ProgressStyle bar that fills as the soonest timer runs, "m:ss" as the chip text, +1 min and cancel actions. */
     private fun buildOngoing(): android.app.Notification {
         val now = SystemClock.elapsedRealtime()
-        val timers = _timers.value.sortedBy { it.endsAtElapsed }
-        val soonest = timers.firstOrNull()
-        val builder = NotificationCompat.Builder(this, ONGOING_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+        val lines = _timers.value.map { CookTimerLine(it.id, it.label, it.remainingSeconds(now), it.totalSeconds) }
+        val sorted = CookTimerLive.ordered(lines)
+        val builder = NotificationCompat.Builder(this, LIVE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_intake)
+            .setContentTitle(CookTimerLive.title(lines))
+            .setContentText(CookTimerLive.text(lines))
+            .setShowWhen(false)
+            .setUsesChronometer(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(openApp())
-        if (soonest == null) {
-            builder.setContentTitle("Cook timers")
-        } else {
-            val remainingMs = (soonest.endsAtElapsed - now).coerceAtLeast(0)
-            builder
-                .setContentTitle(if (timers.size == 1) soonest.label else "${timers.size} cook timers running")
-                .setContentText(
-                    if (timers.size == 1) "Counting down" else timers.joinToString(" · ") { it.label },
-                )
-                // A countdown the system draws itself, so it stays correct with no updates from here.
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .setWhen(System.currentTimeMillis() + remainingMs)
-                .setShowWhen(true)
-                .addAction(0, if (timers.size == 1) "Cancel" else "Cancel all", cancelIntent(null))
+        NotificationAccent.argb()?.let { builder.setColor(it) }
+        CookTimerLive.bar(lines)?.let {
+            builder.setStyle(WorkoutLiveUpdate.progressStyle(this, it, tracker = R.drawable.ic_live_timer, end = R.drawable.ic_live_go))
         }
+        if (sorted.isNotEmpty()) {
+            val soonestId = sorted.first().id
+            builder.addAction(0, "+1 min", extendIntent(soonestId))
+            builder.addAction(0, if (sorted.size == 1) "Cancel" else "Cancel next", cancelIntent(soonestId))
+            if (sorted.size > 1) builder.addAction(0, "Cancel all", cancelIntent(null))
+        }
+        WorkoutLiveUpdate.applyPromotion(this, builder, CookTimerLive.shortCriticalText(lines), LivePromotion.nowBarSetting)
         return builder.build()
     }
 
@@ -196,33 +241,37 @@ class CookTimerService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    private fun extendIntent(id: String): PendingIntent = PendingIntent.getService(
+        this, 12,
+        Intent(this, CookTimerService::class.java).setAction(ACTION_EXTEND).putExtra(EXTRA_ID, id).putExtra(EXTRA_SECONDS, EXTEND_SECONDS),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    // A distinct request code per target, so "Cancel next" and "Cancel all" do not overwrite each other.
     private fun cancelIntent(id: String?): PendingIntent = PendingIntent.getService(
-        this, 11,
+        this, if (id == null) 11 else 13,
         Intent(this, CookTimerService::class.java).setAction(ACTION_CANCEL).apply { id?.let { putExtra(EXTRA_ID, it) } },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     private fun createChannels() {
         val nm = notificationManager()
+        // High importance but silent, like the workout's: it appears once at the top (setOnlyAlertOnce keeps later updates quiet).
+        // The old low-importance "cook_timers" channel cannot be raised, hence a new id.
         nm.createNotificationChannel(
-            NotificationChannel(ONGOING_CHANNEL, "Cook timers running", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(LIVE_CHANNEL, "Cook timers running", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "The countdown while a cook-mode step timer runs."
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(false)
             },
         )
+        // The finished notification is silent too: the rest-end sound plays on the alarm stream from the service.
         nm.createNotificationChannel(
             NotificationChannel(DONE_CHANNEL, "Cook timer finished", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Chimes when a cook-mode step timer finishes."
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 500, 200, 500)
-                setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
+                description = "Shown when a cook-mode step timer finishes. The sound is the rest sound set in Settings > Training."
+                setSound(null, null)
+                enableVibration(false)
             },
         )
     }
@@ -242,12 +291,15 @@ class CookTimerService : Service() {
     }
 
     companion object {
-        private const val ONGOING_CHANNEL = "cook_timers"
-        private const val DONE_CHANNEL = "cook_timers_done"
+        private const val LIVE_CHANNEL = "cook_timers_live"
+        private const val DONE_CHANNEL = "cook_timers_done_v2"
+        private const val EXTEND_SECONDS = 60
         private const val ONGOING_ID = 3101
         private const val DONE_BASE_ID = 3200
         const val ACTION_START = "com.zeroindex.intake.timer.COOK_START"
         const val ACTION_CANCEL = "com.zeroindex.intake.timer.COOK_CANCEL"
+        const val ACTION_EXTEND = "com.zeroindex.intake.timer.COOK_EXTEND"
+        const val EXTRA_SOUND = "sound"
         const val EXTRA_ID = "id"
         const val EXTRA_SECONDS = "seconds"
         const val EXTRA_LABEL = "label"
@@ -257,14 +309,15 @@ class CookTimerService : Service() {
         /** Running timers; the UI derives remaining time from each deadline. */
         val timers: StateFlow<List<CookTimer>> = _timers.asStateFlow()
 
-        fun start(context: Context, id: String, label: String, seconds: Int) {
+        fun start(context: Context, id: String, label: String, seconds: Int, sound: RestSound = RestSound.DEFAULT) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, CookTimerService::class.java)
                     .setAction(ACTION_START)
                     .putExtra(EXTRA_ID, id)
                     .putExtra(EXTRA_LABEL, label)
-                    .putExtra(EXTRA_SECONDS, seconds),
+                    .putExtra(EXTRA_SECONDS, seconds)
+                    .putExtra(EXTRA_SOUND, sound.name),
             )
         }
 

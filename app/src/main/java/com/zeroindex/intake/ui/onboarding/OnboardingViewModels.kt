@@ -7,8 +7,10 @@ import com.zeroindex.intake.data.onboarding.OnboardingRepository
 import com.zeroindex.intake.data.onboarding.StartChoice
 import com.zeroindex.intake.data.profile.ProfileRepository
 import com.zeroindex.intake.data.settings.AppSettings
+import com.zeroindex.intake.data.settings.FoodDataPrefs
+import com.zeroindex.intake.data.settings.FoodDataSettings
 import com.zeroindex.intake.data.settings.SettingsRepository
-import com.zeroindex.intake.domain.goals.GoalBuilder
+import com.zeroindex.intake.domain.onboarding.OnboardingTargets
 import com.zeroindex.intake.domain.onboarding.GateDecision
 import com.zeroindex.intake.domain.onboarding.OnboardingFlow
 import com.zeroindex.intake.domain.onboarding.OnboardingStep
@@ -36,7 +38,28 @@ import kotlinx.coroutines.launch
 class AppFlowViewModel @Inject constructor(
     private val repository: OnboardingRepository,
     settingsRepository: SettingsRepository,
+    private val training: com.zeroindex.intake.data.repository.TrainingRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    private val profilePhoto: com.zeroindex.intake.data.photos.ProfilePhotoRepository,
 ) : ViewModel() {
+
+    /**
+     * Where the workout notification leads: the session in progress. With none (it was discarded or finished, and this
+     * notification is a leftover) the notification is cancelled and null comes back, so a tap never starts an empty workout.
+     */
+    suspend fun activeWorkoutId(): String? {
+        val active = com.zeroindex.intake.domain.task.WorkoutLiveTap.target(training.activeSession()?.id)
+        if (active == null) com.zeroindex.intake.timer.WorkoutLiveUpdate.clear(appContext)
+        return active
+    }
+
+    /** The display units, so the tour's demo amounts read in the person's units. */
+    val weightUnit: StateFlow<com.zeroindex.intake.domain.units.WeightUnit> = settingsRepository.settings
+        .map { it.weightUnit }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.zeroindex.intake.domain.units.WeightUnit.KILOGRAMS)
+    val volumeUnit: StateFlow<com.zeroindex.intake.domain.units.VolumeUnit> = settingsRepository.settings
+        .map { it.volumeUnit }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES)
 
     /** The in-app "Reduce motion" switch; combined with the system animation scale in IntakeApp. */
     val reduceMotionSetting: StateFlow<Boolean> = settingsRepository.settings
@@ -47,6 +70,11 @@ class AppFlowViewModel @Inject constructor(
     val avatarInitial: StateFlow<String> = settingsRepository.settings
         .map { it.displayName.trim().take(1).uppercase().ifEmpty { "Y" } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "Y")
+
+    /** The profile photo's version (modified time); null when none is set, which keeps the initial-letter avatar. */
+    val avatarPhotoVersion: StateFlow<Long?> = profilePhoto.version
+
+    fun avatarPhotoFile(): java.io.File? = profilePhoto.file()
 
     /** Null while it is being worked out (a few milliseconds), then fixed for the rest of the launch. */
     val gate = MutableStateFlow<GateDecision?>(null)
@@ -83,6 +111,7 @@ class OnboardingViewModel @Inject constructor(
     private val repository: OnboardingRepository,
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
+    private val foodDataPrefs: FoodDataPrefs,
 ) : ViewModel() {
 
     val prefs: StateFlow<OnboardingPrefs> = repository.prefs
@@ -90,6 +119,18 @@ class OnboardingViewModel @Inject constructor(
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    /** The food search language and "Show products in other languages", asked on the units step. */
+    val foodData: StateFlow<FoodDataSettings> = foodDataPrefs.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FoodDataSettings())
+
+    fun setFoodLanguage(code: String) {
+        viewModelScope.launch { foodDataPrefs.setOffLanguage(code) }
+    }
+
+    fun setOtherLanguages(on: Boolean) {
+        viewModelScope.launch { foodDataPrefs.setOffOtherLanguages(on) }
+    }
 
     /** What the "Use the estimate now" tile last did, shown under it. */
     val estimate = MutableStateFlow<EstimateResult?>(null)
@@ -132,6 +173,11 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setVolumeUnit(unit) }
     }
 
+    /** The allergen step: "None of these" (true) or a chosen allergen (false). */
+    fun setAllergensNone(none: Boolean) {
+        viewModelScope.launch { repository.setAllergensNone(none) }
+    }
+
     fun choosePending(destination: PendingDestination?) {
         viewModelScope.launch { repository.setPending(destination) }
     }
@@ -157,9 +203,9 @@ class OnboardingViewModel @Inject constructor(
                 estimate.value = EstimateResult.NeedsBasics
                 return@launch
             }
-            val plan = GoalBuilder.build(inputs)
+            val plan = OnboardingTargets.build(inputs) ?: return@launch
             profileRepository.cancelBaseline()
-            val summary = "${plan.calories.kcal} kcal, ${plan.macros.proteinG} g protein: ${plan.calories.why}"
+            val summary = OnboardingTargets.summary(plan)
             profileRepository.applyPlan(plan, null, summary)
             repository.setStartChoice(StartChoice.ESTIMATE)
             estimate.value = EstimateResult.Applied(plan.calories.kcal, plan.macros.proteinG)
@@ -195,7 +241,7 @@ class HelpFlowViewModel @Inject constructor(
     }
 }
 
-/** First-visit tips on Food, Train, Progress and More. */
+/** First-visit tips on Food, Train, Insights and More. */
 @HiltViewModel
 class TipsViewModel @Inject constructor(
     private val repository: OnboardingRepository,

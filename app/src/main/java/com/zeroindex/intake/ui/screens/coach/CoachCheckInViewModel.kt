@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.coach
 
+import com.zeroindex.intake.domain.text.Plural
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zeroindex.intake.data.ai.AiGateway
@@ -36,6 +37,7 @@ data class CheckInUiState(
     val aiReword: Boolean = false,
     val aiConfigured: Boolean = false,
     val weightUnit: WeightUnit = WeightUnit.POUNDS,
+    val volumeUnit: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.US_FLUID_OUNCES,
     val working: Boolean = false,
     val message: String? = null,
 )
@@ -72,6 +74,7 @@ class CoachCheckInViewModel @Inject constructor(
             aiReword = s.coachAiReword,
             aiConfigured = gateway.isConfigured(),
             weightUnit = s.weightUnit,
+            volumeUnit = s.volumeUnit,
             working = busy,
             message = msg,
         )
@@ -118,9 +121,9 @@ class CoachCheckInViewModel @Inject constructor(
     companion object {
         fun describe(action: CoachAction): String = when (action) {
             is CoachAction.SetCalories -> "Calories ${action.fromKcal} to ${action.toKcal} kcal (${if (action.toKcal >= action.fromKcal) "+" else "−"}${kotlin.math.abs(action.toKcal - action.fromKcal)})"
-            is CoachAction.Deload -> "${action.percent}% lighter weights for ${action.days} days" + (action.programName?.let { " in $it" } ?: "")
+            is CoachAction.Deload -> "${action.percent}% lighter weights for ${Plural.count(action.days, "day")}" + (action.programName?.let { " in $it" } ?: "")
             is CoachAction.SwapExercise -> "${action.fromName} becomes ${action.toName} in your program"
-            is CoachAction.EasierDay -> "${action.setsLess} fewer set per exercise for the next ${action.days} days"
+            is CoachAction.EasierDay -> "${action.setsLess} fewer set per exercise for the next ${Plural.count(action.days, "day")}"
             is CoachAction.MuscleSets -> "${if (action.deltaSets >= 0) "+" else "−"}${kotlin.math.abs(action.deltaSets)} sets a week for ${action.muscle}"
             is CoachAction.Acknowledge -> "No change to your plan"
         }

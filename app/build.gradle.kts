@@ -3,6 +3,7 @@ import javax.inject.Inject
 import org.gradle.api.file.FileSystemOperations
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 
 plugins {
@@ -63,7 +64,17 @@ if (wantsRelease && !hasReleaseKeystore) {
 // upgrade in place rather than needing an uninstall. yyMMddHH stays monotonic
 // and well inside Int range (max 99_123_123), and the hour means two builds on
 // the same day still upgrade.
-val buildStamp: LocalDateTime = LocalDateTime.now(ZoneOffset.UTC)
+// A ValueSource is re-evaluated on every build even when the configuration
+// cache is reused; if the hour changed the cache entry is discarded. A plain
+// LocalDateTime.now() here would be frozen into the cache (two builds hours
+// apart got the same versionCode).
+abstract class BuildHourSource : ValueSource<String, ValueSourceParameters.None> {
+    override fun obtain(): String =
+        LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH"))
+}
+val buildStamp: LocalDateTime = LocalDateTime.parse(
+    providers.of(BuildHourSource::class.java) {}.get() + ":00"
+)
 val dateVersionCode = buildStamp.year % 100 * 1_000_000 +
     buildStamp.monthValue * 10_000 +
     buildStamp.dayOfMonth * 100 +
@@ -81,6 +92,11 @@ android {
         versionName = "0.1.0+${buildStamp.toLocalDate()}"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Personal edition only: lets the workout notification carry Samsung's "automation" extras (Now Bar and status-bar
+        // pill on One UI 8.5+, labelled "Gemini Intelligence"). The Public edition MUST set this to "false" (see
+        // docs/RELEASE-PLAN.md, "Samsung Now Bar"): the extras are then never added and the Settings switch is hidden.
+        buildConfigField("boolean", "SAMSUNG_NOW_BAR_BYPASS", "true")
     }
 
     signingConfigs {
@@ -98,6 +114,13 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+        }
+        // The same as debug, but its own app: it installs beside the released app and beside a debug build, with its
+        // own data, so a new build can be compared with the one already on the phone. Its name is "Intake Preview".
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".preview"
+            matchingFallbacks += "debug"
         }
         release {
             // SPEC §15.4 + §16: minify and resource shrinking on, and the
@@ -124,6 +147,9 @@ android {
     }
 
     packaging {
+        // yt-dlp's Python runtime ships as zipped native libraries that are unpacked at run time, so they must be stored
+        // extracted (the youtubedl-android requirement).
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -210,6 +236,7 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)
+    implementation(libs.haze)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.security.crypto)
@@ -226,6 +253,9 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+    implementation(libs.youtubedl.library)
     // Wear OS companion (amendment §2): the shared protocol and the Data Layer.
     implementation(project(":wearprotocol"))
     implementation(libs.play.services.wearable)
