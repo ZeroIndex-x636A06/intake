@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -108,9 +109,16 @@ fun CalorieCard(
     val left = progress.kcalRemaining
     val fraction by rememberSweepFraction(progress.kcalFraction)
     val c = MaterialTheme.intake
-    val ringColor = if (progress.isOverKcal) c.warn else c.accent
-    val track = c.onHero.copy(alpha = 0.14f)
-    val muted = heroMuted()
+    // Dark theme keeps the dark hero card exactly as designed. In a light theme a near-black slab clashes with the light page, so
+    // the card is a normal light surface: ink ring (the lime accent is ~1.4:1 on white, too faint for a ring), a soft track and
+    // the theme's muted text colour (>= 4.5:1 on the surface).
+    val scheme = MaterialTheme.colorScheme
+    val lightTheme = scheme.background.luminance() > 0.5f
+    val cardColor = if (lightTheme) scheme.surface else c.hero
+    val cardContent = if (lightTheme) scheme.onSurface else c.onHero
+    val ringColor = if (progress.isOverKcal) c.warn else if (lightTheme) scheme.primary else c.accent
+    val track = if (lightTheme) scheme.surfaceVariant else c.onHero.copy(alpha = 0.14f)
+    val muted = if (lightTheme) scheme.onSurfaceVariant else heroMuted()
     // The spoken summary and the "Eaten ... Target ..." line are strings built from formatted numbers; keep them per value.
     val ringDescription = remember(left, target?.kcal, progress.consumed.kcal) {
         if (left == null) "Calories eaten ${KcalFormat.format(progress.consumed.kcal)}. No target set." else
@@ -119,7 +127,12 @@ fun CalorieCard(
     val eatenLine = remember(target?.kcal, progress.consumed.kcal) {
         if (target != null) "Eaten ${KcalFormat.format(progress.consumed.kcal)} · Target ${KcalFormat.format(target.kcal)}" else "Eaten ${KcalFormat.format(progress.consumed.kcal)} · No target yet"
     }
-    HeroCard(modifier) {
+    IntakeCard(
+        modifier = modifier,
+        color = cardColor,
+        contentColor = cardContent,
+        contentPadding = PaddingValues(IntakeSpacing.CardPadHero),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(132.dp).pulseOn(pulseTrigger).clearAndSetSemantics {
@@ -147,9 +160,9 @@ fun CalorieCard(
             }
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MacroBar("Protein", progress.consumed.protein, target?.proteinG, progress.proteinFraction, c.protein)
-                MacroBar("Carbs", progress.consumed.carbs, target?.carbsG, progress.carbsFraction, c.carb)
-                MacroBar("Fat", progress.consumed.fat, target?.fatG, progress.fatFraction, c.fat)
+                MacroBar("Protein", progress.consumed.protein, target?.proteinG, progress.proteinFraction, c.protein, muted, track)
+                MacroBar("Carbs", progress.consumed.carbs, target?.carbsG, progress.carbsFraction, c.carb, muted, track)
+                MacroBar("Fat", progress.consumed.fat, target?.fatG, progress.fatFraction, c.fat, muted, track)
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -162,16 +175,15 @@ fun CalorieCard(
             AccentButton(onClick = onLogFood, modifier = logModifier.weight(1f).pressScale()) {
                 Text("Log food")
             }
-            HeroIconButton(IntakeIcons.Scan, "Scan a barcode", onScan)
-            HeroIconButton(IntakeIcons.Camera, "Estimate from a photo", onPhoto)
+            HeroIconButton(IntakeIcons.Scan, "Scan a barcode", cardContent, onScan)
+            HeroIconButton(IntakeIcons.Camera, "Estimate from a photo", cardContent, onPhoto)
         }
     }
 }
 
 /** A 44 dp circle on the hero card: onHero at 12% with an onHero icon (`.iconbtn` inside `.inkc`). */
 @Composable
-private fun HeroIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    val onHero = MaterialTheme.intake.onHero
+private fun HeroIconButton(icon: ImageVector, description: String, onHero: Color, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         modifier = Modifier.size(IntakeSpacing.TouchTarget),
@@ -181,8 +193,7 @@ private fun HeroIconButton(icon: ImageVector, description: String, onClick: () -
 
 /** One macro on the hero card: the name and "96 / 165 g" on a line, then a 6 dp bar on a translucent track. */
 @Composable
-private fun MacroBar(label: String, eaten: Double, targetG: Int?, fraction: Float, color: Color) {
-    val muted = heroMuted()
+private fun MacroBar(label: String, eaten: Double, targetG: Int?, fraction: Float, color: Color, muted: Color, track: Color) {
     Column(Modifier.clearAndSetSemantics {
         contentDescription = "$label ${eaten.roundToInt()} of ${targetG ?: "no target"} grams"
     }) {
@@ -191,7 +202,7 @@ private fun MacroBar(label: String, eaten: Double, targetG: Int?, fraction: Floa
             Text("${eaten.roundToInt()} / ${targetG ?: "—"} g", style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.height(4.dp))
-        AnimatedBar(fraction, color, MaterialTheme.intake.onHero.copy(alpha = 0.14f), height = 6.dp)
+        AnimatedBar(fraction, color, track, height = 6.dp)
     }
 }
 

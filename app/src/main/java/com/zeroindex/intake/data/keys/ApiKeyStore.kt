@@ -59,8 +59,19 @@ class ApiKeyStore @Inject constructor(
         }.getOrNull()
     }
 
-    private val _state = MutableStateFlow(dropLegacyKeys().let { read() })
+    // Opening encrypted preferences (Android Keystore) can take hundreds of milliseconds, and this class is built on the
+    // main thread when the first screen's view model is created. So the state starts empty and is filled in on a
+    // background thread; readers that ask for a key directly (openRouterKey() etc.) still get the real value, because
+    // [prefs] is a synchronised lazy.
+    private val _state = MutableStateFlow(ApiKeyState())
     val state: StateFlow<ApiKeyState> = _state.asStateFlow()
+
+    init {
+        Thread({
+            runCatching { dropLegacyKeys() }
+            _state.value = read()
+        }, "api-key-init").start()
+    }
 
     fun openRouterKey(): String? = prefs?.getString(KEY_OPENROUTER, null)?.takeIf { it.isNotBlank() }
     fun usdaKey(): String? = prefs?.getString(KEY_USDA, null)?.takeIf { it.isNotBlank() }

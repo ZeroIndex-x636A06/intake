@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.components
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -40,10 +41,13 @@ fun AiWaitCard(
     modifier: Modifier = Modifier,
 ) {
     var elapsedSeconds by remember(startedAtMillis) { mutableLongStateOf(0L) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(startedAtMillis) {
-        while (true) {
-            elapsedSeconds = ((System.currentTimeMillis() - startedAtMillis) / 1000).coerceAtLeast(0)
-            delay(1000)
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                elapsedSeconds = ((System.currentTimeMillis() - startedAtMillis) / 1000).coerceAtLeast(0)
+                delay(1000)
+            }
         }
     }
     Column(

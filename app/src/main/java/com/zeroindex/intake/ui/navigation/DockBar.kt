@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -54,16 +56,39 @@ import com.zeroindex.intake.ui.theme.intake
 class DockTab(val label: String, val icon: ImageVector)
 
 /** Colours of the dock, from the theme tokens: the `dock` fill, the lime active tab, the pale inactive tab. */
-internal class DockColors(val container: Color, val selected: Color, val unselected: Color)
+internal class DockColors(
+    val container: Color,
+    val selected: Color,
+    val unselected: Color,
+    /** True in a light theme: the dock is a light frosted surface with a hairline and a soft shadow, not the dark pill. */
+    val light: Boolean = false,
+    val outline: Color = Color.Transparent,
+)
 
 @Composable
 internal fun dockColors(): DockColors {
     val c = MaterialTheme.intake
-    return DockColors(container = c.dock, selected = c.accentOnDark, unselected = c.dockInactive)
+    val scheme = MaterialTheme.colorScheme
+    // Dark theme: unchanged (the dark dock, lime active tab). Light theme: a near-black pill clashes with the light page, so the
+    // dock is the theme's own raised surface with ink icons (primary) and muted inactive tabs (onSurfaceVariant, >= 4.5:1).
+    return if (scheme.background.luminance() > 0.5f) {
+        DockColors(
+            container = scheme.surfaceContainerHigh,
+            selected = scheme.primary,
+            unselected = scheme.onSurfaceVariant,
+            light = true,
+            outline = scheme.outlineVariant,
+        )
+    } else {
+        DockColors(container = c.dock, selected = c.accentOnDark, unselected = c.dockInactive)
+    }
 }
 
 /** Dock fill over a blurred backdrop: the dock colour at this alpha, so the frosted content shows through. */
 private const val FrostedAlpha = 0.72f
+
+/** The light dock is a lighter, more opaque frost so dark page text under it never competes with the tab labels. */
+private const val FrostedAlphaLight = 0.86f
 
 /**
  * Fill where blur is not available (below API 31): fully opaque. At 0.98 the bar still let 2% of what is behind it through,
@@ -75,7 +100,7 @@ private const val FallbackAlpha = 1f
  * The dock surface: the `dock` colour, or, with a [hazeState] (the screen content is its source), a frosted version of it. The
  * blur needs API 31; below that Haze is skipped and the bar is the plain opaque colour.
  */
-internal fun Modifier.dockSurface(container: Color, hazeState: HazeState?): Modifier =
+internal fun Modifier.dockSurface(container: Color, hazeState: HazeState?, frostedAlpha: Float = FrostedAlpha): Modifier =
     if (hazeState == null) {
         background(container, IntakeShape.Pill)
     } else if (Build.VERSION.SDK_INT < 31) {
@@ -87,7 +112,7 @@ internal fun Modifier.dockSurface(container: Color, hazeState: HazeState?): Modi
             state = hazeState,
             style = HazeStyle(
                 backgroundColor = container,
-                tint = HazeTint(container.copy(alpha = FrostedAlpha)),
+                tint = HazeTint(container.copy(alpha = frostedAlpha)),
                 blurRadius = 24.dp,
                 noiseFactor = 0.04f,
                 fallbackTint = HazeTint(container.copy(alpha = FallbackAlpha)),
@@ -96,11 +121,12 @@ internal fun Modifier.dockSurface(container: Color, hazeState: HazeState?): Modi
     }
 
 /** The dock's shadow (`0 14 36 rgba(0,0,0,.22)`), the only strong shadow in the app. */
-internal fun Modifier.dockShadow(): Modifier = shadow(
-    elevation = IntakeElevation.Dock,
+internal fun Modifier.dockShadow(light: Boolean = false): Modifier = shadow(
+    elevation = if (light) IntakeElevation.Dock / 2 else IntakeElevation.Dock,
     shape = IntakeShape.Pill,
-    ambientColor = Color.Black.copy(alpha = 0.22f),
-    spotColor = Color.Black.copy(alpha = 0.22f),
+    // A light page shows a heavy shadow as a grey smudge; the light dock gets a soft one.
+    ambientColor = Color.Black.copy(alpha = if (light) 0.10f else 0.22f),
+    spotColor = Color.Black.copy(alpha = if (light) 0.12f else 0.22f),
 )
 
 /**
@@ -216,8 +242,9 @@ fun DockBar(
 ) {
     val colors = dockColors()
     val shell = modifier
-        .dockShadow()
-        .dockSurface(colors.container, hazeState)
+        .dockShadow(colors.light)
+        .dockSurface(colors.container, hazeState, if (colors.light) FrostedAlphaLight else FrostedAlpha)
+        .then(if (colors.light) Modifier.border(1.dp, colors.outline, IntakeShape.Pill) else Modifier)
     val item: @Composable (Int, Modifier) -> Unit = { index, base ->
         val tab = tabs[index]
         DockItem(

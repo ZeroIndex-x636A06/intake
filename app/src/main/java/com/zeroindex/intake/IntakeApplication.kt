@@ -18,15 +18,20 @@ import kotlinx.coroutines.launch
 class IntakeApplication : Application(), Configuration.Provider {
 
     /** WorkManager is initialised through Hilt so workers can inject (SPEC §8). */
-    @Inject lateinit var workerFactory: HiltWorkerFactory
-    @Inject lateinit var healthSync: HealthSync
-    @Inject lateinit var credentials: com.zeroindex.intake.data.backup.remote.BackupCredentialStore
-    @Inject lateinit var syncScheduler: SyncScheduler
-    @Inject lateinit var wearBridge: WearBridge
-    @Inject lateinit var training: com.zeroindex.intake.data.repository.TrainingRepository
-    @Inject lateinit var interruptedTasks: com.zeroindex.intake.data.task.InterruptedTaskSweeper
-    @Inject lateinit var settingsRepository: com.zeroindex.intake.data.settings.SettingsRepository
-    @Inject lateinit var pauseStore: com.zeroindex.intake.data.training.WorkoutPauseStore
+    // All of these are dagger.Lazy: injecting the application must not build the database, the sync and watch services or
+    // the settings store on the main thread before the first frame. Each is built on the background thread that uses it.
+    @Inject lateinit var workerFactoryLazy: dagger.Lazy<HiltWorkerFactory>
+    @Inject lateinit var healthSyncLazy: dagger.Lazy<HealthSync>
+    @Inject lateinit var credentialsLazy: dagger.Lazy<com.zeroindex.intake.data.backup.remote.BackupCredentialStore>
+    @Inject lateinit var syncSchedulerLazy: dagger.Lazy<SyncScheduler>
+    @Inject lateinit var wearBridgeLazy: dagger.Lazy<WearBridge>
+    @Inject lateinit var trainingLazy: dagger.Lazy<com.zeroindex.intake.data.repository.TrainingRepository>
+    @Inject lateinit var interruptedTasksLazy: dagger.Lazy<com.zeroindex.intake.data.task.InterruptedTaskSweeper>
+    @Inject lateinit var settingsRepositoryLazy: dagger.Lazy<com.zeroindex.intake.data.settings.SettingsRepository>
+    @Inject lateinit var pauseStoreLazy: dagger.Lazy<com.zeroindex.intake.data.training.WorkoutPauseStore>
+
+    private val workerFactory get() = workerFactoryLazy.get()
+    private val interruptedTasks get() = interruptedTasksLazy.get()
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -37,11 +42,13 @@ class IntakeApplication : Application(), Configuration.Provider {
         super.onCreate()
         // Every estimated 1RM follows the formula setting. Reading the settings once here puts it in place for code that
         // never collects settings itself (workers, the coach); the settings flow keeps it current after that.
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { settingsRepository.settings.first() }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { settingsRepositoryLazy.get().settings.first() }
         // A workout notification left over from a process that died (or a session ended elsewhere) is taken down at start.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            val training = trainingLazy.get()
+            val pauseStore = pauseStoreLazy.get()
             // The settings first, so a restored notification honours the Now Bar switch.
-            runCatching { settingsRepository.settings.first() }
+            runCatching { settingsRepositoryLazy.get().settings.first() }
             val session = runCatching { training.activeSession() }
             val active = session.map { it?.id }
             if (active.isSuccess && com.zeroindex.intake.domain.task.WorkoutLiveTap.isStale(active.getOrNull())) {
@@ -92,13 +99,16 @@ class IntakeApplication : Application(), Configuration.Provider {
             // The remote WebDAV / SFTP / SMB backup is gone. An old install may still have its nightly job queued and
             // its destination secrets stored: cancel the job and clear the secrets (idempotent, cheap).
             WorkManager.getInstance(this).cancelUniqueWork("nightly-backup")
-            credentials.clearDestinationSecrets()
+            credentialsLazy.get().clearDestinationSecrets()
+            // These three build the database, the settings store and the watch/health clients, so they run here, off the
+            // main thread (cold-start audit item 10). Each only launches its own coroutines. Their coroutines first
+            // collect from Room, which is also off the main thread.
+            // SPEC §12: Health Connect follows local writes, debounced - never a timer.
+            healthSyncLazy.get().start()
+            // Amendment §3: device sync, only while paired.
+            syncSchedulerLazy.get().start()
+            // Amendment §2: mirror the session in progress to a paired watch.
+            wearBridgeLazy.get().start()
         }, "startup-schedule").start()
-        // SPEC §12: Health Connect follows local writes, debounced - never a timer.
-        healthSync.start()
-        // Amendment §3: device sync, only while paired.
-        syncScheduler.start()
-        // Amendment §2: mirror the session in progress to a paired watch.
-        wearBridge.start()
     }
 }
