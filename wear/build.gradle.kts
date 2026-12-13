@@ -70,6 +70,10 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".preview"
             matchingFallbacks += "debug"
+            // Not debuggable: a debuggable app runs much slower (no full ART optimisation, Compose in debug mode),
+            // so the preview should feel like the real app. Still signed with the debug key, so it installs over
+            // earlier previews and keeps their data.
+            isDebuggable = false
         }
         release {
             isMinifyEnabled = true
