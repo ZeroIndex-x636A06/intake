@@ -47,9 +47,17 @@ Example: 80 kg, 180 cm, 30 y, male gives 800 + 1125 - 150 + 5 = 1,780 kcal.
     activity factor = base + 0.03 x training days a week
 
 The base is the "Day-to-day activity" choice outside training: mostly sitting 1.2, on my feet
-1.375, physical job 1.55. Once Health Connect has at least three days of steps (or the baseline
+some days 1.29 (on your feet about half the week), on my feet 1.375, physical job 1.55. Training
+days can be 0 to 7; count classes such as pilates. Once Health Connect has at least three days of steps (or the baseline
 has some), the choice is replaced by a straight line from 1.2 at 3,000 steps a day to 1.55 at
 14,000 steps. Training is added separately so lifting is never counted twice.
+
+**Recorded workouts.** With "Add active calories to my target" on (off by default), a day's net
+workout burn from Health Connect (resting burn taken out) is added to that day's target, minus
+what the plan already holds for one session: 0.03 x 7 x calories at rest (`WorkoutTopUp`). The
+0.03-per-day bonus is spread over all seven days, so each planned session is already covered by
+that much, whatever the number of days. With 0 training days nothing is held back. Today says
+what was added and why.
 
 This is an estimate. Published equations are typically within about 10% for most adults and
 can be well off for an individual, which is why the baseline exists.
@@ -132,7 +140,9 @@ Shown as plain warnings, not blocks, except where noted.
 
 - Calories are never below **1.1 x calories at rest**. A lower number is raised to the floor and
   the person is told. Only the Advanced "allow calories below the floor" switch keeps a lower
-  number, and it still warns.
+  number, and it still warns. When the floor sets the number, the why line says what the chosen
+  pace would have given, and the pace picker says the floor caps it (or caps every pace, when even
+  Gentle is under the floor), so a pace that changes nothing is never shown as if it applied.
 - A loss faster than **1% of body weight a week** shows a warning.
 - **Under 18**: no deficit, whatever the phase. The target is the burn, with a warning.
 - Pregnancy, breastfeeding, eating disorders and medical conditions are out of scope. The profile

@@ -35,7 +35,7 @@ object OnboardingValidation {
     fun bodyFat(text: String): Double? = NumberInput.parse(text)?.takeIf { it in 3.0..60.0 }
 
     /** Training days a week: 1 to 7. */
-    fun trainingDays(days: Int): Int = days.coerceIn(1, 7)
+    fun trainingDays(days: Int): Int = days.coerceIn(com.zeroindex.intake.domain.goals.GoalDefaults.TRAINING_DAYS)
 }
 
 /** What the "Your numbers" step shows, decided from the answers alone. */

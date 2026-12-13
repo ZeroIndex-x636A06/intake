@@ -59,7 +59,9 @@ class OnboardingValidationTest {
         assertEquals(18.5, OnboardingValidation.bodyFat("18.5")!!, 0.001)
         assertNull(OnboardingValidation.bodyFat("2"))
         assertNull(OnboardingValidation.bodyFat("61"))
-        assertEquals(1, OnboardingValidation.trainingDays(0))
+        assertEquals(0, OnboardingValidation.trainingDays(0))
+        assertEquals(0, OnboardingValidation.trainingDays(-3))
+        assertEquals(1, OnboardingValidation.trainingDays(1))
         assertEquals(7, OnboardingValidation.trainingDays(12))
         assertEquals(4, OnboardingValidation.trainingDays(4))
     }

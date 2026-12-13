@@ -388,7 +388,7 @@ private fun LazyListScope.mainItems(
         }
         CalorieCard(
             progress = state.progress,
-            activityBonusKcal = state.activityBonusKcal,
+            workoutTopUpLine = state.workoutLine,
             pulseTrigger = ringEvents.pulse,
             onLogFood = actions.onLogFood,
             onScan = actions.onScan,

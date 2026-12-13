@@ -54,6 +54,8 @@ data class TodayUiState(
     val settings: AppSettings = AppSettings(),
     /** Net workout kcal included in the target (SPEC §12: clearly labelled). */
     val activityBonusKcal: Int = 0,
+    /** What today's workout added to the target and why, or null with no workout or the option off. */
+    val workoutLine: String? = null,
     /** Amendment §3: today's insight, if enabled, generated and not dismissed. */
     val insight: AiInsightEntity? = null,
     /** The latest weigh-in and its change over the last week, for the weight tile. */
@@ -113,7 +115,7 @@ class TodayViewModel @Inject constructor(
                 combine(
                     hydrationRepository.observePresets(),
                     settingsRepository.settings,
-                    targetRepository.observeActivityBonus(date),
+                    targetRepository.observeWorkoutTopUp(date),
                     insights.observeToday(),
                     body.observeAll(),
                 ) { presets, settings, bonus, insight, metrics -> Extras(presets, settings, bonus, insight, metrics) },
@@ -149,7 +151,8 @@ class TodayViewModel @Inject constructor(
                     },
                     hydrationPresets = presetsAndSettings.presets,
                     settings = presetsAndSettings.settings,
-                    activityBonusKcal = presetsAndSettings.bonus,
+                    activityBonusKcal = presetsAndSettings.bonus.addedKcal,
+                    workoutLine = presetsAndSettings.bonus.line,
                     insight = presetsAndSettings.insight?.takeIf { date == today && it.dismissedAt == null },
                     latestWeightKg = presetsAndSettings.metrics.firstOrNull()?.weightKg,
                     weightWeekDeltaKg = weeklyRate(presetsAndSettings.metrics),
@@ -168,7 +171,7 @@ class TodayViewModel @Inject constructor(
     private data class Extras(
         val presets: List<HydrationPresetEntity>,
         val settings: AppSettings,
-        val bonus: Int,
+        val bonus: com.zeroindex.intake.domain.goals.WorkoutTopUp,
         val insight: AiInsightEntity?,
         val metrics: List<com.zeroindex.intake.data.db.entity.BodyMetricEntity>,
     )

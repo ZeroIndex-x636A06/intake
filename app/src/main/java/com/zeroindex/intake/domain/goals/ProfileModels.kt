@@ -113,6 +113,7 @@ enum class Pace(val label: String) {
 @Serializable
 enum class ActivityLevel(val label: String, val blurb: String, val factor: Double) {
     SITTING("Mostly sitting", "Desk job, car, couch. A few short walks.", 1.2),
+    MIXED("On my feet some days", "On your feet about half the week, like a stylist working 3 or 4 long days.", 1.29),
     STANDING("On my feet", "Teacher, retail, parent of small children.", 1.375),
     PHYSICAL("Physical job", "Trades, warehouse, farm, nursing floor.", 1.55),
 }
@@ -201,6 +202,21 @@ data class UserProfile(
         return copy(equipmentItems = clean, equipment = EquipmentItems.kindsOf(clean), equipmentPreset = EquipmentItems.presetFor(clean))
     }
 
+    /** Sets the weekly training days (0 to 7). Chosen weekdays are kept only when they still match the count. */
+    fun withTrainingDays(days: Int): UserProfile {
+        val d = days.coerceIn(GoalDefaults.TRAINING_DAYS)
+        return copy(trainingDaysPerWeek = d, trainingWeekdays = if (trainingWeekdays.size == d) trainingWeekdays else emptySet())
+    }
+
+    /**
+     * Ticks or unticks one weekday. The day count follows the ticked weekdays, so the calorie and water maths use the
+     * same number the person sees; clearing every weekday keeps the count ("spread them out for me").
+     */
+    fun withTrainingWeekdayToggled(isoDay: Int): UserProfile {
+        val next = if (isoDay in trainingWeekdays) trainingWeekdays - isoDay else trainingWeekdays + isoDay
+        return copy(trainingWeekdays = next, trainingDaysPerWeek = if (next.isEmpty()) trainingDaysPerWeek else next.size)
+    }
+
     /** The training goal to use: the person's choice, else one that fits the phase. */
     val effectiveTrainingGoal: TrainingGoal get() = trainingGoal ?: GoalDefaults.trainingGoalFor(phase)
 
@@ -241,8 +257,12 @@ object GoalDefaults {
         Phase.MAINTAIN, Phase.REVERSE_DIET -> TrainingGoal.GENERAL_FITNESS
     }
 
-    /** Spreads [days] training days over Mon..Sun with rest days between them where possible. */
-    fun spreadWeekdays(days: Int): Set<Int> = when (days.coerceIn(1, 7)) {
+    /** The weekly training days a person can choose. 0 is a fully sedentary week; the calorie maths take any of these. */
+    val TRAINING_DAYS = 0..7
+
+    /** Spreads [days] training days over Mon..Sun with rest days between them where possible. 0 days, no weekdays. */
+    fun spreadWeekdays(days: Int): Set<Int> = when (days.coerceIn(0, 7)) {
+        0 -> emptySet()
         1 -> setOf(3)
         2 -> setOf(1, 4)
         3 -> setOf(1, 3, 5)

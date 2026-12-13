@@ -184,7 +184,7 @@ fun SettingControl(
                 "fatPerKg" -> NumberSetting("Fat", "Per kg of weight. 0.6 is the minimum.", s.fatGramsPerKg, "g per kg", 0.3..2.0, display = com.zeroindex.intake.domain.nutrition.GramsPerKg::format) { viewModel.setFatPerKg(it) }
                 "addActiveKcal" -> SwitchSetting(
                     "Add active calories to my target",
-                    "Off by default. Only the burn inside workouts your watch or phone recorded is added, with resting burn taken out. Wearable estimates are often high, and counting them twice stalls a cut.",
+                    "Off by default. Only the burn inside workouts your watch or phone recorded is added, with resting burn taken out and minus what your plan already counts for a training day. Wearable estimates are often high, and counting them twice stalls a cut.",
                     s.addActiveCaloriesToTarget, viewModel::setAddActiveCalories,
                 )
                 "showSodium" -> SettingRow("Show salt or sodium on the dashboard", "Adds one nutrient tile in Food.") {

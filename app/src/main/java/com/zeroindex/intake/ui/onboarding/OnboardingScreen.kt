@@ -120,7 +120,7 @@ import com.zeroindex.intake.ui.theme.IntakeShape
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
-private val PACE_PHASES = setOf(Phase.CUT, Phase.LEAN_BULK, Phase.BULK, Phase.RECOMP)
+private val PACE_PHASES = PhasePlanner.PACE_PHASES
 
 /**
  * The welcome flow (`Route.Onboarding`): one calm question per screen. Every answer is saved as it
@@ -588,6 +588,9 @@ private fun GoalStep(viewModel: ProfileViewModel, onNeedAbout: () -> Unit) {
     if (profile.phase in PACE_PHASES) {
         Text("How fast?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
         ChipGroup(Pace.entries, profile.pace, { it.label }, { p -> viewModel.update { it.copy(pace = p) } })
+        state.preview?.calories?.let(PhasePlanner::floorNote)?.let { note ->
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 
     val preview = state.preview
@@ -656,11 +659,12 @@ private fun ActivityStep(viewModel: ProfileViewModel) {
     )
     Text("Training days a week", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
     ChipGroup(
-        (1..7).toList(), profile.trainingDaysPerWeek, { it.toString() },
-        { d -> viewModel.update { it.copy(trainingDaysPerWeek = OnboardingValidation.trainingDays(d)) } },
+        com.zeroindex.intake.domain.goals.GoalDefaults.TRAINING_DAYS.toList(), profile.trainingDaysPerWeek, { it.toString() },
+        { d -> viewModel.update { it.withTrainingDays(OnboardingValidation.trainingDays(d)) } },
     )
     Text(
-        "Health Connect steps, if you connect it, replace the day choice with your real average.",
+        "Count classes too, like pilates or yoga. 0 is fine. Health Connect steps, if you connect it, replace your everyday " +
+            "movement choice with your real average; training days still count.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

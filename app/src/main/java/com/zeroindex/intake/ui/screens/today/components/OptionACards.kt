@@ -96,7 +96,7 @@ private val CalorieCardSkeletonHeight = 234.dp
 @Composable
 fun CalorieCard(
     progress: DayProgress,
-    activityBonusKcal: Int,
+    workoutTopUpLine: String?,
     pulseTrigger: Int,
     onLogFood: () -> Unit,
     onScan: () -> Unit,
@@ -154,8 +154,8 @@ fun CalorieCard(
         }
         Spacer(Modifier.height(18.dp))
         Text(eatenLine, style = MaterialTheme.typography.bodySmall, color = muted)
-        if (activityBonusKcal > 0) {
-            Text("Includes +$activityBonusKcal kcal from workouts", style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.padding(top = 2.dp))
+        if (workoutTopUpLine != null) {
+            Text(workoutTopUpLine, style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

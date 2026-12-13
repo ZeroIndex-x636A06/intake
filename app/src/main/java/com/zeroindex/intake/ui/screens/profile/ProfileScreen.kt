@@ -79,7 +79,7 @@ private val EQUIPMENT_CHOICES = listOf(
     EquipmentPreset.BODYWEIGHT_ONLY,
 )
 private val WEEKDAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-private val PACE_PHASES = setOf(Phase.CUT, Phase.LEAN_BULK, Phase.BULK, Phase.RECOMP)
+private val PACE_PHASES = PhasePlanner.PACE_PHASES
 
 /** Whole numbers without ".0", everything else to one decimal. */
 internal fun num(value: Double): String {
@@ -285,6 +285,9 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        PhasePlanner.floorNote(preview.calories)?.let { note ->
+                            Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     } else {
                         Text(
                             "Add your basics and a weigh-in to see this in kilograms or pounds.",
@@ -316,8 +319,16 @@ fun ProfileScreen(
                 Eyebrow("Training you can do")
                 Spacer(Modifier.height(8.dp))
                 Text("Days a week", style = MaterialTheme.typography.labelMedium)
-                ChipGroup((2..6).toList(), profile.trainingDaysPerWeek.coerceIn(2, 6), { "$it" },
-                    { d -> viewModel.update { it.copy(trainingDaysPerWeek = d, trainingWeekdays = if (it.trainingWeekdays.size == d) it.trainingWeekdays else emptySet()) } }, Modifier.padding(top = 6.dp, bottom = 10.dp))
+                ChipGroup(com.zeroindex.intake.domain.goals.GoalDefaults.TRAINING_DAYS.toList(), profile.trainingDaysPerWeek, { "$it" },
+                    { d -> viewModel.update { it.withTrainingDays(d) } }, Modifier.padding(top = 6.dp, bottom = 10.dp))
+                if (profile.trainingDaysPerWeek < 2) {
+                    Text(
+                        "Your calories count ${profile.trainingDaysPerWeek} training day${if (profile.trainingDaysPerWeek == 1) "" else "s"}. A program made for you still has at least 2 days.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
                 Text("Which days? (optional)", style = MaterialTheme.typography.labelMedium)
                 Text(
                     "Pick the weekdays you train and your program's days are set to them, so Today and the coach follow your week. Leave empty and they are spread out for you.",
@@ -328,15 +339,7 @@ fun ProfileScreen(
                     options = (1..7).toList(),
                     selected = profile.trainingWeekdays,
                     label = { WEEKDAY_NAMES[it - 1] },
-                    onToggle = { d ->
-                        viewModel.update {
-                            val next = if (d in it.trainingWeekdays) it.trainingWeekdays - d else it.trainingWeekdays + d
-                            it.copy(
-                                trainingWeekdays = next,
-                                trainingDaysPerWeek = if (next.size in 2..6) next.size else it.trainingDaysPerWeek,
-                            )
-                        }
-                    },
+                    onToggle = { d -> viewModel.update { it.withTrainingWeekdayToggled(d) } },
                     modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
                 )
                 Text("Minutes per session", style = MaterialTheme.typography.labelMedium)
