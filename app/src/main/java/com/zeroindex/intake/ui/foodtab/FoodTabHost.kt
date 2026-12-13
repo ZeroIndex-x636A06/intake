@@ -108,4 +108,6 @@ private fun NutritionActions.withSegments(onPlan: () -> Unit, onRecipes: () -> U
         onOpenShopping = onOpenShopping,
         onOpenEatingOut = onOpenEatingOut,
         onOpenMore = onOpenMore,
+        // This was left out, so the Diary's drinks "+" fell back to the default no-op.
+        onOpenDrinks = onOpenDrinks,
     )

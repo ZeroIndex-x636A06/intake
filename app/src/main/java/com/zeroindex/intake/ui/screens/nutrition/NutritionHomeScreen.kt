@@ -5,8 +5,17 @@ import com.zeroindex.intake.domain.onboarding.TourIds
 import com.zeroindex.intake.domain.units.KcalFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.DinnerDining
+import androidx.compose.material.icons.outlined.FreeBreakfast
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.LunchDining
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -192,7 +201,13 @@ fun NutritionHomeScreen(
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) { AllergenStrip(onClick = actions.onOpenAllergens, compact = true) }
         }
 
-        item(key = "overview") { OverviewCard(state.dashboard, state.ready, state.hydration, state.settings.volumeUnit, state.isToday) }
+        item(key = "overview") {
+            val thresholdPx = with(LocalDensity.current) { com.zeroindex.intake.domain.nutrition.DaySwipe.THRESHOLD_DP.dp.toPx() }
+            OverviewCard(
+                state.dashboard, state.ready, state.hydration, state.settings.volumeUnit, state.isToday,
+                onSwipeDay = { dx -> viewModel.swipeDay(dx, 0f, thresholdPx) },
+            )
+        }
 
         item(key = "tip") {
             TabTip(
@@ -214,6 +229,11 @@ fun NutritionHomeScreen(
             )
         }
 
+        // Water is its own section, styled like the meal rows: "+" logs a glass, a tap opens the Drinks page.
+        item(key = "water") {
+            WaterSection(state = state, onAdd = viewModel::logGlassOfWater, onOpen = actions.onOpenDrinks)
+        }
+
         // Drinks are not a meal: their own water-tinted card under the meals, each drink with the meal it was had with.
         item(key = "drinks") {
             DrinksCard(state = state, onAdd = actions.onOpenDrinks, onOpen = { editingDrink = it })
@@ -222,7 +242,7 @@ fun NutritionHomeScreen(
 }
 
 /** The lazy item keys of the diary, in order, for the tour's scroll. */
-private val DiaryItemKeys = listOf("day", "strip", "overview", "tip", "meals", "drinks")
+private val DiaryItemKeys = listOf("day", "strip", "overview", "tip", "meals", "water", "drinks")
 
 // ---- Overview card ----
 
@@ -248,8 +268,20 @@ private fun OverviewCard(
     hydration: com.zeroindex.intake.data.repository.HydrationDay?,
     unit: com.zeroindex.intake.domain.units.VolumeUnit,
     isToday: Boolean,
+    onSwipeDay: (dx: Float) -> Unit,
 ) {
-    IntakeCard(modifier = Modifier.tourTarget(TourIds.FOOD_RING)) {
+    // A horizontal swipe on the card moves the day like the arrows. Drag detection waits for the touch slop and gives way to
+    // a vertical scroll or a child's tap, so the page still scrolls and the pie button and More nutrients still work.
+    val swipe = Modifier.pointerInput(Unit) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragCancel = { total = 0f },
+            onDragEnd = { onSwipeDay(total); total = 0f },
+            onHorizontalDrag = { _, dx -> total += dx },
+        )
+    }
+    IntakeCard(modifier = Modifier.tourTarget(TourIds.FOOD_RING).then(swipe)) {
         if (model == null || !ready) {
             // About as tall as the loaded card (ring, macro tiles), so the cards below do not jump when it fills.
             Box(Modifier.fillMaxWidth().height(OverviewPlaceholderHeight)) {
@@ -517,6 +549,7 @@ private fun MealsCard(
                     val planned = state.next?.takeIf { it.slot == row.slot && !row.logged }
                     if (index > 0) ListDivider()
                     MealRow(
+                        icon = MealIcons.of(row.slot),
                         name = slotLabel(row.slot),
                         kcal = if (row.logged) "${KcalFormat.format(row.kcal)} kcal" else null,
                         planned = planned != null,
@@ -629,6 +662,7 @@ private val SmallButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 6.
  */
 @Composable
 private fun MealRow(
+    icon: ImageVector,
     name: String,
     kcal: String?,
     planned: Boolean,
@@ -648,6 +682,7 @@ private fun MealRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.IconGap),
     ) {
+        RowIcon(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
@@ -657,6 +692,57 @@ private fun MealRow(
         }
         if (kcal != null) Text(kcal, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         if (showAdd) IconCircleButton(IntakeIcons.Plus, addDescription, onAdd, modifier = addModifier, style = IconCircleStyle.Soft)
+    }
+}
+
+/** The monochrome icon of a meal or water row: [RowIconSize] glyph on a light neutral circle. */
+@Composable
+private fun RowIcon(icon: ImageVector) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant, shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.size(RowIconCircle)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(RowIconSize)) }
+    }
+}
+
+private val RowIconCircle = 40.dp
+private val RowIconSize = 22.dp
+
+private object MealIcons {
+    fun of(slot: MealSlot): ImageVector = when (slot) {
+        MealSlot.BREAKFAST -> Icons.Outlined.FreeBreakfast
+        MealSlot.LUNCH -> Icons.Outlined.LunchDining
+        MealSlot.DINNER -> Icons.Outlined.DinnerDining
+        MealSlot.SNACK -> Icons.Outlined.Cookie
+        MealSlot.DRINKS -> Icons.Outlined.LocalCafe
+    }
+}
+
+/** The Water section: a heading and one meal-style row (drop icon, today's progress, a "+" that logs a glass). */
+@Composable
+private fun WaterSection(state: NutritionHomeState, onAdd: () -> Unit, onOpen: () -> Unit) {
+    val unit = state.settings.volumeUnit
+    val h = state.hydration
+    Column {
+        SectionLine("Water")
+        ListCard {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = IntakeSpacing.ListRowMinHeight)
+                    .clickable(onClickLabel = "Open drinks", onClick = onOpen)
+                    .padding(horizontal = IntakeSpacing.ListRowPadH, vertical = IntakeSpacing.ListRowPadV),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(IntakeSpacing.IconGap),
+            ) {
+                RowIcon(Icons.Outlined.WaterDrop)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Water", style = MaterialTheme.typography.titleMedium)
+                    if (h != null) {
+                        Text("${unit.formatNumber(h.consumedMl)} of ${unit.format(h.target.totalMl)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                IconCircleButton(IntakeIcons.Plus, "Add a glass of water", onAdd, style = IconCircleStyle.Soft)
+            }
+        }
     }
 }
 

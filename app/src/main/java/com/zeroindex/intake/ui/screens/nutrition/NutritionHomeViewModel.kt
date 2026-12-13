@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.zeroindex.intake.ui.screens.plan.PendingPlanAllergen
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -153,6 +154,30 @@ class NutritionHomeViewModel @Inject constructor(
     fun showPreviousDay() { selectedDate.value = NutritionDay.shift(selectedDate.value, -1, clock.today()) }
     fun showNextDay() { selectedDate.value = NutritionDay.shift(selectedDate.value, 1, clock.today()) }
     fun showToday() { selectedDate.value = clock.today() }
+
+    /** A horizontal swipe on the calorie card: one day back or forward, with the arrows' limits (never past today). */
+    fun swipeDay(dx: Float, dy: Float, thresholdPx: Float) {
+        selectedDate.value = com.zeroindex.intake.domain.nutrition.DaySwipe.target(selectedDate.value, clock.today(), dx, dy, thresholdPx)
+    }
+
+    /**
+     * The Water row's "+": one glass of water (the first water preset, as in the quick-log sheet) on the chosen day, through
+     * the same repository call, with the same "Added ... of water" message and Undo.
+     */
+    fun logGlassOfWater() {
+        if (!messages.logTapAllowed()) return
+        viewModelScope.launch {
+            val presets = hydration.observePresets().first().filter { it.drinkType == com.zeroindex.intake.domain.hydration.DrinkType.WATER }
+            val preset = presets.firstOrNull { it.volumeMl > 0.0 }
+            val ml = com.zeroindex.intake.domain.hydration.WaterQuickAdd.defaultMl(presets.map { it.volumeMl })
+            val log = hydration.log(
+                ml, loggingMillis(MealSlot.DRINKS), presetId = preset?.id,
+                drink = com.zeroindex.intake.domain.hydration.DrinkType.WATER,
+            )
+            val label = state.value.settings.volumeUnit.format(ml)
+            messages.post(AppMessage("Added $label of water", "Undo") { hydration.delete(log.id) })
+        }
+    }
 
     /** The date picker's answer (the UTC midnight of the chosen calendar date). */
     fun showPickerDate(utcMillis: Long) { showDate(NutritionDay.fromPickerMillis(utcMillis, clock.today())) }
