@@ -136,7 +136,7 @@ object CoachEngine {
     }
 
     private fun weightTrend(i: WeekInputs, c: CoachConfig, t: TrendReading): Suggestion? {
-        if (!t.usable || i.currentKcal <= 0) return null
+        if (!t.usable || i.currentKcal <= 0 || i.weightTrendPaused) return null
         val r7 = t.pct7!!
         val r14 = t.pct14!!
         val target = targetPct(i.phase, i.pace, i.contestWeeklyLossPct)

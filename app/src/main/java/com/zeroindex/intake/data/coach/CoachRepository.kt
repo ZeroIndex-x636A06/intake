@@ -336,6 +336,7 @@ class CoachRepository @Inject constructor(
             floorKcal = floor,
             canReduceCalories = (age == null || age >= PhasePlanner.ADULT_AGE) && plan?.calories?.noDeficitWhy == null,
             noCutWhy = "Intake does not plan a calorie cut ${plan?.calories?.noDeficitWhy ?: "under 18"}.",
+            weightTrendPaused = com.zeroindex.intake.domain.goals.LifeStageNeeds.weightTrendPaused(profile.activeLifeStage),
             maintenanceKcal = plan?.tdee?.roundToInt(),
             currentKcal = target?.kcal ?: 0,
             targetProteinG = target?.proteinG ?: 0,

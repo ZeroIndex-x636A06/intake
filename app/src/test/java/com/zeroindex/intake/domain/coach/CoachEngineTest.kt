@@ -156,6 +156,21 @@ class CoachEngineTest {
         assertThat(s.details).contains("under 18")
     }
 
+    @Test fun pregnancyGivesNoWeightTrendAdvice() {
+        // Gaining 0.5% a week at maintenance would normally get "eat less"; in pregnancy the gain is expected.
+        val normal = CoachEngine.review(inputs(phase = Phase.MAINTAIN, pctPerWeek = 0.5)).cal()
+        assertThat(normal).isNotNull()
+        val pregnant = CoachEngine.review(inputs(phase = Phase.MAINTAIN, pctPerWeek = 0.5) { it.copy(weightTrendPaused = true) }).cal()
+        assertThat(pregnant).isNull()
+    }
+
+    @Test fun theNoCutReasonIsTheOneGiven() {
+        val s = CoachEngine.review(
+            inputs(pctPerWeek = -0.05) { it.copy(canReduceCalories = false, noCutWhy = "Intake does not plan a calorie cut while breastfeeding.") },
+        ).cal()!!
+        assertThat(s.details).contains("while breastfeeding")
+    }
+
     @Test fun cutLosingTooFastAddsCaloriesAndComesFirst() {
         val r = CoachEngine.review(inputs(pctPerWeek = -1.3))
         val s = r.cal()!!

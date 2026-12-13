@@ -149,6 +149,29 @@ fun ProfileScreen(
                 Text("Sex (for the energy formulas)", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 ChipGroup(Sex.entries, profile.sex, { it.label }, { s -> viewModel.update { it.copy(sex = s) } })
+                if (profile.sex == Sex.FEMALE) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Pregnant or breastfeeding?", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(6.dp))
+                    ChipGroup(
+                        com.zeroindex.intake.domain.goals.LifeStage.entries, profile.lifeStage, { it.label },
+                        { stage -> viewModel.update { it.copy(lifeStage = stage) } },
+                    )
+                    if (profile.lifeStage == com.zeroindex.intake.domain.goals.LifeStage.PREGNANT) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Trimester", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.height(6.dp))
+                        ChipGroup(listOf(1, 2, 3), profile.trimester.coerceIn(1, 3), { "$it" }, { t -> viewModel.update { it.copy(trimester = t) } })
+                    }
+                    if (profile.lifeStage != com.zeroindex.intake.domain.goals.LifeStage.NONE) {
+                        Text(
+                            "Your plan then has no calorie deficit and adds what your body needs. Your doctor or midwife's advice comes first.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CommitField(

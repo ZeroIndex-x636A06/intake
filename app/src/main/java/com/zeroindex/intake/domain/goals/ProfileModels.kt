@@ -121,6 +121,14 @@ enum class ActivityLevel(val label: String, val blurb: String, val factor: Doubl
 @Serializable
 enum class ProfileMode { SIMPLE, ADVANCED }
 
+/** Pregnancy and breastfeeding change what the body needs, so the plan never diets through them. */
+@Serializable
+enum class LifeStage(val label: String) {
+    NONE("Neither"),
+    PREGNANT("Pregnant"),
+    BREASTFEEDING("Breastfeeding"),
+}
+
 /**
  * Everything the profile screen collects. It lives in DataStore as one JSON value, so adding a
  * field later never needs a database migration, and an older saved value just loads the new
@@ -181,7 +189,15 @@ data class UserProfile(
     val trainingWeekdays: Set<Int> = emptySet(),
     /** Explicit Advanced override of the calorie floor. */
     val allowBelowFloor: Boolean = false,
+
+    /** Pregnant or breastfeeding. Only read for women; see [activeLifeStage]. */
+    val lifeStage: LifeStage = LifeStage.NONE,
+    /** Pregnancy trimester, 1 to 3. Only read while [lifeStage] is PREGNANT. */
+    val trimester: Int = 1,
 ) {
+    /** The life stage the plan uses: only a woman's answer counts, so a changed sex never leaves one behind. */
+    val activeLifeStage: LifeStage get() = if (sex == Sex.FEMALE) lifeStage else LifeStage.NONE
+
     /** The basics the energy formulas cannot work without. */
     val hasBasics: Boolean get() = sex != null && birthYear != null && heightCm != null
 

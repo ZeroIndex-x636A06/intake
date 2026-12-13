@@ -23,6 +23,8 @@ class GoalPersonasTest {
         val activity: ActivityLevel = ActivityLevel.SITTING,
         val trainingDays: Int = 0,
         val bodyFat: Double? = null,
+        val lifeStage: LifeStage = LifeStage.NONE,
+        val trimester: Int = 1,
     ) {
         val bmi: Double get() = weightKg / (heightCm / 100) / (heightCm / 100)
     }
@@ -46,6 +48,9 @@ class GoalPersonasTest {
         Persona("Heavy lifter with body fat known", Sex.MALE, 30, 180.0, 100.0, Phase.CUT, trainingDays = 5, bodyFat = 15.0),
         Persona("Heavy lifter, body fat unknown", Sex.MALE, 30, 180.0, 100.0, Phase.CUT, trainingDays = 5),
         Persona("Physical job, maintain", Sex.MALE, 45, 175.0, 90.0, Phase.MAINTAIN, activity = ActivityLevel.PHYSICAL),
+        Persona("Pregnant, second trimester, asking to cut", Sex.FEMALE, 29, 165.0, 68.0, Phase.CUT, trainingDays = 2, lifeStage = LifeStage.PREGNANT, trimester = 2),
+        Persona("Pregnant, third trimester, maintain", Sex.FEMALE, 33, 160.0, 75.0, Phase.MAINTAIN, lifeStage = LifeStage.PREGNANT, trimester = 3),
+        Persona("Breastfeeding, asking to cut", Sex.FEMALE, 31, 168.0, 72.0, Phase.CUT, Pace.FAST, ActivityLevel.MIXED, 1, lifeStage = LifeStage.BREASTFEEDING),
     )
 
     private fun build(p: Persona) = GoalBuilder.build(
@@ -53,6 +58,7 @@ class GoalPersonasTest {
             profile = UserProfile(
                 sex = p.sex, birthYear = year - p.age, heightCm = p.heightCm, bodyFatPercent = p.bodyFat,
                 phase = p.phase, pace = p.pace, activity = p.activity, trainingDaysPerWeek = p.trainingDays,
+                lifeStage = p.lifeStage, trimester = p.trimester,
             ),
             weightKg = p.weightKg, currentYear = year, proteinPerKg = 2.0, fatPerKg = 0.8,
         ),
@@ -81,7 +87,10 @@ class GoalPersonasTest {
 
         val losing = p.phase.losesWeight || p.phase == Phase.RECOMP
         val noDeficit = p.age < PhasePlanner.ADULT_AGE || p.bmi < PhasePlanner.UNDERWEIGHT_BMI
+        val stageExtra = LifeStageNeeds.extraKcal(p.lifeStage, p.trimester)
         when {
+            p.lifeStage != LifeStage.NONE ->
+                check(kcal >= (plan.tdee + stageExtra).roundToInt(), "$kcal is under the burn $burn plus $stageExtra for ${p.lifeStage.label.lowercase()}")
             losing && noDeficit -> check(kcal >= burn, "a deficit ($kcal under a burn of $burn) for someone who should not diet")
             p.phase == Phase.CUT -> {
                 check(kcal < burn, "a cut at $kcal is not under the burn $burn")

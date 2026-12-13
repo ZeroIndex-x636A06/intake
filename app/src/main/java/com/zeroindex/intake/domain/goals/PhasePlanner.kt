@@ -88,6 +88,9 @@ object PhasePlanner {
         burnLabel: String = "burn",
         /** Body mass index, when known. Under [UNDERWEIGHT_BMI] no deficit is planned. */
         bmi: Double? = null,
+        /** Pregnant or breastfeeding: no deficit, and [LifeStageNeeds.extraKcal] on top of the burn. */
+        lifeStage: LifeStage = LifeStage.NONE,
+        trimester: Int = 1,
     ): CalorieTarget {
         val warnings = mutableListOf<PlanWarning>()
         val burn = tdee.roundToInt()
@@ -108,12 +111,23 @@ object PhasePlanner {
             else -> tdee * (1 + offsetFraction(phase, pace))
         }
 
+        // Pregnant or breastfeeding: the burn plus what the stage needs, never less, whatever the phase says.
+        val stageExtra = LifeStageNeeds.extraKcal(lifeStage, trimester)
+        val stageWhy = LifeStageNeeds.noDeficitWhy(lifeStage)
+        if (stageWhy != null) {
+            if (raw < tdee + stageExtra) {
+                raw = tdee + stageExtra
+                reverse = emptyList()
+            }
+            LifeStageNeeds.warning(lifeStage, trimester)?.let { warnings += PlanWarning(WarningLevel.WARN, it) }
+        }
+
         // Under 18, or underweight: never plan a deficit, whatever the phase says.
         val minor = ageYears < ADULT_AGE
         val underweight = !minor && bmi != null && bmi < UNDERWEIGHT_BMI
-        val noDeficit = minor || underweight
-        val noDeficitWhy = if (minor) "under 18" else if (underweight) "with a BMI under ${fmt1(UNDERWEIGHT_BMI)}" else null
-        if (noDeficit && raw < tdee) {
+        val noDeficit = minor || underweight || stageWhy != null
+        val noDeficitWhy = stageWhy ?: if (minor) "under 18" else if (underweight) "with a BMI under ${fmt1(UNDERWEIGHT_BMI)}" else null
+        if ((minor || underweight) && raw < tdee) {
             raw = tdee
             reverse = emptyList()
             warnings += PlanWarning(
@@ -181,7 +195,10 @@ object PhasePlanner {
             offsetPercent = pctOffset,
             kgPerWeek = kgPerWeek,
             percentBodyWeightPerWeek = pctBw,
-            why = if (capped && paceChoice) {
+            why = if (stageWhy != null && kcal == (tdee + stageExtra).roundToInt()) {
+                "${kcal.grouped()} kcal = your $burnLabel ${burn.grouped()}" +
+                    (if (stageExtra > 0) " + ${stageExtra.grouped()} for ${LifeStageNeeds.phrase(lifeStage, trimester)}" else ", with no deficit $stageWhy") + "."
+            } else if (capped && paceChoice) {
                 cappedWhy(phase, pace, kcal, uncapped, burn, burnLabel)
             } else {
                 whyLine(phase, pace, kcal, burn, pctOffset, reverse, contestWeeklyLossPct, noDeficitWhy, manualKcal != null, burnLabel)

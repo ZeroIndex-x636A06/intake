@@ -159,7 +159,12 @@ object GoalBuilder {
         val bmr = EnergyModel.bmr(weight, height, age, sex, bodyFat)
         val activity = EnergyModel.activityFactor(profile.activity, profile.trainingDaysPerWeek, inputs.averageSteps)
         val estimate = EnergyModel.dayOneTdee(bmr.kcal, activity.value)
-        val blend = MeasuredEnergy.blend(estimate, bmr.kcal, inputs.baseline, inputs.adaptive)
+        val stage = profile.activeLifeStage
+        // In pregnancy weight gained is not fat, so a burn measured from food and weight is set aside.
+        val measuredOk = LifeStageNeeds.measuredBurnUsable(stage)
+        val blend = MeasuredEnergy.blend(
+            estimate, bmr.kcal, inputs.baseline.takeIf { measuredOk }, inputs.adaptive.takeIf { measuredOk },
+        )
         val tdee = blend.tdee
 
         val burnLabel = when (blend.source) {
@@ -182,6 +187,8 @@ object GoalBuilder {
             manualKcal = overrides.kcal,
             burnLabel = burnLabel,
             bmi = bmi,
+            lifeStage = stage,
+            trimester = profile.trimester,
         )
 
         val macros = MacroPlanner.plan(
@@ -217,7 +224,9 @@ object GoalBuilder {
             weightKg = weight,
             trainingDaysPerWeek = profile.trainingDaysPerWeek,
             manualBaseMl = overrides.waterMl,
-            extras = inputs.waterExtras,
+            extras = inputs.waterExtras + listOfNotNull(
+                LifeStageNeeds.extraWaterMl(stage).takeIf { it > 0 }?.let { WaterAdjustment("for ${stage.label.lowercase()}", it) },
+            ),
             weightUnit = inputs.weightUnit,
             volumeUnit = inputs.volumeUnit,
         )
@@ -239,7 +248,7 @@ object GoalBuilder {
             macros.notes.forEach { add(PlanWarning(WarningLevel.INFO, units(it))) }
             week?.warnings?.let(::addAll)
             week?.notes?.forEach { add(PlanWarning(WarningLevel.INFO, it)) }
-            if (blend.source == TdeeSource.ESTIMATE) {
+            if (blend.source == TdeeSource.ESTIMATE && measuredOk) {
                 add(
                     PlanWarning(
                         WarningLevel.INFO,

@@ -123,6 +123,7 @@ class HydrationRepository @Inject constructor(
                 activeKcalNet = health?.activeKcalDay ?: health?.activeKcalNet,
                 weather = (weather as? WeatherStatus.Ready)?.day,
                 drinks = totals,
+                lifeStage = settings.profile.activeLifeStage,
             )
             HydrationDay(
                 logs = logs,

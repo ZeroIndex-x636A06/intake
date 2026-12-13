@@ -145,6 +145,11 @@ Shown as plain warnings, not blocks, except where noted.
   Gentle is under the floor), so a pace that changes nothing is never shown as if it applied.
 - A loss faster than **1% of body weight a week** shows a warning.
 - **Under 18**: no deficit, whatever the phase. The target is the burn, with a warning.
+- **Pregnant or breastfeeding** (Profile, women only): no deficit whatever the phase. The target is the burn plus
+  0 / 340 / 452 kcal in trimesters 1 / 2 / 3, or plus 330 kcal breastfeeding (Institute of Medicine reference
+  intakes); a gain phase above that is kept. Water adds 300 ml pregnant and 700 ml breastfeeding (EFSA 2010), in the
+  plan and on Today's water card. In pregnancy the measured burn is set aside (weight gained is not fat) and the
+  coach gives no weight-trend calorie advice (`LifeStageNeeds`).
 - **Underweight** (BMI under 18.5): no deficit either, the same way as under 18. The coach will not suggest eating less.
 - Under **1,200 kcal (women) or 1,500 kcal (men)** a day the plan warns that vitamins and minerals are hard to get from
   food. It does not change the number.
