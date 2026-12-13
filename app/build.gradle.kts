@@ -97,6 +97,13 @@ android {
         // pill on One UI 8.5+, labelled "Gemini Intelligence"). The Public edition MUST set this to "false" (see
         // docs/RELEASE-PLAN.md, "Samsung Now Bar"): the extras are then never added and the Settings switch is hidden.
         buildConfigField("boolean", "SAMSUNG_NOW_BAR_BYPASS", "true")
+
+        // Where "Report a problem" posts reports (a relay the owner hosts, see tools/report-relay/). Never committed:
+        // set REPORT_URL and REPORT_KEY in local.properties or as Gradle properties. Blank turns sending off in the app.
+        for (key in listOf("REPORT_URL", "REPORT_KEY")) {
+            val value = (project.findProperty(key) as String?)?.takeIf { it.isNotBlank() } ?: localProp(key) ?: ""
+            buildConfigField("String", key, "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
+        }
     }
 
     signingConfigs {

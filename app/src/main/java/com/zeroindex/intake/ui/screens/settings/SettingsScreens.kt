@@ -338,6 +338,26 @@ private fun GroupContent(group: SettingsGroup, focus: String?, nav: SettingsNav,
                 itemsIndexed(advanced, key = { _, s -> "a-" + s.id }) { i, spec -> Control(spec, nav, rowShape(advanced, i)) }
             }
         }
+        if (group == SettingsGroup.ABOUT) {
+            item(key = "report-gap") { Spacer(Modifier.height(IntakeSpacing.StackGap)) }
+            item(key = "report-problem") {
+                var open by remember { mutableStateOf(false) }
+                ListCard {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.ListRowMinHeight).clickable(role = Role.Button) { open = true }
+                            .padding(horizontal = IntakeSpacing.ListRowPadH, vertical = IntakeSpacing.ListRowPadV),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Report a problem", style = MaterialTheme.typography.titleSmall)
+                            Text("Tell the developer what went wrong. It is sent only when you tap Send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        RowChevron()
+                    }
+                }
+                if (open) com.zeroindex.intake.ui.screens.report.ReportProblemDialog(screen = "Settings", onDismiss = { open = false })
+            }
+        }
     }
 }
 

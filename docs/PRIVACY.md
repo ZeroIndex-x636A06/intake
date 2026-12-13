@@ -211,6 +211,23 @@ Allergens are checked on the phone from the ingredient lines, whatever the page 
 | Recipe "Open the original page" | `Intent.ACTION_VIEW` of the recipe's source URL: opens the browser | `ui/screens/plan/RecipeHunterScreen.kt:314`, `RecipeDetailScreen.kt:124` |
 | Install Health Connect | `ACTION_VIEW` of `market://details?id=com.google.android.apps.healthdata` | `ui/screens/health/HealthConnectScreen.kt:95` |
 
+### Reporting a problem (the user's action)
+
+You > Help and Settings > About and help have "Report a problem". The user types what went wrong (and, optionally, what
+they expected) and taps **Send**. Only then is anything sent.
+
+- **What is sent:** the typed text, the screen name ("You" or "Settings"), app version name and code, build type, Android
+  version and API level, phone maker and model, today's UTC date and a random report id. It holds no food log, weight,
+  body measurement, allergy, health data, name, email, location or key. The builder (`domain/report/IssueReport.kt`) takes
+  only these explicit fields, and a unit test checks the body against them.
+- **Where it goes:** the developer's report service (a small relay the developer runs, `tools/report-relay/`), which files
+  it in the developer's private issue tracker. The address and a spam-guard key are build-time values (`REPORT_URL`,
+  `REPORT_KEY` in `local.properties`), not in the source. The key goes only in a request header. A build without them
+  cannot send; it offers "Copy report" instead.
+- **Offline:** the report is first saved in a small file on the phone (`report-queue.json`, in app storage) and sent by a
+  background job when there is a network. The job retries after a server error or no connection, and drops a report the
+  service refuses. Nothing is sent automatically or in the background without a report the user chose to send.
+
 ## Issues and mismatches found
 
 Item 1 was fixed in code. The other items are outside the privacy screen and docs
