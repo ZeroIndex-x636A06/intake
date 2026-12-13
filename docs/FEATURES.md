@@ -719,6 +719,12 @@ The full list, with defaults from the code:
 **About and help** (7 controls; 6 actions, 1 read-only)
 - **Replay the tour**, **Show the welcome again**, **Show screen tips again**, **Script language help**, **What leaves this
   phone** (privacy statement), **Credits and licences**. Version (read-only).
+- **Report a problem** (a row under these, not a registry setting; also in You > Help): a dialog with "What went wrong?"
+  (required) and "What did you expect?", the details that will be added, and the line "Sent to the Intake developer so
+  they can fix it. Nothing about your food, body or health is included." **Send** saves the report on the phone and a
+  background job posts it when online ("Report saved. It will be sent when you're online.", then "Sent. Thank you.").
+  Without `REPORT_URL` in the build it says "Reporting isn't set up in this build." and offers **Copy report**.
+  Relay: `tools/report-relay/`.
 
 Note on counts: `SettingsRegistry.kt` has 126 entries (109 stored settings, 16 actions, 1 read-only line; 25 advanced; 28
 new). The comment above the list in that file still says 125 and 108; the list itself is the authority.

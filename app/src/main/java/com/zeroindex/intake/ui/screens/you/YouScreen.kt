@@ -365,6 +365,7 @@ fun YouScreen(
         item(key = "help") {
             val helpFlow: com.zeroindex.intake.ui.onboarding.HelpFlowViewModel = hiltViewModel()
             var credits by remember { mutableStateOf(false) }
+            var reporting by remember { mutableStateOf(false) }
             ListCard {
                 HelpRow(IntakeIcons.Help, "Replay the tour", "A walk through every area with demo data. Nothing you try is saved.") { helpFlow.replayTour(then = onReplayTour) }
                 ListDivider()
@@ -373,7 +374,10 @@ fun YouScreen(
                 HelpRow(IntakeIcons.ShieldCheck, "What leaves this phone", "Exactly what is sent, to whom, and when.", onOpenPrivacy)
                 ListDivider()
                 HelpRow(IntakeIcons.Book, "Credits and licences", "Where the food, exercise and weather data come from.") { credits = true }
+                ListDivider()
+                HelpRow(IntakeIcons.Help, "Report a problem", "Tell the developer what went wrong. It is sent only when you tap Send.") { reporting = true }
             }
+            if (reporting) com.zeroindex.intake.ui.screens.report.ReportProblemDialog(screen = "You", onDismiss = { reporting = false })
             if (credits) com.zeroindex.intake.ui.screens.settings.CreditsDialog(onDismiss = { credits = false })
         }
     }
