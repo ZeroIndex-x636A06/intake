@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.today
 
+import com.zeroindex.intake.domain.text.NumberInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,8 +83,8 @@ class AdvancedEdits(settings: HydrationSettings, weightUnit: WeightUnit, volumeU
     private fun number(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
 }
 
-private fun numeric(text: String, negative: Boolean = false) =
-    text.filter { it.isDigit() || it == '.' || (negative && it == '-') }
+private fun numeric(previous: String?, text: String, negative: Boolean = false, max: Int = 6) =
+    NumberInput.decimal(previous.orEmpty(), text, max, allowNegative = negative)
 
 /**
  * Advanced: the exact value of every drink, and the user's own sweat rate. Nothing here is required; the
@@ -99,9 +99,9 @@ fun HydrationAdvanced(
     Column {
         Eyebrow("Drink values")
         Text(
-            "Leave a box empty to use the default shown in it. Adds to hydration is a multiplier: 1 counts the full " +
+            ("Leave a box empty to use the default shown in it. Adds to hydration is a multiplier: 1 counts the full " +
                 "amount, 1.5 counts half as much again, and a negative number takes water away. Caffeine is per 250 ml. " +
-                "Strength is alcohol by volume.",
+                "Strength is alcohol by volume.").let { com.zeroindex.intake.domain.units.UnitText.volumeInUnit(it, volumeUnit) },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 4.dp),
@@ -114,14 +114,14 @@ fun HydrationAdvanced(
                     InfoTip("Counts in full toward your water. At normal amounts they hydrate about as well as water does.")
                 }
                 if (type == DrinkType.SPIRITS) {
-                    InfoTip("Counts as minus the pure alcohol in the glass: a 44 ml shot at 40% takes away about 18 ml. The default follows the strength.")
+                    InfoTip(com.zeroindex.intake.domain.units.UnitText.volumeInUnit("Counts as minus the pure alcohol in the glass: a 44 ml shot at 40% takes away about 18 ml. The default follows the strength.", volumeUnit))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LabeledField(
                     label = "Adds to hydration",
                     value = edits.factor[type].orEmpty(),
-                    onValueChange = { edits.factor[type] = numeric(it, negative = true).take(6) },
+                    onValueChange = { edits.factor[type] = numeric(edits.factor[type], it, true, 6) },
                     placeholder = "%.2f".format(Drinks.defaultFactor(type, abvNow)),
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
@@ -129,7 +129,7 @@ fun HydrationAdvanced(
                 LabeledField(
                     label = "Caffeine mg",
                     value = edits.caffeine[type].orEmpty(),
-                    onValueChange = { edits.caffeine[type] = numeric(it).take(5) },
+                    onValueChange = { edits.caffeine[type] = numeric(edits.caffeine[type], it, max = 5) },
                     placeholder = type.caffeineMgPer250.toInt().toString(),
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
@@ -137,7 +137,7 @@ fun HydrationAdvanced(
                 LabeledField(
                     label = "Strength %",
                     value = edits.abv[type].orEmpty(),
-                    onValueChange = { edits.abv[type] = numeric(it).take(5) },
+                    onValueChange = { edits.abv[type] = numeric(edits.abv[type], it, max = 5) },
                     placeholder = type.abvPercent.toInt().toString(),
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.weight(1f),
@@ -151,8 +151,7 @@ fun HydrationAdvanced(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Eyebrow("Measure my sweat rate", modifier = Modifier.weight(1f))
             InfoTip(
-                "Weigh yourself before and after a session, with the same clothes and after drying off. Each kilogram lost is about " +
-                    "a litre of fluid. Add what you drank during it, divide by the hours, and that is your hourly sweat rate.",
+                "Weigh yourself before and after a session, with the same clothes and after drying off, and note what you drank during it.",
             )
         }
         Text(
@@ -166,14 +165,14 @@ fun HydrationAdvanced(
             LabeledField(
                 label = "Weight before (${weightUnit.label})",
                 value = edits.pre,
-                onValueChange = { edits.pre = numeric(it).take(6) },
+                onValueChange = { edits.pre = numeric(edits.pre, it) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )
             LabeledField(
                 label = "Weight after (${weightUnit.label})",
                 value = edits.post,
-                onValueChange = { edits.post = numeric(it).take(6) },
+                onValueChange = { edits.post = numeric(edits.post, it) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )
@@ -182,14 +181,14 @@ fun HydrationAdvanced(
             LabeledField(
                 label = "Drunk during (${volumeUnit.label})",
                 value = edits.fluid,
-                onValueChange = { edits.fluid = numeric(it).take(6) },
+                onValueChange = { edits.fluid = numeric(edits.fluid, it) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )
             LabeledField(
                 label = "Duration (min)",
                 value = edits.minutes,
-                onValueChange = { edits.minutes = numeric(it).take(4) },
+                onValueChange = { edits.minutes = numeric(edits.minutes, it, max = 4) },
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
             )
@@ -219,7 +218,7 @@ fun HydrationAdvanced(
             subtitle = "Replaces the light, moderate and hard defaults when a workout adds sweat water",
             showDivider = false,
         ) {
-            Switch(checked = edits.useMeasured && working != null, onCheckedChange = { edits.useMeasured = it }, enabled = working != null)
+            com.zeroindex.intake.ui.components.IntakeSwitch(checked = edits.useMeasured && working != null, onCheckedChange = { edits.useMeasured = it }, enabled = working != null)
         }
     }
 }

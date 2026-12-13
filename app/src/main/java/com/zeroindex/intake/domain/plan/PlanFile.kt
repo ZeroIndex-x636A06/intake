@@ -45,6 +45,13 @@ data class PlanFileWeek(
     /** One-line weeknight ideas. Not recipes; see [recipes] with role VARIATION for those. */
     val variations: List<String> = emptyList(),
     val recipes: List<PlanFileRecipe> = emptyList(),
+    /**
+     * When the week's main dish is planned for, "HH:mm" (24 h); empty: no time, the meal is placed by the clock as before.
+     * See [com.zeroindex.intake.domain.script.MealPlacement].
+     */
+    val mealTime: String = "",
+    /** The meal slot the main dish is planned for: BREAKFAST, LUNCH, DINNER or SNACK; empty: worked out from [mealTime] or the clock. */
+    val mealSlot: String = "",
 )
 
 @Serializable
@@ -164,6 +171,12 @@ object PlanFileParser {
             if (w.weekNumber !in 1..MAX_WEEKS) e += "Week number ${w.weekNumber} is outside 1-$MAX_WEEKS."
             else if (!seen.add(w.weekNumber)) e += "$at appears more than once."
             if (w.mainDishName.isBlank()) e += "$at has no mainDishName."
+            if (w.mealTime.isNotBlank() && com.zeroindex.intake.domain.script.MealPlacement.parseStored(w.mealTime) == null) {
+                e += "$at: mealTime \"${w.mealTime}\" must be 24 h like \"07:30\"."
+            }
+            if (w.mealSlot.isNotBlank() && com.zeroindex.intake.domain.script.MealPlacement.slotOfName(w.mealSlot) == null) {
+                e += "$at: mealSlot \"${w.mealSlot}\" must be BREAKFAST, LUNCH, DINNER or SNACK."
+            }
             if (w.recipes.count { it.role.uppercase() == "MAIN" } > 1) e += "$at has more than one MAIN recipe."
             val names = HashSet<String>()
             w.recipes.forEach { r ->
@@ -213,9 +226,13 @@ data class PlanWeekExtras(
     val serving: String = "",
     val servingTitle: String = "",
     val variations: List<String> = emptyList(),
+    /** Planned time of day for the main dish, "HH:mm"; empty when the plan names none. */
+    val mealTime: String = "",
+    /** Planned meal slot name (BREAKFAST, LUNCH, DINNER, SNACK); empty when the plan names none. */
+    val mealSlot: String = "",
 ) {
     fun encode(): String =
-        if (serving.isBlank() && servingTitle.isBlank() && variations.isEmpty()) note
+        if (serving.isBlank() && servingTitle.isBlank() && variations.isEmpty() && mealTime.isBlank() && mealSlot.isBlank()) note
         else extrasJson.encodeToString(serializer(), this)
 
     companion object {

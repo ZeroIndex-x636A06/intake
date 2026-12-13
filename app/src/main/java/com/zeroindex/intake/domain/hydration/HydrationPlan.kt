@@ -1,5 +1,6 @@
 package com.zeroindex.intake.domain.hydration
 
+import com.zeroindex.intake.domain.units.BodyWeight
 import kotlin.math.max
 import kotlin.math.min
 
@@ -12,7 +13,7 @@ data class TargetLine(
     val short: String,
     val why: String,
 ) {
-    enum class Id { BASE, TRAINING, SWEAT, ACTIVITY, WEATHER, CAFFEINE, ALCOHOL }
+    enum class Id { BASE, LIFE_STAGE, TRAINING, SWEAT, ACTIVITY, WEATHER, CAFFEINE, ALCOHOL }
 }
 
 /** The day's target, in full: base plus each adjustment. [totalMl] is the sum of every line. */
@@ -51,6 +52,8 @@ object HydrationPlan {
         activeKcalNet: Double? = null,
         weather: WeatherDay? = null,
         drinks: DayDrinkTotals = DayDrinkTotals.EMPTY,
+        /** Pregnancy or breastfeeding adds to the base every day, with or without day-by-day adjustments. */
+        lifeStage: com.zeroindex.intake.domain.goals.LifeStage = com.zeroindex.intake.domain.goals.LifeStage.NONE,
     ): TargetBreakdown {
         val baseMl = HydrationTarget.baseMl(manualBaseMl, bodyweightKg)
         val base = TargetLine(
@@ -60,14 +63,28 @@ object HydrationPlan {
             "base",
             when {
                 manualBaseMl != null && manualBaseMl > 0 -> "The daily amount you set yourself."
-                bodyweightKg != null && bodyweightKg > 0 ->
+                BodyWeight.plausibleOrNull(bodyweightKg) != null ->
                     "${HydrationTarget.ML_PER_KG.toInt()} ml per kg of your latest weight, a common middle of the 30 to 40 ml/kg range."
                 else -> "A default of 2,500 ml until you log a weight."
             },
         )
-        if (!dynamic) return TargetBreakdown(base, emptyList())
+        val stageMl = com.zeroindex.intake.domain.goals.LifeStageNeeds.extraWaterMl(lifeStage).toDouble()
+        val stageLines = if (stageMl > 0) {
+            listOf(
+                TargetLine(
+                    TargetLine.Id.LIFE_STAGE,
+                    lifeStage.label,
+                    stageMl,
+                    lifeStage.label.lowercase(),
+                    "About ${stageMl.toInt()} ml more a day ${if (lifeStage == com.zeroindex.intake.domain.goals.LifeStage.PREGNANT) "in pregnancy" else "while breastfeeding"} (EFSA reference values).",
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        if (!dynamic) return TargetBreakdown(base, stageLines)
 
-        val lines = mutableListOf<TargetLine>()
+        val lines = stageLines.toMutableList()
 
         val sweatMl = HydrationTarget.roundTo50(SweatLoss.totalMl(sessions, measuredSweatLitresPerHour))
         if (sweatMl > 0) {

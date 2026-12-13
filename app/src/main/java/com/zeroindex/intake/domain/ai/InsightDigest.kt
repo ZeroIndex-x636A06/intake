@@ -5,11 +5,14 @@ import kotlin.math.roundToInt
 /** Everything the daily insight may know, already reduced to numbers. */
 data class InsightInputs(
     val days: Int,
+    /** The BASE calorie target (without the day's added activity calories); the diary shows it plus activity. */
     val kcalTarget: Int?,
     val proteinTarget: Int?,
     /** One entry per day, oldest first; null means nothing logged. */
     val dailyKcal: List<Double?>,
     val dailyProtein: List<Double?>,
+    /** Different meal slots logged per day, same order as [dailyKcal]; empty when unknown. See [LoggedDay]. */
+    val dailyMealSlots: List<Int> = emptyList(),
     val weightTrendKgPerWeek: Double?,
     val tdeeKcal: Double?,
     val tdeeConfidence: String?,
@@ -38,16 +41,37 @@ data class InsightInputs(
  */
 object InsightDigest {
 
+    /** Which days count as completely logged: see [LoggedDay]. */
+    fun completeDays(i: InsightInputs): List<Boolean> = i.dailyKcal.mapIndexed { idx, kcal ->
+        LoggedDay.isComplete(kcal, i.dailyMealSlots.getOrElse(idx) { 0 }, i.kcalTarget)
+    }
+
     fun lines(i: InsightInputs): List<String> = buildList {
-        val logged = i.dailyKcal.count { it != null }
-        add("Days logged: $logged of ${i.days}")
-        if (i.kcalTarget != null) {
-            avg(i.dailyKcal)?.let { add("Calories: averaging ${it.roundToInt()} against a ${i.kcalTarget} target") }
+        val withFood = i.dailyKcal.count { LoggedDay.hasFood(it) }
+        val complete = completeDays(i)
+        val completeCount = complete.count { it }
+        add("Days with food logged: $withFood of ${i.days} ($completeCount complete)")
+        val partial = withFood - completeCount
+        if (partial > 0) {
+            add("$partial partly logged ${if (partial == 1) "day" else "days"}: left out of the averages, not what was eaten")
         }
-        if (i.proteinTarget != null) {
-            avg(i.dailyProtein)?.let { add("Protein: averaging ${it.roundToInt()} g against a ${i.proteinTarget} g target") }
-            val shortRun = i.dailyProtein.takeLastWhile { it != null && it < i.proteinTarget * 0.9 }.size
-            if (shortRun >= 2) add("Protein under 90% of target for the last $shortRun logged days")
+        // Intake figures use complete days only, so a creamer-only day never reads as eating 192 kcal.
+        val kcal = i.dailyKcal.filterIndexed { idx, _ -> complete[idx] }
+        val protein = i.dailyProtein.mapIndexed { idx, p -> if (complete[idx]) p else null }
+        if (completeCount == 0) {
+            if (withFood > 0) add("Intake: no completely logged day, so average intake is unknown")
+        } else {
+            val dayWord = if (completeCount == 1) "day" else "days"
+            if (i.kcalTarget != null) {
+                avg(kcal)?.let {
+                    add("Calories on $completeCount complete $dayWord: averaging ${it.roundToInt()} against a ${i.kcalTarget} base target (the diary adds active calories on top)")
+                }
+            }
+            if (i.proteinTarget != null) {
+                avg(protein)?.let { add("Protein on complete days: averaging ${it.roundToInt()} g against a ${i.proteinTarget} g target") }
+                val shortRun = protein.takeLastWhile { it != null && it < i.proteinTarget * 0.9 }.size
+                if (shortRun >= 2) add("Protein under 90% of target for the last $shortRun complete days")
+            }
         }
         i.weightTrendKgPerWeek?.let { add("Weight trend: ${signed(it, 2)} kg per week") }
         i.tdeeKcal?.let { add("Measured maintenance: ${it.roundToInt()} kcal (${i.tdeeConfidence ?: "unknown"} confidence)") }
@@ -67,7 +91,7 @@ object InsightDigest {
     }
 
     /** Too little data and the insight would be noise; better to say nothing. */
-    fun hasEnough(i: InsightInputs): Boolean = i.dailyKcal.count { it != null } >= 3
+    fun hasEnough(i: InsightInputs): Boolean = i.dailyKcal.count { LoggedDay.hasFood(it) } >= 3
 
     private fun avg(values: List<Double?>): Double? = values.filterNotNull().takeIf { it.isNotEmpty() }?.average()
 

@@ -1,5 +1,6 @@
 package com.zeroindex.intake.domain.hydration
 
+import com.zeroindex.intake.domain.units.BodyWeight
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -56,7 +57,7 @@ object HydrationTarget {
     /** The base alone: a number the user set, else 35 ml per kg, else the fallback. Shared with [HydrationPlan]. */
     fun baseMl(manualBaseMl: Double?, bodyweightKg: Double?): Double = roundTo50(
         manualBaseMl?.takeIf { it > 0 }
-            ?: bodyweightKg?.takeIf { it > 0 }?.let { it * ML_PER_KG }
+            ?: BodyWeight.plausibleOrNull(bodyweightKg)?.let { it * ML_PER_KG }
             ?: FALLBACK_BASE_ML,
     )
 

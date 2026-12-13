@@ -248,6 +248,8 @@ private fun DrawScope.drawWave(edgeX: Float, h: Float, amp: Float, phase: Float,
 fun RestRing(
     remainingFraction: Float,
     modifier: Modifier = Modifier,
+    /** Where the arc glides to over the next second; defaults to [remainingFraction] (no glide). */
+    glideTo: Float = remainingFraction,
     size: Dp = 120.dp,
     stroke: Dp = 8.dp,
     color: Color,
@@ -257,8 +259,10 @@ fun RestRing(
 ) {
     val reduce = LocalReduceMotion.current
     val shown = remember { Animatable(remainingFraction) }
-    LaunchedEffect(remainingFraction, reduce) {
-        if (reduce) shown.snapTo(remainingFraction) else shown.animateTo(remainingFraction, tween(1_000, easing = LinearEasing))
+    LaunchedEffect(remainingFraction, glideTo, reduce) {
+        // Start each second exactly on the true value, then run evenly to the next one: no lag, no hop at the start.
+        shown.snapTo(remainingFraction)
+        if (!reduce && glideTo != remainingFraction) shown.animateTo(glideTo, tween(1_000, easing = LinearEasing))
     }
     Box(
         modifier.size(size).clearAndSetSemantics { contentDescription = description },

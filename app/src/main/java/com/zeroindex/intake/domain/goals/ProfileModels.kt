@@ -1,6 +1,7 @@
 package com.zeroindex.intake.domain.goals
 
 import com.zeroindex.intake.domain.training.generator.BodyArea
+import com.zeroindex.intake.domain.training.equipment.EquipmentItems
 import com.zeroindex.intake.domain.training.generator.Equipment
 import com.zeroindex.intake.domain.training.generator.EquipmentPreset
 import com.zeroindex.intake.domain.training.generator.Experience
@@ -112,12 +113,21 @@ enum class Pace(val label: String) {
 @Serializable
 enum class ActivityLevel(val label: String, val blurb: String, val factor: Double) {
     SITTING("Mostly sitting", "Desk job, car, couch. A few short walks.", 1.2),
+    MIXED("On my feet some days", "On your feet about half the week, like a stylist working 3 or 4 long days.", 1.29),
     STANDING("On my feet", "Teacher, retail, parent of small children.", 1.375),
     PHYSICAL("Physical job", "Trades, warehouse, farm, nursing floor.", 1.55),
 }
 
 @Serializable
 enum class ProfileMode { SIMPLE, ADVANCED }
+
+/** Pregnancy and breastfeeding change what the body needs, so the plan never diets through them. */
+@Serializable
+enum class LifeStage(val label: String) {
+    NONE("Neither"),
+    PREGNANT("Pregnant"),
+    BREASTFEEDING("Breastfeeding"),
+}
 
 /**
  * Everything the profile screen collects. It lives in DataStore as one JSON value, so adding a
@@ -144,6 +154,14 @@ data class UserProfile(
     val sessionMinutes: Int = 60,
     val equipment: Set<String> = Equipment.FULL_GYM,
     val equipmentPreset: EquipmentPreset = EquipmentPreset.FULL_GYM,
+    /**
+     * The specific items the person has (ids from [EquipmentItems]). Null on a profile saved before the checklist existed:
+     * [effectiveEquipmentItems] then works them out from [equipment] and [equipmentPreset]. [equipment] (the old five kinds)
+     * is kept in step with the items, because other screens still read it.
+     */
+    val equipmentItems: Set<String>? = null,
+    /** The heaviest dumbbell they can use, in kg. Null when not given. */
+    val dumbbellMaxKg: Double? = null,
     val experience: Experience = Experience.SOME,
     /** Null means "pick one that fits the phase". */
     val trainingGoal: TrainingGoal? = null,
@@ -171,11 +189,49 @@ data class UserProfile(
     val trainingWeekdays: Set<Int> = emptySet(),
     /** Explicit Advanced override of the calorie floor. */
     val allowBelowFloor: Boolean = false,
+
+    /** Pregnant or breastfeeding. Only read for women; see [activeLifeStage]. */
+    val lifeStage: LifeStage = LifeStage.NONE,
+    /** Pregnancy trimester, 1 to 3. Only read while [lifeStage] is PREGNANT. */
+    val trimester: Int = 1,
 ) {
+    /** The life stage the plan uses: only a woman's answer counts, so a changed sex never leaves one behind. */
+    val activeLifeStage: LifeStage get() = if (sex == Sex.FEMALE) lifeStage else LifeStage.NONE
+
     /** The basics the energy formulas cannot work without. */
     val hasBasics: Boolean get() = sex != null && birthYear != null && heightCm != null
 
     val isAdvanced: Boolean get() = mode == ProfileMode.ADVANCED
+
+    /** The items to use: the person's list, else the move from the old kinds and preset. */
+    val effectiveEquipmentItems: Set<String>
+        get() = equipmentItems?.let { EquipmentItems.normalize(it) } ?: EquipmentItems.fromLegacy(equipment, equipmentPreset)
+
+    /** A quick pick: fills the item list (and the old kinds) from the preset. CUSTOM keeps what is ticked. */
+    fun withEquipmentPreset(preset: EquipmentPreset): UserProfile =
+        if (preset == EquipmentPreset.CUSTOM) copy(equipmentPreset = preset, equipmentItems = effectiveEquipmentItems)
+        else withEquipmentItems(EquipmentItems.presetItems(preset))
+
+    /** Ticks exactly [items]; the preset chip follows (a list that matches a quick pick selects it). */
+    fun withEquipmentItems(items: Set<String>): UserProfile {
+        val clean = EquipmentItems.normalize(items)
+        return copy(equipmentItems = clean, equipment = EquipmentItems.kindsOf(clean), equipmentPreset = EquipmentItems.presetFor(clean))
+    }
+
+    /** Sets the weekly training days (0 to 7). Chosen weekdays are kept only when they still match the count. */
+    fun withTrainingDays(days: Int): UserProfile {
+        val d = days.coerceIn(GoalDefaults.TRAINING_DAYS)
+        return copy(trainingDaysPerWeek = d, trainingWeekdays = if (trainingWeekdays.size == d) trainingWeekdays else emptySet())
+    }
+
+    /**
+     * Ticks or unticks one weekday. The day count follows the ticked weekdays, so the calorie and water maths use the
+     * same number the person sees; clearing every weekday keeps the count ("spread them out for me").
+     */
+    fun withTrainingWeekdayToggled(isoDay: Int): UserProfile {
+        val next = if (isoDay in trainingWeekdays) trainingWeekdays - isoDay else trainingWeekdays + isoDay
+        return copy(trainingWeekdays = next, trainingDaysPerWeek = if (next.isEmpty()) trainingDaysPerWeek else next.size)
+    }
 
     /** The training goal to use: the person's choice, else one that fits the phase. */
     val effectiveTrainingGoal: TrainingGoal get() = trainingGoal ?: GoalDefaults.trainingGoalFor(phase)
@@ -202,6 +258,7 @@ data class UserProfile(
         daysPerWeek = effectiveTrainingDays,
         sessionMinutes = sessionMinutes,
         equipment = equipment,
+        equipmentItems = effectiveEquipmentItems,
         focusMuscles = focusMuscles.filter { it in Muscles.PROGRAMMED }.toSet(),
         avoid = avoidAreas,
         hiddenExerciseIds = hiddenExerciseIds,
@@ -216,8 +273,12 @@ object GoalDefaults {
         Phase.MAINTAIN, Phase.REVERSE_DIET -> TrainingGoal.GENERAL_FITNESS
     }
 
-    /** Spreads [days] training days over Mon..Sun with rest days between them where possible. */
-    fun spreadWeekdays(days: Int): Set<Int> = when (days.coerceIn(1, 7)) {
+    /** The weekly training days a person can choose. 0 is a fully sedentary week; the calorie maths take any of these. */
+    val TRAINING_DAYS = 0..7
+
+    /** Spreads [days] training days over Mon..Sun with rest days between them where possible. 0 days, no weekdays. */
+    fun spreadWeekdays(days: Int): Set<Int> = when (days.coerceIn(0, 7)) {
+        0 -> emptySet()
         1 -> setOf(3)
         2 -> setOf(1, 4)
         3 -> setOf(1, 3, 5)

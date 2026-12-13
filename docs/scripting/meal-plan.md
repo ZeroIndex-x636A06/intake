@@ -102,6 +102,8 @@ Inside a week, in any order. Fields are labeled lines:
 | `Servings:` | How many servings the recipe makes | `Servings: 5` (`5 servings`, `makes 5`, `7-8` uses the upper number) |
 | `Time:` | Total time | `Time: 45 min`, `1 hour 30 minutes`, `90` (a bare number is minutes) |
 | `Serve title:` | A heading for the serving text | `Serve title: The bowls` |
+| `At:` | The time of day the main dish is planned for, see [Meal times](#meal-times) | `At: 6:30pm` |
+| `Meal:` | The meal the main dish is planned for (also `Slot:`), see [Meal times](#meal-times) | `Meal: dinner` |
 
 Sections inside a week, each a label followed by its lines:
 
@@ -116,6 +118,43 @@ Sections inside a week, each a label followed by its lines:
 
 The week's recipe (servings, time, ingredients, steps) is named after the week's dish. A week with no ingredients,
 steps, servings or time has no recipe, which is fine for a week that is all prose.
+
+### Meal times
+
+A week's main dish normally goes in whichever meal is nearest the clock when you open it. To plan it for a time of
+day instead, give the week an `At:` line, a `Meal:` line, or both:
+
+```
+## Week 1: Taco bowls
+At: 6:30pm
+```
+
+```
+## Week 2: Overnight oats
+Meal: breakfast
+At: 7:30
+```
+
+```
+## Week 3: Chili
+Meal: dinner at 5:45 pm
+```
+
+- `At:` takes a **time of day**: 24 hour (`19:30`, `07:30`, `7:30`) or 12 hour (`7:30pm`, `12:15 pm`, `7:30 AM`),
+  plus `noon` and `midnight`. A bare number with no colon and no am/pm (`At: 7`) is not a time: write `7:00` or `7am`.
+  A leading `at` or `@` is ignored, so `At: at 7:30` and `At: @7:30` also work.
+- `Meal:` (or `Slot:`) takes a **meal name**: `breakfast`, `lunch`, `dinner` (also `supper`) or `snack`.
+- Either line takes both parts, in any order: `At: dinner at 6:30pm` and `Meal: 6:30pm dinner` are the same.
+  Give the time once and the meal once per week (`duplicate-key`).
+- **The meal wins.** With a `Meal:`, the dish goes in that meal at any time. With only an `At:`, the meal is the
+  one the time falls in: before 10:00 breakfast, 10:00 to 14:59 lunch, 15:00 to 20:59 dinner, and 21:00 or later
+  dinner too (a planned dish is a meal, never a snack). With neither, nothing changes: the nearest meal to the
+  clock, as before. A file with no `At:` or `Meal:` lines behaves exactly as it always did.
+- The time is kept with the plan (as 24 hour `HH:mm`) and shown on the Plan screen ("Planned for Dinner · 6:30 PM"),
+  on the planned-meal row on Today and Nutrition, and in an exported plan, so it survives sync and backup.
+- This is only for the plan's own planned meals. The quick log still picks the nearest meal by itself.
+
+A time that is not a time is `bad-meal-time`; a `Meal:` that is not a meal name is `bad-meal-slot`.
 
 ### Steps
 
@@ -221,6 +260,54 @@ Optional labeled lines directly under an ingredient bullet (indent them or not; 
 
 A weight at the end of the bullet in brackets, `- 2 cups rice (370g)`, is also understood and turned into the
 weight.
+
+## Looking up foods
+
+**If an ingredient gives no calories or macros, the app looks it up for you when you import.** It checks, in this
+order, and stops at the first confident match:
+
+1. **Your own foods**: My foods and custom foods (including foods saved from earlier plans), then your saved recipes,
+   then your meal templates.
+2. **The bundled food database** (USDA, the same one Log food searches offline).
+
+It uses the same word-matching as food search: every word of the ingredient must start a word of the food's name
+(so `almo` never matches "Salmon"). Descriptors such as `chopped`, `fresh` or `large`, numbers like `90/10`, and a
+plural `s` are ignored if the full name finds nothing, and only the part before the first comma is used
+(`chicken breast, boneless` looks up "chicken breast"). Nothing is sent anywhere and no AI is involved: the same
+file always gives the same answer, with no network and no account.
+
+The figures come from the matched food, **scaled to the amount you wrote**:
+
+| You wrote | Weight used |
+|---|---|
+| `600 g chicken breast`, `3 lb beef` | The weight you gave (g, kg, oz, lb) |
+| a `weight:` line | That weight |
+| `4 avocados` (a count) | The food's serving or first listed portion, times 4 |
+| `2 cups cucumber`, `1 tbsp olive oil` | The food's portion for that unit ("1 cup, sliced"), times the amount |
+
+A filled ingredient keeps your name and amount. **Anything you wrote yourself wins**: an ingredient with `per 100g:`
+(or only some of the four values) is never touched. The preview lists what was filled in, so you can check it.
+
+- **No match** is the warning `no-food-match`: `No match for "X" — add calories or pick a food`. The ingredient stays
+  as text and the recipe's macros show as incomplete. Add a `per 100g:` line, or log it from a food you pick.
+- **A match but no weight** (`2 cups` of a food with no cup portion, or no amount at all) is the warning
+  `food-no-weight`: nothing is added until you give a `weight:` line.
+- A recipe or meal template counts as one serving per `1`, as it does inside a template.
+- Allergens: the matched food's name and allergen tags are scanned too, with your profile, exactly like any other
+  ingredient. A match can add a warning and can never clear one.
+
+```
+Ingredients:
+- 600 g chicken breast
+- 2 cups cucumber, sliced
+- 4 avocados
+- 1 tbsp olive oil
+- 2 cups rice
+  per 100g: 176 kcal, 20 g protein, 0 g carbs, 10 g fat
+  weight: 370 g
+```
+
+The first four are looked up; the rice keeps the numbers you gave.
 
 ## Nutrition
 
@@ -329,6 +416,8 @@ A `caution:` placed before the first order of a venue (unindented, on its own li
 | `## Month 1` | `unknown-section` | delete the heading |
 | `Shopping: 4 avocados` with no bullet or category | the line is read as one item under Other | `- Produce: 4 avocados` |
 | `Time: soon` | `bad-time` | `Time: 45 min` |
+| `At: 7` | `bad-meal-time` | `At: 7:00` or `At: 7am` |
+| `Meal: brunch` | `bad-meal-slot` | `Meal: breakfast` or `Meal: lunch` |
 | a venue with only a paragraph | `venue-no-orders` | add `- <order wording>` |
 
 The full list is in [errors.md](errors.md).

@@ -5,7 +5,7 @@ import com.zeroindex.intake.data.db.entity.BodyMetricEntity
 import com.zeroindex.intake.data.db.entity.newId
 import com.zeroindex.intake.domain.tdee.TrendPoint
 import com.zeroindex.intake.domain.tdee.WeightPoint
-import com.zeroindex.intake.domain.tdee.WeightTrend
+import com.zeroindex.intake.domain.tdee.WeightRate
 import com.zeroindex.intake.domain.time.Clock
 import com.zeroindex.intake.domain.time.localDateOf
 import java.time.LocalDate
@@ -19,6 +19,9 @@ class BodyRepository @Inject constructor(
     private val dao: BodyMetricDao,
     private val clock: Clock,
 ) {
+    /** True when any weigh-in exists, deleted ones included: the Progress tip is first-run only. */
+    suspend fun hasAnyWeighIn(): Boolean = dao.hasAnyRow()
+
     fun observeAll(): Flow<List<BodyMetricEntity>> = dao.observeAll()
     fun observeLatest(): Flow<BodyMetricEntity?> = dao.observeLatest()
     fun observeWithPhotos(): Flow<List<BodyMetricEntity>> = dao.observeWithPhotos()
@@ -30,8 +33,13 @@ class BodyRepository @Inject constructor(
         dao.observeInRange(clock.rangeFor(from).startInclusive, clock.rangeFor(to).endExclusive)
 
     /** SPEC §8: the trend line, not the raw weigh-ins, is what gets displayed. */
-    fun observeTrend(from: LocalDate, to: LocalDate): Flow<List<TrendPoint>> =
-        observeInRange(from, to).map { metrics -> WeightTrend.smooth(metrics.toWeightPoints()) }
+    fun observeTrend(from: LocalDate, to: LocalDate): Flow<List<TrendPoint>> {
+        // Smoothed over the same series the weekly rate uses (Q19-4): seeded before a short range, then trimmed to it.
+        val seedFrom = minOf(from, to.minusDays((WeightRate.SMOOTHING_DAYS - 1).toLong()))
+        return observeInRange(seedFrom, to).map { metrics ->
+            WeightRate.chartTrend(metrics.toWeightPoints(), from.toEpochDay(), to.toEpochDay())
+        }
+    }
 
     suspend fun weightPointsSince(from: LocalDate): List<WeightPoint> =
         dao.inRange(clock.rangeFor(from).startInclusive, clock.nowMillis() + 1).toWeightPoints()
@@ -71,6 +79,15 @@ class BodyRepository @Inject constructor(
     suspend fun saveAll(metrics: List<BodyMetricEntity>) = dao.upsertAll(metrics)
 
     suspend fun softDelete(id: String) = dao.softDelete(id, clock.nowMillis())
+
+    /** Undo of [softDelete]. */
+    suspend fun restore(id: String) = dao.restore(id, clock.nowMillis())
+
+    /** Corrects a weigh-in's weight; updatedAt is now, so the change syncs. */
+    suspend fun updateWeight(id: String, weightKg: Double) {
+        if (!com.zeroindex.intake.domain.units.BodyWeight.isPlausibleKg(weightKg)) return
+        dao.updateWeight(id, weightKg, clock.nowMillis())
+    }
 
     private fun List<BodyMetricEntity>.toWeightPoints(): List<WeightPoint> = map { metric ->
         WeightPoint(

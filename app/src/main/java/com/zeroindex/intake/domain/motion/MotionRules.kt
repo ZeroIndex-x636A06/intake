@@ -60,4 +60,13 @@ object MotionRules {
     /** Rest ring: fraction of the rest still to run, 1 at the start and 0 at the end. */
     fun restRemainingFraction(remainingSec: Int, totalSec: Int): Float =
         if (totalSec <= 0) 0f else (remainingSec.toFloat() / totalSec).coerceIn(0f, 1f)
+
+    /**
+     * Where the rest ring should be one second from now. While the rest runs, the ring glides from the current whole-second
+     * fraction to this one over the second, so it shows the true time left instead of trailing it by a second (and sitting
+     * still for the first second). Paused, stopped or at zero, it stays where it is.
+     */
+    fun restRingTarget(remainingSec: Int, totalSec: Int, running: Boolean, paused: Boolean): Float =
+        if (running && !paused && remainingSec > 0) restRemainingFraction(remainingSec - 1, totalSec)
+        else restRemainingFraction(remainingSec, totalSec)
 }

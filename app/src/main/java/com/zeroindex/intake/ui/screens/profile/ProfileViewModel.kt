@@ -6,7 +6,6 @@ import com.zeroindex.intake.data.profile.BaselineSnapshot
 import com.zeroindex.intake.data.profile.ProfileRepository
 import com.zeroindex.intake.data.settings.AppSettings
 import com.zeroindex.intake.domain.goals.GoalBuilder
-import com.zeroindex.intake.domain.goals.GoalInputs
 import com.zeroindex.intake.domain.goals.GoalPlan
 import com.zeroindex.intake.domain.goals.UserProfile
 import com.zeroindex.intake.domain.time.Clock
@@ -46,18 +45,10 @@ class ProfileViewModel @Inject constructor(
         repository.observeBaseline(),
     ) { settings, latest, baseline ->
         val profile = settings.profile
+        // The same inputs the saved plan is built from (Settings protein and fat, steps, the measured burn), so the pace
+        // card never shows a different number from the target it leads to.
         val preview = if (profile.hasBasics && latest != null) {
-            runCatching {
-                GoalBuilder.build(
-                    GoalInputs(
-                        profile = profile.copy(bodyFatPercent = profile.bodyFatPercent ?: latest.bodyFatPercent),
-                        weightKg = latest.weightKg,
-                        currentYear = clock.today().year,
-                        averageSteps = baseline?.averageSteps,
-                        baseline = baseline?.measured,
-                    ),
-                )
-            }.getOrNull()
+            runCatching { repository.goalInputs()?.let { GoalBuilder.build(it) } }.getOrNull()
         } else {
             null
         }
@@ -79,7 +70,8 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun setDisplayName(name: String) { viewModelScope.launch { settingsRepository.setDisplayName(name) } }
-    fun setGoalWeight(kg: Double?) { viewModelScope.launch { settingsRepository.setGoalWeightKg(kg) } }
+    // NonCancellable: the profile screen commits a cleared goal as it is left, when this scope may already be ending.
+    fun setGoalWeight(kg: Double?) { viewModelScope.launch(kotlinx.coroutines.NonCancellable) { settingsRepository.setGoalWeightKg(kg) } }
     fun setGoalRate(kgPerWeek: Double) { viewModelScope.launch { settingsRepository.setGoalRateKgPerWeek(kgPerWeek) } }
 
     fun logWeighIn(weightKg: Double, bodyFatPercent: Double?) {

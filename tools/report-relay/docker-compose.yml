@@ -1,0 +1,15 @@
+# Example. Put a .env file next to this one (see README.md); never commit it.
+services:
+  intake-report-relay:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8787"
+      # TRUST_PROXY: "1"   # only when a reverse proxy or tunnel in front sets X-Forwarded-For
+    ports:
+      - "127.0.0.1:8787:8787"   # local only; the HTTPS front end (proxy or tunnel) reaches it here
+    volumes:
+      - relay-data:/data
+volumes:
+  relay-data:

@@ -25,6 +25,14 @@ data class CalorieTarget(
     val warnings: List<PlanWarning>,
     /** Reverse diet only: kcal for each week, ending when it reaches the burn. */
     val reverseSchedule: List<Int> = emptyList(),
+    /** The safety floor raised the target: the chosen pace would have gone below it. */
+    val cappedByFloor: Boolean = false,
+    /** What the phase and pace alone would have given, before the floor. Equals [kcal] when not capped. */
+    val uncappedKcal: Int = kcal,
+    /** Even the gentlest pace is under the floor, so every pace gives the same number. */
+    val everyPaceCapped: Boolean = false,
+    /** Why no deficit may be planned for this person ("under 18"), or null when one may be. */
+    val noDeficitWhy: String? = null,
 )
 
 object PhasePlanner {
@@ -36,6 +44,13 @@ object PhasePlanner {
     const val FAST_LOSS_PERCENT = 1.0
 
     const val ADULT_AGE = 18
+
+    /** Under this BMI no deficit is planned: an underweight body needs food, not a diet. */
+    const val UNDERWEIGHT_BMI = 18.5
+
+    /** Below these daily intakes it is hard to get enough vitamins and minerals from food, so the plan says so. */
+    const val LOW_INTAKE_FEMALE = 1_200
+    const val LOW_INTAKE_MALE = 1_500
 
     const val CONTEST_MIN_PCT = 0.5
     const val CONTEST_MAX_PCT = 1.0
@@ -71,6 +86,11 @@ object PhasePlanner {
         manualKcal: Int? = null,
         /** "measured burn", "estimated burn" or just "burn": how the why line names the number. */
         burnLabel: String = "burn",
+        /** Body mass index, when known. Under [UNDERWEIGHT_BMI] no deficit is planned. */
+        bmi: Double? = null,
+        /** Pregnant or breastfeeding: no deficit, and [LifeStageNeeds.extraKcal] on top of the burn. */
+        lifeStage: LifeStage = LifeStage.NONE,
+        trimester: Int = 1,
     ): CalorieTarget {
         val warnings = mutableListOf<PlanWarning>()
         val burn = tdee.roundToInt()
@@ -91,20 +111,45 @@ object PhasePlanner {
             else -> tdee * (1 + offsetFraction(phase, pace))
         }
 
-        // Under 18: never plan a deficit, whatever the phase says.
+        // Pregnant or breastfeeding: the burn plus what the stage needs, never less, whatever the phase says.
+        val stageExtra = LifeStageNeeds.extraKcal(lifeStage, trimester)
+        val stageWhy = LifeStageNeeds.noDeficitWhy(lifeStage)
+        if (stageWhy != null) {
+            if (raw < tdee + stageExtra) {
+                raw = tdee + stageExtra
+                reverse = emptyList()
+            }
+            LifeStageNeeds.warning(lifeStage, trimester)?.let { warnings += PlanWarning(WarningLevel.WARN, it) }
+        }
+
+        // Under 18, or underweight: never plan a deficit, whatever the phase says.
         val minor = ageYears < ADULT_AGE
-        if (minor && raw < tdee) {
+        val underweight = !minor && bmi != null && bmi < UNDERWEIGHT_BMI
+        val noDeficit = minor || underweight || stageWhy != null
+        val noDeficitWhy = stageWhy ?: if (minor) "under 18" else if (underweight) "with a BMI under ${fmt1(UNDERWEIGHT_BMI)}" else null
+        if ((minor || underweight) && raw < tdee) {
             raw = tdee
             reverse = emptyList()
             warnings += PlanWarning(
                 WarningLevel.WARN,
-                "Under 18: Intake does not plan a calorie deficit for growing bodies. Your target is your " +
-                    "daily burn. Talk to a doctor or a coach before trying to lose weight.",
+                if (minor) {
+                    "Under 18: Intake does not plan a calorie deficit for growing bodies. Your target is your " +
+                        "daily burn. Talk to a doctor or a coach before trying to lose weight."
+                } else {
+                    "Your BMI is ${fmt1(bmi!!)}, under ${fmt1(UNDERWEIGHT_BMI)}, which is underweight, so Intake does not " +
+                        "plan a calorie deficit. Your target is your daily burn. Talk to a doctor before trying to lose weight."
+                },
             )
         }
 
         val floor = bmr * FLOOR_OF_BMR
         var kcal = raw.roundToInt()
+        val uncapped = kcal
+        var capped = false
+        // Only the pace phases are capped by pace; a typed number or a reverse diet is not a pace choice.
+        val paceChoice = manualKcal == null && !noDeficit && phase in PACE_PHASES
+        val everyPaceCapped = paceChoice && !allowBelowFloor &&
+            (tdee * (1 + offsetFraction(phase, Pace.GENTLE))).roundToInt() < floor.roundToInt()
         if (kcal < floor.roundToInt()) {
             if (allowBelowFloor) {
                 warnings += PlanWarning(
@@ -115,10 +160,18 @@ object PhasePlanner {
                 )
             } else {
                 kcal = floor.roundToInt()
+                capped = true
                 warnings += PlanWarning(
                     WarningLevel.WARN,
-                    "Raised to ${kcal.grouped()} kcal, which is 1.1 x your calories at rest. Going lower is only " +
-                        "possible with the Advanced floor override.",
+                    if (everyPaceCapped) {
+                        "Gentle, Steady and Fast all give ${kcal.grouped()} kcal for you: that is your safety floor " +
+                            "(1.1 x your calories at rest), and every pace would go below it. More everyday movement " +
+                            "or training raises your burn and makes the pace count. Going lower is only possible with " +
+                            "the Advanced floor override."
+                    } else {
+                        "Raised to ${kcal.grouped()} kcal, which is 1.1 x your calories at rest. Going lower is only " +
+                            "possible with the Advanced floor override."
+                    },
                 )
             }
         }
@@ -142,10 +195,44 @@ object PhasePlanner {
             offsetPercent = pctOffset,
             kgPerWeek = kgPerWeek,
             percentBodyWeightPerWeek = pctBw,
-            why = whyLine(phase, pace, kcal, burn, pctOffset, reverse, contestWeeklyLossPct, minor, manualKcal != null, burnLabel),
+            why = if (stageWhy != null && kcal == (tdee + stageExtra).roundToInt()) {
+                "${kcal.grouped()} kcal = your $burnLabel ${burn.grouped()}" +
+                    (if (stageExtra > 0) " + ${stageExtra.grouped()} for ${LifeStageNeeds.phrase(lifeStage, trimester)}" else ", with no deficit $stageWhy") + "."
+            } else if (capped && paceChoice) {
+                cappedWhy(phase, pace, kcal, uncapped, burn, burnLabel)
+            } else {
+                whyLine(phase, pace, kcal, burn, pctOffset, reverse, contestWeeklyLossPct, noDeficitWhy, manualKcal != null, burnLabel)
+            },
             warnings = warnings,
             reverseSchedule = reverse,
+            cappedByFloor = capped,
+            uncappedKcal = uncapped,
+            everyPaceCapped = everyPaceCapped,
+            noDeficitWhy = noDeficitWhy,
         )
+    }
+
+    /** The phases where Gentle, Steady and Fast change the offset. */
+    val PACE_PHASES = setOf(Phase.CUT, Phase.LEAN_BULK, Phase.BULK, Phase.RECOMP)
+
+    /** The why line when the floor set the number: says what the pace would have given and that the floor won. */
+    private fun cappedWhy(phase: Phase, pace: Pace, kcal: Int, uncapped: Int, burn: Int, burnLabel: String): String {
+        val pacePct = "${abs(offsetFraction(phase, pace) * 100).roundToInt()}%"
+        val actualPct = if (burn > 0) "${abs((kcal - burn) * 100.0 / burn).roundToInt()}%" else "0%"
+        return "${kcal.grouped()} kcal is your safety floor (1.1 x calories at rest). A ${pace.label.lowercase()} " +
+            "${phase.phrase} (−$pacePct of your $burnLabel ${burn.grouped()}) would be ${uncapped.grouped()}, so the floor " +
+            "caps your pace at −$actualPct."
+    }
+
+    /**
+     * A short note for the pace picker when the floor decides the number, or null when the pace is applied as chosen.
+     */
+    fun floorNote(target: CalorieTarget): String? = when {
+        target.everyPaceCapped ->
+            "Your safety floor caps every pace: Gentle, Steady and Fast all give ${target.kcal.grouped()} kcal."
+        target.cappedByFloor ->
+            "Your safety floor caps this pace at ${target.kcal.grouped()} kcal. A gentler pace may give the same number."
+        else -> null
     }
 
     /** Weekly kcal from [start] up to [burn] in steps of [step]; the last week is capped at the burn. */
@@ -169,17 +256,19 @@ object PhasePlanner {
         pct: Double,
         reverse: List<Int>,
         contestPct: Double,
-        minor: Boolean,
+        /** Why no deficit is planned ("under 18"), or null when one may be. */
+        noDeficitWhy: String?,
         manual: Boolean,
         burnLabel: String,
     ): String {
         val sign = if (pct < 0) "−" else "+"
         val pctText = "${abs(pct).roundToInt()}%"
         return when {
-            manual && !(minor && phase.losesWeight) ->
+            manual && !(noDeficitWhy != null && phase.losesWeight) ->
                 "${kcal.grouped()} kcal is the number you chose, $pctText ${if (pct < 0) "below" else "above"} " +
                     "your daily burn of ${burn.grouped()}."
-            minor && phase.losesWeight -> "${kcal.grouped()} kcal = your daily burn, because Intake does not plan a deficit under 18."
+            noDeficitWhy != null && phase.losesWeight ->
+                "${kcal.grouped()} kcal = your daily burn, because Intake does not plan a deficit $noDeficitWhy."
             phase == Phase.MAINTAIN -> "${kcal.grouped()} kcal = your daily burn ${burn.grouped()}, to hold your weight."
             phase == Phase.CONTEST_PREP ->
                 "${kcal.grouped()} kcal = your $burnLabel ${burn.grouped()} $sign $pctText, aiming at " +

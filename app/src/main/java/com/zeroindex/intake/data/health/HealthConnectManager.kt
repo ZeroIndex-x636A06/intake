@@ -5,6 +5,8 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HydrationRecord
@@ -30,6 +32,7 @@ import com.zeroindex.intake.data.db.dao.WorkoutDao
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.domain.health.ActivityNetting
 import com.zeroindex.intake.domain.health.BmrBasis
+import com.zeroindex.intake.domain.health.KnownWeighIn
 import com.zeroindex.intake.domain.model.MealSlot
 import com.zeroindex.intake.domain.time.Clock
 import java.time.Instant
@@ -48,6 +51,19 @@ import kotlinx.coroutines.sync.withLock
 
 enum class HealthAvailability { AVAILABLE, NOT_INSTALLED, UPDATE_REQUIRED, UNSUPPORTED }
 
+/** The Health Connect app's package, also its Play Store listing id. */
+const val HEALTH_CONNECT_PROVIDER = "com.google.android.apps.healthdata"
+
+/** Corrects the SDK's status with what is really on the phone. */
+object HealthAvailabilityRules {
+    /**
+     * The SDK can answer "provider update required" on a phone that has no Health Connect app at all. An update can
+     * only be needed when the app is there, so without it the honest answer is "not installed" (QA Q4-16).
+     */
+    fun resolve(sdkAnswer: HealthAvailability, providerInstalled: Boolean): HealthAvailability =
+        if (sdkAnswer == HealthAvailability.UPDATE_REQUIRED && !providerInstalled) HealthAvailability.NOT_INSTALLED else sdkAnswer
+}
+
 /** One Health Connect data type the app reads or writes, for the permissions screen. */
 /** One Health Connect permission, with the plain reason Intake asks for it. */
 data class HealthDataType(val label: String, val permission: String, val why: String, val write: Boolean = false)
@@ -59,6 +75,8 @@ data class HealthSyncState(
     val lastError: String? = null,
     val bmrBasis: BmrBasis? = null,
     val bmrKcalPerDay: Double? = null,
+    /** Whether this phone's Health Connect has the "older history" permission. Hidden where it does not. */
+    val historySupported: Boolean = false,
     /** What the last sync read, per type. Null until a sync has run in this process. */
     val report: SyncReport? = null,
 )
@@ -79,6 +97,7 @@ class HealthConnectManager @Inject constructor(
     private val hydrationDao: HydrationDao,
     private val workoutDao: WorkoutDao,
     private val summaryDao: HealthSummaryDao,
+    private val cardioImporter: CardioImporter,
     private val settings: SettingsRepository,
     private val clock: Clock,
 ) {
@@ -87,17 +106,23 @@ class HealthConnectManager @Inject constructor(
         private const val WEIGH_IN_MATCH_WINDOW_MS = 10 * 60 * 1000L
 
         val TYPES: List<HealthDataType> = listOf(
-            read("Exercise sessions", ExerciseSessionRecord::class, "Read so only tracked workouts count"),
+            read("Exercise sessions", ExerciseSessionRecord::class, "Read so only tracked workouts count, and to bring in runs and other cardio"),
             read("Total calories burned", TotalCaloriesBurnedRecord::class, "Read for daily energy balance"),
             read("Active calories", ActiveCaloriesBurnedRecord::class, "Read for daily energy balance"),
             read("Basal metabolic rate", BasalMetabolicRateRecord::class, "Read so resting burn is not counted twice"),
             read("Steps", StepsRecord::class, "Read daily total"),
             read("Sleep", SleepSessionRecord::class, "Read duration and stages"),
             read("Heart rate", HeartRateRecord::class, "Read workout samples"),
+            read("Distance", DistanceRecord::class, "Read the distance of runs, walks and rides you did"),
+            read("Elevation gained", ElevationGainedRecord::class, "Read the climb of runs, rides and hikes"),
             read("Resting heart rate", RestingHeartRateRecord::class, "Read daily value"),
             read("Weight", WeightRecord::class, "Read weigh-ins from your scale"),
             read("Body fat", BodyFatRecord::class, "Read measurements"),
             read("Lean body mass", LeanBodyMassRecord::class, "Read measurements · stands in for skeletal muscle"),
+            HealthDataType(
+                "Older history", HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY,
+                "Read weigh-ins and other data from before you connected Intake",
+            ),
             write("Nutrition", NutritionRecord::class, "Write your food log"),
             write("Weight", WeightRecord::class, "Write weigh-ins you log here"),
             write("Hydration", HydrationRecord::class, "Write water you log"),
@@ -111,6 +136,9 @@ class HealthConnectManager @Inject constructor(
             HealthDataType(label, HealthPermission.getWritePermission(type), why, write = true)
 
         val ALL_PERMISSIONS: Set<String> = TYPES.map { it.permission }.toSet()
+
+        /** The "older history" permission, which only some versions of Health Connect have. */
+        val HISTORY_PERMISSION: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
     }
 
     private val mutex = Mutex()
@@ -119,6 +147,16 @@ class HealthConnectManager @Inject constructor(
     val state: StateFlow<HealthSyncState> = _state.asStateFlow()
 
     fun availability(): HealthAvailability = source.availability()
+
+    /**
+     * Every permission the app declares that this phone's Health Connect can grant, for the Allow all button: all the
+     * reads and writes in one system sheet. The history permission is left out where it is not supported, because a
+     * permission the provider does not know can make the whole sheet fail.
+     */
+    suspend fun allPermissionsToRequest(): Set<String> {
+        val historyOk = runCatching { source.historyPermissionSupported() }.getOrDefault(false)
+        return if (historyOk) ALL_PERMISSIONS else ALL_PERMISSIONS - HISTORY_PERMISSION
+    }
 
     suspend fun refreshPermissions(): Set<String> {
         val available = availability()
@@ -135,7 +173,8 @@ class HealthConnectManager @Inject constructor(
         } else {
             emptySet()
         }
-        _state.update { it.copy(availability = available, granted = granted) }
+        val history = available == HealthAvailability.AVAILABLE && runCatching { source.historyPermissionSupported() }.getOrDefault(false)
+        _state.update { it.copy(availability = available, granted = granted, historySupported = history) }
         return granted
     }
 
@@ -152,10 +191,14 @@ class HealthConnectManager @Inject constructor(
         try {
             val granted = refreshPermissions()
             val now = clock.nowMillis()
-            val days = HealthReader.historyDays(settings.settings.first().healthLastSyncAt, now)
+            val prefs = settings.settings.first()
+            // A last report that said "no permission" means some types have no history yet: read the full window again.
+            val days = HealthReader.historyDays(prefs.healthLastSyncAt, now, forceFull = prefs.healthLastReport?.contains("no permission") == true)
             val run = HealthReader.Run(granted)
 
-            val weighIns = reader.readWeighIns(run, days) { at -> bodyDao.near(at, WEIGH_IN_MATCH_WINDOW_MS) != null }
+            // Weigh-ins: a year back, every sync. Rows already here (by id, deleted or not, or by time) are skipped.
+            val known = bodyDao.everyRow().map { KnownWeighIn(it.id, it.measuredAt, it.deletedAt != null) }
+            val weighIns = reader.readWeighIns(run, known)
             weighIns.forEach { bodyDao.upsert(it.toEntity(clock.nowMillis())) }
 
             val latest = bodyDao.latest()
@@ -167,9 +210,21 @@ class HealthConnectManager @Inject constructor(
                 summaryDao.upsert(d.toEntity(existing, ::newId, clock.nowMillis()))
             }
 
+            // Runs, walks, rides and other cardio from Health Connect: matched with records logged here, or added. A failure
+            // here must not stop the rest of the sync.
+            try {
+                cardioImporter.import(run, Instant.ofEpochMilli(now - days * 86_400_000L), Instant.ofEpochMilli(now))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Cardio import failed", e)
+            }
+
             val report = run.report(now, days)
             val watermark = writeChanges(granted)
-            settings.setHealthSynced(watermark, now, report.summary())
+            // A sync with no read permission at all has seen nothing, so it must not shorten the next one's window.
+            val anyRead = granted.any { it.startsWith("android.permission.health.READ_") }
+            if (anyRead) settings.setHealthSynced(watermark, now, report.summary())
             _state.update { it.copy(report = report, lastError = failureText(report)) }
         } catch (e: CancellationException) {
             throw e
@@ -311,6 +366,6 @@ class HealthConnectManager @Inject constructor(
         MealSlot.BREAKFAST -> MealType.MEAL_TYPE_BREAKFAST
         MealSlot.LUNCH -> MealType.MEAL_TYPE_LUNCH
         MealSlot.DINNER -> MealType.MEAL_TYPE_DINNER
-        MealSlot.SNACK -> MealType.MEAL_TYPE_SNACK
+        MealSlot.SNACK, MealSlot.DRINKS -> MealType.MEAL_TYPE_SNACK
     }
 }

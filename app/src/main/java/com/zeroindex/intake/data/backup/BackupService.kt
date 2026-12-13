@@ -9,21 +9,23 @@ import com.zeroindex.intake.data.settings.FoodDataPrefs
 import com.zeroindex.intake.data.settings.HydrationPrefs
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.domain.backup.BackupCrypto
+import com.zeroindex.intake.domain.backup.ImportMessages
 import com.zeroindex.intake.domain.backup.MergePlan
 import com.zeroindex.intake.domain.backup.PortableSettings
 import com.zeroindex.intake.domain.backup.RowVersion
 import com.zeroindex.intake.domain.backup.TablePlan
 import com.zeroindex.intake.domain.time.Clock
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -31,6 +33,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
+/** [message] is always plain language, safe to show as is. */
 open class ImportException(message: String) : Exception(message)
 
 /** The passphrase did not open the file; the UI asks again rather than giving up. */
@@ -43,15 +46,20 @@ class ImportPreview internal constructor(
     val plans: List<TablePlan>,
     val unknownTables: List<String>,
     internal val rows: Map<String, List<Audited>>,
-    /** Preferences found in the file, already filtered to the portable ones. Empty for an older backup. */
+    /**
+     * Portable preferences in the file that DIFFER from this phone's current values. Only these are ever written,
+     * and only when the person confirms them: no difference listed, no setting changes.
+     */
     internal val settingsValues: Map<String, PortableSettings.Value> = emptyMap(),
+    /** How many portable preferences the file carried in all, same or different. */
+    val settingsInFile: Int = settingsValues.size,
 ) {
     val totalChanges: Int get() = plans.sumOf { it.changes }
 
-    /** How many preferences would be restored. */
+    /** How many preferences would change if the person agrees to restore settings. */
     val settingsCount: Int get() = settingsValues.size
 
-    /** "Settings: units, targets, profile ..." for the import preview; null when the file has none. */
+    /** "Settings: units, targets, profile ..." naming the groups that differ; null when nothing differs. */
     val settingsLine: String? get() = settingsValues.keys.takeIf { it.isNotEmpty() }?.let(PortableSettings::describe)
 }
 
@@ -93,90 +101,156 @@ class BackupService @Inject constructor(
     @Suppress("UNCHECKED_CAST") // each table's rows are encoded with that table's own serializer
     private fun <T : Audited> BackupTable<out Audited>.typed() = this as BackupTable<T>
 
-    suspend fun exportJson(): ByteArray {
-        val tableJson = tables.associate { table ->
-            val t = table.typed<Audited>()
-            t.name to JsonArray(t.read().map { json.encodeToJsonElement(t.serializer, it) })
+    /**
+     * Streams the whole export to [out], sealed with [passphrase] when one is given, without holding the file or a whole
+     * table in memory. [onTable] gets (tables done, tables in all) as each table starts. Returns the bytes written to [out].
+     * [out] is flushed, never closed: the caller owns it.
+     */
+    suspend fun exportTo(
+        out: OutputStream,
+        passphrase: CharArray? = null,
+        onTable: (Int, Int) -> Unit = { _, _ -> },
+        onEncrypting: () -> Unit = {},
+    ): Long {
+        val counted = CountingOutputStream(out)
+        val sealed = passphrase != null && passphrase.isNotEmpty()
+        // Key derivation is slow on purpose; keep it off the main thread.
+        val target: OutputStream = if (sealed) {
+            onEncrypting()
+            withContext(Dispatchers.Default) { BackupCrypto.encryptingStream(counted, passphrase!!) }
+        } else {
+            counted
         }
-        val root = JsonObject(
-            mapOf(
-                "format" to JsonPrimitive(FORMAT),
-                "formatVersion" to JsonPrimitive(FORMAT_VERSION),
-                "schemaVersion" to JsonPrimitive(IntakeDatabase.VERSION),
-                "exportedAt" to JsonPrimitive(clock.nowMillis()),
-                "tables" to JsonObject(tableJson),
-                // docs/SYNC-EXPORT.md "Settings": versioned, user-facing preferences only. Secrets never get here.
-                "settings" to PortableSettings.encode(settings.rawSnapshot() + hydrationPrefs.rawSnapshot() + foodDataPrefs.rawSnapshot()),
-            ),
+        BackupJsonWriter.write(
+            out = target,
+            json = json,
+            format = FORMAT,
+            formatVersion = FORMAT_VERSION,
+            schemaVersion = IntakeDatabase.VERSION,
+            exportedAt = clock.nowMillis(),
+            tables = tables.map { it.source() },
+            // docs/SYNC-EXPORT.md "Settings": versioned, user-facing preferences only. Secrets never get here.
+            settings = PortableSettings.encode(settings.rawSnapshot() + hydrationPrefs.rawSnapshot() + foodDataPrefs.rawSnapshot()),
+            onTable = onTable,
         )
-        return json.encodeToString(JsonObject.serializer(), root).toByteArray()
+        if (sealed) target.close() else target.flush()
+        settings.setLastExportAt(clock.nowMillis())
+        return counted.count
     }
 
-    /** Export, optionally sealed with a passphrase; records the export for the 30-day prompt. */
-    suspend fun exportBytes(passphrase: CharArray?): ByteArray {
-        val plain = exportJson()
-        val out = if (passphrase != null && passphrase.isNotEmpty()) BackupCrypto.encrypt(plain, passphrase) else plain
-        settings.setLastExportAt(clock.nowMillis())
-        return out
+    /** The whole export in memory: for small payloads and tests. The app's export uses [exportTo]. */
+    suspend fun exportBytes(passphrase: CharArray?, onTable: (Int, Int) -> Unit = { _, _ -> }, onEncrypting: () -> Unit = {}): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        exportTo(buffer, passphrase, onTable, onEncrypting)
+        return buffer.toByteArray()
     }
+
+    suspend fun exportJson(onTable: (Int, Int) -> Unit = { _, _ -> }): ByteArray = exportBytes(null, onTable)
 
     fun needsPassphrase(bytes: ByteArray): Boolean = BackupCrypto.isEncrypted(bytes)
 
-    suspend fun preview(bytes: ByteArray, passphrase: CharArray? = null): ImportPreview {
+    /**
+     * Decrypts (slow key derivation) and parses off the main thread. Throws [WrongPassphraseException] or an
+     * [ImportException] whose message is plain language; never a raw parser message.
+     */
+    suspend fun preview(
+        bytes: ByteArray,
+        passphrase: CharArray? = null,
+        onUnlocking: () -> Unit = {},
+        onTable: (Int, Int) -> Unit = { _, _ -> },
+    ): ImportPreview = withContext(Dispatchers.Default) { previewBlocking(bytes, passphrase, onUnlocking, onTable) }
+
+    private suspend fun previewBlocking(bytes: ByteArray, passphrase: CharArray?, onUnlocking: () -> Unit, onTable: (Int, Int) -> Unit): ImportPreview {
         val plain = if (BackupCrypto.isEncrypted(bytes)) {
             if (passphrase == null) throw ImportException("This backup is encrypted. Enter its passphrase.")
+            onUnlocking()
             try {
                 BackupCrypto.decrypt(bytes, passphrase)
             } catch (e: BackupCrypto.WrongPassphrase) {
-                throw WrongPassphraseException(e.message ?: "Wrong passphrase.")
+                throw WrongPassphraseException(ImportMessages.WRONG_PASSPHRASE)
+            } catch (e: BackupCrypto.Truncated) {
+                throw ImportException(ImportMessages.DAMAGED)
             }
         } else {
             bytes
         }
-        val root = runCatching { json.parseToJsonElement(plain.decodeToString()).jsonObject }
-            .getOrElse { throw ImportException("That file is not an Intake backup (it is not JSON).") }
-        if (root["format"]?.jsonPrimitive?.contentOrNull != FORMAT) throw ImportException("That file is not an Intake backup.")
-        val schema = root["schemaVersion"]?.jsonPrimitive?.intOrNull ?: throw ImportException("The backup has no schema version.")
-        if (schema > IntakeDatabase.VERSION) {
-            throw ImportException("This backup is from a newer version of Intake (schema $schema). Update the app first.")
+        val text = plain.decodeToString()
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }
+            .getOrElse { throw ImportException(ImportMessages.notJson(text)) }
+        val format = try {
+            root["format"]?.jsonPrimitive?.contentOrNull
+        } catch (e: IllegalArgumentException) {
+            null
         }
-        val incoming = root["tables"]?.jsonObject ?: throw ImportException("The backup has no tables.")
+        if (format != FORMAT) throw ImportException(ImportMessages.NOT_BACKUP)
+        val schema = try {
+            root["schemaVersion"]?.jsonPrimitive?.intOrNull
+        } catch (e: IllegalArgumentException) {
+            null
+        } ?: throw ImportException(ImportMessages.NO_SCHEMA)
+        if (schema > IntakeDatabase.VERSION) throw ImportException(ImportMessages.newerVersion())
+        val incoming = try {
+            root["tables"]?.jsonObject
+        } catch (e: IllegalArgumentException) {
+            null
+        } ?: throw ImportException(ImportMessages.NO_TABLES)
 
         val rows = LinkedHashMap<String, List<Audited>>()
-        val plans = tables.mapNotNull { table ->
+        val plans = tables.mapIndexedNotNull { index, table ->
+            onTable(index, tables.size)
             val t = table.typed<Audited>()
-            val array = incoming[t.name]?.jsonArray ?: return@mapNotNull null
+            val element = incoming[t.name] ?: return@mapIndexedNotNull null
             val decoded = try {
-                array.map { json.decodeFromJsonElement(t.serializer, LegacyRows.upgrade(t.name, it)) }
+                element.jsonArray.map { json.decodeFromJsonElement(t.serializer, LegacyRows.upgrade(t.name, it)) }
             } catch (e: SerializationException) {
-                throw ImportException("The ${t.name} table in the backup does not match this app: ${e.message?.take(120)}")
+                throw ImportException(ImportMessages.badTable(t.name, e.message))
             } catch (e: IllegalArgumentException) {
-                throw ImportException("The ${t.name} table in the backup does not match this app: ${e.message?.take(120)}")
+                throw ImportException(ImportMessages.badTable(t.name, e.message))
             }
             rows[t.name] = decoded
             MergePlan.plan(
                 table = t.name,
-                local = t.read().map { RowVersion(it.id, it.updatedAt, t.naturalKey?.invoke(it)) },
+                local = localVersions(t),
                 incoming = decoded.map { RowVersion(it.id, it.updatedAt, t.naturalKey?.invoke(it)) },
             )
         }
+        val inFile = PortableSettings.decode(root["settings"]).values
+        val current = settings.rawSnapshot() + hydrationPrefs.rawSnapshot() + foodDataPrefs.rawSnapshot()
         return ImportPreview(
             schemaVersion = schema,
             exportedAt = root["exportedAt"]?.jsonPrimitive?.longOrNull,
             plans = plans,
             unknownTables = incoming.keys.filter { name -> tables.none { it.name == name } },
             rows = rows,
-            settingsValues = PortableSettings.decode(root["settings"]).values,
+            settingsValues = PortableSettings.changes(current, inFile),
+            settingsInFile = inFile.size,
         )
     }
 
-    /** Writes exactly what [preview] showed, in one transaction. */
-    suspend fun apply(preview: ImportPreview) {
+    /** The local rows' versions, read a page at a time so a big table is never held whole. */
+    private suspend fun localVersions(t: BackupTable<Audited>): List<RowVersion> {
+        val out = ArrayList<RowVersion>()
+        var after = ""
+        val size = BackupJsonWriter.PAGE_SIZE * 4
+        while (true) {
+            val rows = t.page(after, size)
+            rows.mapTo(out) { RowVersion(it.id, it.updatedAt, t.naturalKey?.invoke(it)) }
+            if (rows.size < size) return out
+            after = rows.last().id
+        }
+    }
+
+    /**
+     * Writes exactly what [preview] showed, in one transaction. Settings are written only when [restoreSettings] is
+     * true (the person confirmed the listed differences), and then only the listed ones.
+     */
+    suspend fun apply(preview: ImportPreview, restoreSettings: Boolean = false, onTable: (Int, Int) -> Unit = { _, _ -> }) {
         db.withTransaction {
-            tables.forEach { table ->
+            tables.forEachIndexed { index, table ->
+                onTable(index, tables.size)
                 val t = table.typed<Audited>()
-                val plan = preview.plans.firstOrNull { it.table == t.name } ?: return@forEach
-                if (plan.writes.isEmpty()) return@forEach
+                val plan = preview.plans.firstOrNull { it.table == t.name } ?: return@forEachIndexed
+                if (plan.writes.isEmpty()) return@forEachIndexed
                 val toWrite = preview.rows[t.name].orEmpty().mapNotNull { row ->
                     val target = plan.writes[row.id] ?: return@mapNotNull null
                     if (target != row.id) t.withId?.invoke(row, target) ?: row else row
@@ -185,7 +259,7 @@ class BackupService @Inject constructor(
             }
         }
         // Preferences go in last, after the rows, so a failed import changes no settings.
-        restoreSettings(preview.settingsValues)
+        if (restoreSettings) restoreSettings(preview.settingsValues)
         // Plan weeks from a schema-2 backup have no plan yet.
         com.zeroindex.intake.data.plan.LegacyPlanRepair.run(db, clock.nowMillis(), clock.today().toEpochDay())
     }
@@ -273,4 +347,23 @@ class BackupService @Inject constructor(
 object CsvCell {
     fun escape(value: String): String =
         if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"${value.replace("\"", "\"\"")}\"" else value
+}
+
+/** Counts the bytes that pass through. Closing it only flushes: the stream it wraps belongs to the caller. */
+internal class CountingOutputStream(private val inner: OutputStream) : OutputStream() {
+    var count = 0L
+        private set
+
+    override fun write(b: Int) {
+        inner.write(b)
+        count++
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        inner.write(b, off, len)
+        count += len
+    }
+
+    override fun flush() = inner.flush()
+    override fun close() = inner.flush()
 }

@@ -34,6 +34,18 @@ class WatchWorkoutMapperTest {
     }
 
     @Test
+    fun `an exercise repeated in the program is shown once with the sets of its first entry`() {
+        val pe2 = pe.copy(id = "pe2", displayOrder = 1, targetSets = 2)
+        val second = ExercisePrescription(pe2, squat, Prescription(82.5, 2, 8, 8, reason = ""), null, emptyList())
+        val first = prescription.copy(programExercise = pe.copy(id = "pe1"))
+        val onSecond = set(0, 8).copy(programExerciseId = "pe2")
+        val w = WatchWorkoutMapper.build("s", "Day A", listOf(first, second), listOf(set(0, 5).copy(programExerciseId = "pe1"), onSecond), "kg", 9)
+        val e = w.exercises.single()
+        assertThat(e.sets[0].reps).isEqualTo(5)
+        assertThat(e.sets.count { it.done }).isEqualTo(1)
+    }
+
+    @Test
     fun `extra sets beyond the plan still show`() {
         val logged = (0..3).map { set(it, 5) }
         val e = WatchWorkoutMapper.build("s", "Day A", listOf(prescription), logged, "kg", 9).exercises.single()

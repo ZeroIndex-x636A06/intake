@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.zeroindex.intake.ui.components.sheetListScrollGuard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -66,7 +67,7 @@ fun ScriptDiagnosticsSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            LazyColumn(Modifier.weightedHeight()) {
+            LazyColumn(Modifier.weightedHeight().sheetListScrollGuard()) {
                 items(diagnostics, key = { "${it.line}:${it.column}:${it.code}:${it.message.hashCode()}" }) { d ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Row(verticalAlignment = Alignment.Top) {

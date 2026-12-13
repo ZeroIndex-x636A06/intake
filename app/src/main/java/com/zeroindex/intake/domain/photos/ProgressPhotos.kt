@@ -13,7 +13,11 @@ data class PhotoMeta(
     val takenAt: Long,
     val angle: PhotoAngle,
     val fileName: String,
-)
+    /** Set when the photo is hidden (a soft delete). A hidden photo is kept and can be shown again. */
+    val hiddenAt: Long? = null,
+) {
+    val isHidden: Boolean get() = hiddenAt != null
+}
 
 /** All the photos of one local calendar day, at most one per angle (the newest wins). */
 data class PhotoDay(val epochDay: Long, val photos: Map<PhotoAngle, PhotoMeta>) {
@@ -96,4 +100,44 @@ object PhotoReminderRule {
         val last = newestPhotoAt ?: return true
         return now - last >= weeks * 7 * DAY_MS
     }
+}
+
+/** Hidden photos are only flagged, never removed: this splits a list that holds both kinds. */
+object PhotoVisibility {
+    fun visible(all: List<PhotoMeta>): List<PhotoMeta> = all.filter { !it.isHidden }
+
+    /** Newest first. */
+    fun hidden(all: List<PhotoMeta>): List<PhotoMeta> = all.filter { it.isHidden }.sortedByDescending { it.takenAt }
+
+    /** The toggle text, or null when there is nothing hidden (the toggle is not shown). */
+    fun toggleLabel(hiddenCount: Int, showing: Boolean): String? = when {
+        hiddenCount <= 0 -> null
+        showing -> "Hide hidden ($hiddenCount)"
+        else -> "Show hidden ($hiddenCount)"
+    }
+}
+
+/** A progress photo added from the weigh-in screen carries the weigh-in's own timestamp, which is how the two are linked. */
+object WeighInPhoto {
+    fun takenAtFor(measuredAt: Long): Long = measuredAt
+
+    /** The photos (visible or hidden) that belong to the weigh-in measured at [measuredAt]. */
+    fun photosFor(measuredAt: Long, all: List<PhotoMeta>): List<PhotoMeta> = all.filter { it.takenAt == measuredAt }
+}
+
+/** The centred square taken from a picture for the profile photo. */
+data class SquareCrop(val x: Int, val y: Int, val size: Int)
+
+object ProfilePhotoCrop {
+    const val SIZE_PX = 512
+
+    /** Centre crop: the biggest square in the middle of a [width] x [height] picture. Null for an empty picture. */
+    fun centre(width: Int, height: Int): SquareCrop? {
+        if (width <= 0 || height <= 0) return null
+        val size = minOf(width, height)
+        return SquareCrop((width - size) / 2, (height - size) / 2, size)
+    }
+
+    /** The edge of the stored square: never scaled up past [SIZE_PX]. */
+    fun outputSize(cropSize: Int): Int = minOf(cropSize, SIZE_PX)
 }

@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.profile
 
+import com.zeroindex.intake.domain.text.NumberInput
+import com.zeroindex.intake.domain.units.BodyWeight
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
@@ -20,7 +23,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import com.zeroindex.intake.ui.components.scrollIntoViewOnFocus
+import com.zeroindex.intake.domain.units.GoalWeightCommit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +55,7 @@ import com.zeroindex.intake.domain.goals.UserProfile
 import com.zeroindex.intake.domain.training.generator.EquipmentPreset
 import com.zeroindex.intake.domain.training.generator.Experience
 import com.zeroindex.intake.domain.training.generator.TrainingGoal
+import com.zeroindex.intake.domain.units.LengthText
 import com.zeroindex.intake.domain.units.LengthUnit
 import com.zeroindex.intake.domain.units.UnitConverter
 import com.zeroindex.intake.domain.units.WeightUnit
@@ -70,7 +79,7 @@ private val EQUIPMENT_CHOICES = listOf(
     EquipmentPreset.BODYWEIGHT_ONLY,
 )
 private val WEEKDAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-private val PACE_PHASES = setOf(Phase.CUT, Phase.LEAN_BULK, Phase.BULK, Phase.RECOMP)
+private val PACE_PHASES = PhasePlanner.PACE_PHASES
 
 /** Whole numbers without ".0", everything else to one decimal. */
 internal fun num(value: Double): String {
@@ -107,7 +116,7 @@ fun ProfileScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().imePadding(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 32.dp,
@@ -117,12 +126,18 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "head") {
-            SubHead("Profile & goals", "What your plan is built from. It stays on this phone.")
+            // The screen's one name is "Profile & goals" (the top bar); this line says what it is for.
+            Text(
+                "What your plan is built from. It stays on this phone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+            )
         }
         // ---------------------------------------------------------------- Basics
         item(key = "basics") {
             IntakeCard {
-                Eyebrow("About you")
+                Eyebrow("Basics")
                 Spacer(Modifier.height(8.dp))
                 CommitField(
                     label = "Name (optional)",
@@ -134,6 +149,29 @@ fun ProfileScreen(
                 Text("Sex (for the energy formulas)", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 ChipGroup(Sex.entries, profile.sex, { it.label }, { s -> viewModel.update { it.copy(sex = s) } })
+                if (profile.sex == Sex.FEMALE) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Pregnant or breastfeeding?", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(6.dp))
+                    ChipGroup(
+                        com.zeroindex.intake.domain.goals.LifeStage.entries, profile.lifeStage, { it.label },
+                        { stage -> viewModel.update { it.copy(lifeStage = stage) } },
+                    )
+                    if (profile.lifeStage == com.zeroindex.intake.domain.goals.LifeStage.PREGNANT) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Trimester", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.height(6.dp))
+                        ChipGroup(listOf(1, 2, 3), profile.trimester.coerceIn(1, 3), { "$it" }, { t -> viewModel.update { it.copy(trimester = t) } })
+                    }
+                    if (profile.lifeStage != com.zeroindex.intake.domain.goals.LifeStage.NONE) {
+                        Text(
+                            "Your plan then has no calorie deficit and adds what your body needs. Your doctor or midwife's advice comes first.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CommitField(
@@ -151,12 +189,14 @@ fun ProfileScreen(
                     val lengthUnit = settings.lengthUnit
                     CommitField(
                         label = "Height (${lengthUnit.label})",
-                        saved = profile.heightCm?.let { num(lengthUnit.fromCm(it)) } ?: "",
+                        saved = profile.heightCm?.let { LengthText.entry(it, lengthUnit) } ?: "",
                         placeholder = if (lengthUnit == LengthUnit.INCHES) "70" else "178",
                         modifier = Modifier.weight(1f),
                         onCommit = { text ->
-                            val cm = text.trim().toDoubleOrNull()?.let(lengthUnit::toCm)
-                            if (cm != null && cm in 100.0..250.0) viewModel.update { it.copy(heightCm = cm) }
+                            // Only a changed number is stored: the field's own one decimal must not round the height.
+                            LengthText.typed(text, profile.heightCm, lengthUnit)
+                                ?.takeIf { it in 100.0..250.0 }
+                                ?.let { cm -> viewModel.update { it.copy(heightCm = cm) } }
                         },
                     )
                 }
@@ -234,19 +274,16 @@ fun ProfileScreen(
         item(key = "goal-numbers") {
             IntakeCard {
                 val wu = settings.weightUnit
-                CommitField(
-                    label = "Goal weight (${wu.label})",
-                    saved = settings.goalWeightKg?.let { num(wu.fromKg(it)) } ?: "",
-                    placeholder = "Optional",
-                    onCommit = { t ->
-                        if (t.isBlank()) viewModel.setGoalWeight(null)
-                        else t.toDoubleOrNull()?.takeIf { it > 0 }?.let { viewModel.setGoalWeight(wu.toKg(it)) }
-                    },
+                GoalWeightField(
+                    savedKg = settings.goalWeightKg,
+                    unit = wu,
+                    onSet = { viewModel.setGoalWeight(it) },
                 )
                 CommitField(
                     label = "Rate (${wu.label} per week, negative to lose)",
                     saved = if (settings.goalRateKgPerWeek == 0.0) "" else num(wu.fromKg(settings.goalRateKgPerWeek)),
                     placeholder = "0",
+                    allowNegative = true,
                     onCommit = { t -> viewModel.setGoalRate(wu.toKg(t.toDoubleOrNull() ?: 0.0)) },
                 )
             }
@@ -271,6 +308,9 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        PhasePlanner.floorNote(preview.calories)?.let { note ->
+                            Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     } else {
                         Text(
                             "Add your basics and a weigh-in to see this in kilograms or pounds.",
@@ -302,8 +342,16 @@ fun ProfileScreen(
                 Eyebrow("Training you can do")
                 Spacer(Modifier.height(8.dp))
                 Text("Days a week", style = MaterialTheme.typography.labelMedium)
-                ChipGroup((2..6).toList(), profile.trainingDaysPerWeek.coerceIn(2, 6), { "$it" },
-                    { d -> viewModel.update { it.copy(trainingDaysPerWeek = d, trainingWeekdays = if (it.trainingWeekdays.size == d) it.trainingWeekdays else emptySet()) } }, Modifier.padding(top = 6.dp, bottom = 10.dp))
+                ChipGroup(com.zeroindex.intake.domain.goals.GoalDefaults.TRAINING_DAYS.toList(), profile.trainingDaysPerWeek, { "$it" },
+                    { d -> viewModel.update { it.withTrainingDays(d) } }, Modifier.padding(top = 6.dp, bottom = 10.dp))
+                if (profile.trainingDaysPerWeek < 2) {
+                    Text(
+                        "Your calories count ${profile.trainingDaysPerWeek} training day${if (profile.trainingDaysPerWeek == 1) "" else "s"}. A program made for you still has at least 2 days.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
                 Text("Which days? (optional)", style = MaterialTheme.typography.labelMedium)
                 Text(
                     "Pick the weekdays you train and your program's days are set to them, so Today and the coach follow your week. Leave empty and they are spread out for you.",
@@ -314,15 +362,7 @@ fun ProfileScreen(
                     options = (1..7).toList(),
                     selected = profile.trainingWeekdays,
                     label = { WEEKDAY_NAMES[it - 1] },
-                    onToggle = { d ->
-                        viewModel.update {
-                            val next = if (d in it.trainingWeekdays) it.trainingWeekdays - d else it.trainingWeekdays + d
-                            it.copy(
-                                trainingWeekdays = next,
-                                trainingDaysPerWeek = if (next.size in 2..6) next.size else it.trainingDaysPerWeek,
-                            )
-                        }
-                    },
+                    onToggle = { d -> viewModel.update { it.withTrainingWeekdayToggled(d) } },
                     modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
                 )
                 Text("Minutes per session", style = MaterialTheme.typography.labelMedium)
@@ -431,26 +471,69 @@ fun ProfileScreen(
     }
 }
 
+/**
+ * Goal weight: a valid weight saves as typed; an out-of-range one shows the range message and leaves the saved goal
+ * alone. Only a field left blank (when focus moves away) means "no goal".
+ */
+@Composable
+private fun GoalWeightField(savedKg: Double?, unit: WeightUnit, onSet: (Double?) -> Unit) {
+    val saved = savedKg?.let { num(unit.fromKg(it)) } ?: ""
+    var text by remember { mutableStateOf(saved) }
+    LaunchedEffect(saved) {
+        if (NumberInput.parse(text) != NumberInput.parse(saved)) {
+            if (BodyWeight.parseKg(text, unit) != null || text.isBlank()) text = saved
+        }
+    }
+    val error = BodyWeight.errorFor(text, unit)
+    val textNow by rememberUpdatedState(text)
+    val savedNow by rememberUpdatedState(savedKg)
+    val onSetNow by rememberUpdatedState(onSet)
+    LabeledField(
+        label = "Goal weight (${unit.label})",
+        value = text,
+        onValueChange = {
+            val next = NumberInput.decimal(text, it, 7)
+            if (next != text) {
+                text = next
+                BodyWeight.parseKg(next, unit)?.let { kg -> onSet(kg) }
+            }
+        },
+        placeholder = "Optional",
+        keyboardType = KeyboardType.Decimal,
+        isError = error != null,
+        supporting = error,
+        modifier = Modifier.scrollIntoViewOnFocus().onFocusChanged { f ->
+            if (!f.hasFocus && GoalWeightCommit.clearsOnLeave(text, savedNow)) onSet(null)
+        },
+    )
+    // Leaving the screen (Back) without moving focus still commits a blank field as "no goal". Idempotent with the blur path.
+    DisposableEffect(Unit) {
+        onDispose { if (GoalWeightCommit.clearsOnLeave(textNow, savedNow)) onSetNow(null) }
+    }
+}
+
 @Composable
 private fun WeightRow(weightKg: Double?, unit: WeightUnit, onLog: (Double) -> Unit) {
     val saved = weightKg?.let { num(unit.fromKg(it)) } ?: ""
     var text by remember { mutableStateOf(saved) }
     LaunchedEffect(saved) { text = saved }
-    val parsed = text.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let(unit::toKg)
+    val parsed = BodyWeight.parseKg(text, unit)
+    val error = BodyWeight.errorFor(text, unit)
     val changed = parsed != null && (weightKg == null || kotlin.math.abs(parsed - weightKg) > 0.01)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LabeledField(
             label = "Current weight (${unit.label})",
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { text = NumberInput.decimal(text, it, 7) },
             keyboardType = KeyboardType.Decimal,
-            supporting = if (weightKg == null) "Saved as a weigh-in" else null,
+            isError = error != null,
+            supporting = error ?: if (weightKg == null) "Saved as a weigh-in" else null,
             modifier = Modifier.weight(1f),
         )
         Button(
             onClick = { parsed?.let(onLog) },
             enabled = changed,
-            modifier = Modifier.padding(bottom = if (weightKg == null) 22.dp else 0.dp).height(52.dp),
+            modifier = Modifier.padding(bottom = if (weightKg == null || error != null) 22.dp else 0.dp).height(52.dp),
         ) { Text("Log it") }
     }
 }

@@ -1,0 +1,50 @@
+Tour, 3 of 26. Demo: nothing is saved. | Water | Tap Log a different drink to add water, or use + and - on a drink you already logged. Tap the card for more. Try it below: it is a demo and nothing is saved. | Log 8 fl oz of water | Demo water: 17 of 85 fl oz | Demo only. Your real data is not touched, and this is cleared when the tour ends.
+TAP (573, 1203)
+Tour, 4 of 26. Demo: nothing is saved. | Your workout | Your baseline week or today's workout shows up here. | Skip tour | Back
+TAP (573, 1003)
+Tour, 5 of 26. Demo: nothing is saved. | Next up | Your next planned meal, today's workout and one small suggestion that changes with your week. | Skip tour | Back
+TAP (573, 1060)
+Tour, 6 of 26. Demo: nothing is saved. | Moving around | Today, Food, Train, Insights. Tap one. The + in the middle logs food, water, weight and more. Your profile and Settings are behind the circle at the top right. | Skip tour | Back
+TAP (573, 1181)
+Tour, 7 of 26. Demo: nothing is saved. | Food | Four parts: Diary, Plan, Recipes and Library. Tap a name to switch. | Skip tour | Back
+TAP (573, 648)
+Tour, 8 of 26. Demo: nothing is saved. | Diary: pick a day | Use the arrows to look back a day. Tap the date to jump to any day. Tap Today to come back. | Skip tour | Back
+TAP (573, 794)
+Tour, 9 of 26. Demo: nothing is saved. | Diary: your day | The ring shows calories left, with protein, carbs and fat below. Press and hold the pie button to see the split. | Skip tour | Back
+TAP (573, 1203)
+Tour, 10 of 26. Demo: nothing is saved. | Diary: more nutrients | Tap More nutrients to see caffeine, alcohol and water. | Skip tour | Back
+TAP (573, 822)
+Tour, 11 of 26. Demo: nothing is saved. | Diary: add food | Tap + on a meal to log food for it. Tap the meal itself to see what is in it. Try a log below: it is a demo. | Log Chicken wrap (420 kcal) | Demo food: 900 of 2300 kcal, 56 of 150 g protein | Demo only. Your real data is not touched, and this is cleared when the tour ends.
+TAP (573, 1203)
+Tour, 12 of 26. Demo: nothing is saved. | Plan: your meals | This is your meal plan. With one, pick a week, tap a day to see its meals and log a planned meal in one tap. Without one, make a plan or import a file here. | Skip tour | Back
+TAP (573, 1203)
+Tour, 13 of 26. Demo: nothing is saved. | Plan: options | Tap the three dots to start a new plan or import one. Plans lists the plans you have. | Skip tour | Back
+TAP (573, 779)
+Tour, 14 of 26. Demo: nothing is saved. | Recipes: Recipe Hunter | Tap to find recipes that fit your macros and allergens. It uses AI only when you ask. | Skip tour | Back
+TAP (573, 1033)
+Tour, 15 of 26. Demo: nothing is saved. | Recipes: yours | Your saved recipes live here, with the first one below. Tap a recipe to open it, cook it, or log a serving. | Skip tour | Back
+TAP (573, 1203)
+Tour, 16 of 26. Demo: nothing is saved. | Library: meal templates | Save a meal you eat often and log it in one tap. | Skip tour | Back
+TAP (573, 810)
+Tour, 17 of 26. Demo: nothing is saved. | Library: eating out | Find places nearby and pick items that fit what is left today. | Skip tour | Back
+TAP (573, 1140)
+Tour, 18 of 26. Demo: nothing is saved. | Library: foods and drinks | My Foods and Drinks is where you add your own. Drinks has water, coffee and more, with sizes. | Skip tour | Back
+TAP (573, 886)
+Tour, 19 of 26. Demo: nothing is saved. | Train: today | Tap Start to begin today's workout. In a workout, type weight and reps, then tap Log set. Try a set below: it is a demo. | Log a set: Bench press 135 lb x 8 | Demo sets logged: 0 | Demo only. Your real data is not touched, and this is cleared when the tour ends.
+TAP (573, 1203)
+Tour, 20 of 26. Demo: nothing is saved. | Train: other ways to start | No plan today? Start an empty workout, pick a day from a program, or reuse one you saved. | Skip tour | Back
+TAP (573, 1203)
+Tour, 21 of 26. Demo: nothing is saved. | Train: cardio | Log a run, ride or swim with a timer, or add one after the fact. | Skip tour | Back
+TAP (573, 1000)
+Tour, 22 of 26. Demo: nothing is saved. | Train: exercises and videos | Exercises lists every move with your history and best sets. Videos turns a workout video into a session. | Skip tour | Back
+TAP (573, 695)
+Tour, 23 of 26. Demo: nothing is saved. | Insights: food diary days | Each dot is a day. Filled means you logged food. Tap the tile to see more. | Skip tour | Back
+TAP (573, 1166)
+Tour, 24 of 26. Demo: nothing is saved. | Insights: your trends | Tap any card to open its history. Weigh in a few mornings a week and your trend appears. Try a weigh-in below: it is a demo. | Log a weigh-in of 165.8 lb | Demo weight: 166.7 lb (1 weigh-in) | Demo only. Your real data is not touched, and this is cleared when the tour ends.
+TAP (573, 1203)
+Tour, 25 of 26. Demo: nothing is saved. | You | This is your profile: name, basics and goals. Tap the card to edit it. A photo you add below shows in the circle at the top right. Replay this tour from here any time. | Skip tour | Back
+TAP (573, 825)
+Tour, 26 of 26. Demo: nothing is saved. | Settings | The gear opens Settings: units and theme, food, water, training, reminders, sync and AI. Search at the top finds any setting. | Skip tour | Back
+TAP (569, 574)
+NOTOUR
+FIN

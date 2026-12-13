@@ -346,6 +346,41 @@ Example: `Time: soon`.
 
 Fix: `Time: 45 min`, `Time: 1 hour 30 minutes`, or just `Time: 45`.
 
+### bad-meal-time
+
+Error. `At:` (or `Meal:`) holds something that is not a time of day.
+
+Example: `At: 7`, `At: 25:00`, `At: 13pm`, `At: soon`.
+
+Fix: `At: 7:30`, `At: 19:30`, `At: 7:30am` or `At: noon`. See [meal times](meal-plan.md#meal-times).
+
+### bad-meal-slot
+
+Error. `Meal:` (or `Slot:`) is not a meal name.
+
+Example: `Meal: brunch`.
+
+Fix: `Meal: breakfast`, `lunch`, `dinner` or `snack`. See [meal times](meal-plan.md#meal-times).
+
+### no-food-match
+
+Warning. An ingredient has no calories or macros and the local lookup found no confident match in your foods or the
+food database. The ingredient is kept as text and the recipe's macros will show as incomplete.
+
+Example: `- 2 tbsp my grandmother's sauce`.
+
+Fix: add a `per 100g:` line under it, or save the food in My foods first and import again. See
+[looking up foods](meal-plan.md#looking-up-foods).
+
+### food-no-weight
+
+Warning. The lookup matched the ingredient to a food, but the amount you wrote has no weight the app can work out (a
+cup of a food with no cup portion, or no amount at all), so nothing was filled in.
+
+Example: `- 2 cups chili` matched to a recipe.
+
+Fix: add `weight: 480 g` under the ingredient. See [looking up foods](meal-plan.md#looking-up-foods).
+
 ### ingredient-no-name
 
 Error. An ingredient that has an amount but no name.

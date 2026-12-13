@@ -1,5 +1,7 @@
 package com.zeroindex.intake.ui.screens.backup
 
+import com.zeroindex.intake.ui.components.rememberIs24Hour
+import com.zeroindex.intake.domain.time.ClockLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,19 +93,20 @@ fun SyncSection(viewModel: SyncViewModel = hiltViewModel()) {
                     placeholder = "https://intake-sync.example.com",
                     keyboardType = KeyboardType.Uri,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Stacked, not side by side: half a phone is too narrow for the default device name.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LabeledField(
                         label = "Pairing code",
                         value = code,
                         onValueChange = { viewModel.code.value = it.uppercase().take(9) },
-                        placeholder = "QCBQ-8FQS",
-                        modifier = Modifier.weight(1f),
+                        placeholder = "XXXX-XXXX",
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     LabeledField(
                         label = "Name this device",
                         value = deviceName,
                         onValueChange = { viewModel.deviceName.value = it.take(40) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Button(
@@ -122,7 +125,7 @@ fun SyncSection(viewModel: SyncViewModel = hiltViewModel()) {
             } else {
                 Text(sync.serverUrl.orEmpty(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "Last sync ${ago(sync.lastSyncAt)}. Syncs on its own every half hour with a network, and shortly after you log something.",
+                    "Last sync ${ago(sync.lastSyncAt)}. Syncs on its own when you are online.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -144,7 +147,7 @@ fun SyncSection(viewModel: SyncViewModel = hiltViewModel()) {
                             Text(c.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, letterSpacing = 2.sp)
                             Text(
                                 "On the other device: Backup & sync → this server's address → this code. " +
-                                    "Works once, until ${DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(c.expiresAt).atZone(ZoneId.systemDefault()))}.",
+                                    "Works once, until ${ClockLabel.fromMillis(c.expiresAt, ZoneId.systemDefault(), rememberIs24Hour())}.",
                                 style = MaterialTheme.typography.labelSmall,
                                 textAlign = TextAlign.Center,
                             )

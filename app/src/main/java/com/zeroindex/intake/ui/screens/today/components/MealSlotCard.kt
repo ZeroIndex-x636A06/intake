@@ -1,40 +1,52 @@
 package com.zeroindex.intake.ui.screens.today.components
 
-import androidx.compose.foundation.BorderStroke
+import com.zeroindex.intake.domain.food.EntryPortion
+import com.zeroindex.intake.domain.food.ServingDisplay
+import com.zeroindex.intake.domain.units.KcalFormat
+import com.zeroindex.intake.domain.nutrition.CoreMacro
+import com.zeroindex.intake.domain.nutrition.Unlisted
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import com.zeroindex.intake.data.db.entity.FoodLogEntity
-import com.zeroindex.intake.ui.motion.pressScale
+import com.zeroindex.intake.domain.model.MealSlot
+import com.zeroindex.intake.ui.components.MacroSplitBar
 import com.zeroindex.intake.ui.screens.today.MealSlotUi
 import com.zeroindex.intake.ui.screens.today.displayName
-import com.zeroindex.intake.ui.theme.IntakeShape
+import com.zeroindex.intake.ui.components.GhostButton
+import com.zeroindex.intake.ui.components.IconCircleButton
+import com.zeroindex.intake.ui.components.IconCircleStyle
+import com.zeroindex.intake.ui.components.IntakeCard
+import com.zeroindex.intake.ui.components.SoftButton
+import com.zeroindex.intake.ui.theme.IntakeIcons
+import com.zeroindex.intake.ui.theme.IntakeSpacing
+import com.zeroindex.intake.ui.theme.intake
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.roundToInt
 
 /**
@@ -54,100 +66,89 @@ fun MealSlotCard(
     onEntrySwipedToCopy: (FoodLogEntity) -> Unit,
     modifier: Modifier = Modifier,
     onSaveAsTemplate: (() -> Unit)? = null,
+    weight: ServingDisplay.Weight = ServingDisplay.GRAMS,
+    volume: com.zeroindex.intake.domain.units.VolumeUnit = com.zeroindex.intake.domain.units.VolumeUnit.MILLILITRES,
 ) {
     val slotName = slotUi.slot.displayName()
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = IntakeShape.InnerCard,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth(),
+    val addLabel = if (slotUi.slot == MealSlot.DRINKS) "Log a drink" else "Log food"
+    val empty = slotUi.entries.isEmpty()
+    val isDrinks = slotUi.slot == MealSlot.DRINKS
+    // Drinks look apart from the meals: a cup beside the name and a card tinted with the water colour.
+    val cardColor = if (isDrinks) MaterialTheme.intake.water.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface) else MaterialTheme.colorScheme.surface
+    IntakeCard(
+        modifier = modifier,
+        color = cardColor,
+        contentPadding = PaddingValues(horizontal = IntakeSpacing.ListRowPadH, vertical = IntakeSpacing.ListRowPadV),
     ) {
-        Column(Modifier.padding(horizontal = 13.dp, vertical = 12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = IntakeSpacing.TouchTarget),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isDrinks) {
+                    Icon(IntakeIcons.CupFilled, contentDescription = null, tint = MaterialTheme.intake.water, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(
                     text = slotName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 Text(
-                    text = if (slotUi.entries.isEmpty()) {
-                        "Not logged"
-                    } else {
-                        "${slotUi.kcal.roundToInt()} kcal"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
+                    text = if (empty) "Not logged" else "${KcalFormat.format(slotUi.kcal)} kcal",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (empty) {
+                    Spacer(Modifier.width(10.dp))
+                    // The empty slot's invitation: a 44 dp soft round plus.
+                    IconCircleButton(
+                        icon = IntakeIcons.Plus,
+                        contentDescription = if (slotUi.slot == MealSlot.DRINKS) "Log a drink" else "Log food in ${slotName.lowercase()}",
+                        onClick = onAdd,
+                        style = IconCircleStyle.Soft,
+                    )
+                }
             }
-
-            slotUi.entries.forEach { entry ->
-                SwipeableEntryRow(
-                    entry = entry,
-                    onLongPress = { onEntryLongPress(entry) },
-                    onSwipedToCopy = { onEntrySwipedToCopy(entry) },
+            if (!empty) {
+                // A 2 kcal coffee is "100% protein" and means nothing: the split shows only from about 20 kcal.
+                if (com.zeroindex.intake.domain.nutrition.MacroSplitRule.worthShowing(slotUi.kcal)) MacroSplitBar(
+                    proteinGrams = slotUi.entries.sumOf { it.protein },
+                    carbGrams = slotUi.entries.sumOf { it.carbs },
+                    fatGrams = slotUi.entries.sumOf { it.fat },
+                    modifier = Modifier.padding(bottom = 2.dp),
                 )
-            }
-
-            AddFoodRow(
-                slotName = slotName,
-                isEmpty = slotUi.entries.isEmpty(),
-                onAdd = onAdd,
-            )
-            if (onSaveAsTemplate != null && slotUi.entries.isNotEmpty()) {
-                TextButton(onClick = onSaveAsTemplate, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Save as meal prep", style = MaterialTheme.typography.labelSmall)
+                slotUi.entries.forEach { entry ->
+                    SwipeableEntryRow(
+                        entry = entry,
+                        weight = weight,
+                        volume = volume,
+                        mealLabel = slotUi.mealLabels[entry.id],
+                        rowColor = cardColor,
+                        onLongPress = { onEntryLongPress(entry) },
+                        onSwipedToCopy = { onEntrySwipedToCopy(entry) },
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SoftButton(onClick = onAdd, small = true) { Text(addLabel) }
+                    Spacer(Modifier.weight(1f))
+                    if (onSaveAsTemplate != null) {
+                        GhostButton(onClick = onSaveAsTemplate) { Text("Save as meal template") }
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * The mockup's empty-slot row ("Ready when you are · ＋ Add food"), kept on
- * filled slots too so adding to a specific meal is always one tap.
- */
-@Composable
-private fun AddFoodRow(slotName: String, isEmpty: Boolean, onAdd: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressScale()
-            .heightIn(min = 48.dp)
-            .clickable(onClickLabel = "Log food in ${slotName.lowercase()}", onClick = onAdd),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (isEmpty) {
-            Text(
-                text = "Ready when you are",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        Icon(
-            imageVector = Icons.Filled.Add,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = "Log food",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
 @Composable
 private fun SwipeableEntryRow(
+    weight: ServingDisplay.Weight,
+    volume: com.zeroindex.intake.domain.units.VolumeUnit,
     entry: FoodLogEntity,
+    mealLabel: String?,
+    rowColor: androidx.compose.ui.graphics.Color,
     onLongPress: () -> Unit,
     onSwipedToCopy: () -> Unit,
 ) {
@@ -170,62 +171,57 @@ private fun SwipeableEntryRow(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .background(MaterialTheme.intake.soft)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Filled.ContentCopy,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Copy to another meal",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         },
-        content = { EntryRow(entry = entry, onLongPress = onLongPress) },
+        content = { EntryRow(entry = entry, weight = weight, volume = volume, mealLabel = mealLabel, rowColor = rowColor, onLongPress = onLongPress) },
     )
 }
 
 @Composable
-private fun EntryRow(entry: FoodLogEntity, onLongPress: () -> Unit) {
-    // The mockup puts the portion beside the name and the energy opposite, so
-    // each food reads as one line rather than a stacked pair.
+private fun EntryRow(entry: FoodLogEntity, weight: ServingDisplay.Weight, volume: com.zeroindex.intake.domain.units.VolumeUnit, mealLabel: String?, rowColor: androidx.compose.ui.graphics.Color, onLongPress: () -> Unit) {
+    // The name with its portion, then the energy and protein in a small line below (the mockup's Meals rows).
     val name = buildString {
         append(entry.foodNameAtLog)
-        entry.quantityGrams?.let { append(" · ${it.roundToInt()} g") }
+        // The same serving words as the Meal screen ("1 medium (118 g)"), not bare grams.
+        EntryPortion.rowText(entry.quantityGrams, entry.servingGrams, entry.servings, entry.servingLabelAtLog, weight, volume)
+            ?.let { append(" · $it") }
         if (entry.wasEdited) append(" · edited")
     }
-
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(rowColor)
             .combinedClickable(
                 onClick = onLongPress,
                 onLongClick = onLongPress,
                 onClickLabel = "Show actions for ${entry.foodNameAtLog}",
             )
-            .heightIn(min = 48.dp)
+            .heightIn(min = IntakeSpacing.TouchTarget)
             .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.Center,
     ) {
+        Text(text = name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
-            text = name,
+            text = (mealLabel?.let { "$it · " } ?: "") + "${KcalFormat.format(entry.kcal)} kcal · " +
+                if (CoreMacro.PROTEIN in Unlisted.decodeMacros(entry.unlistedNutrients)) "protein not listed" else "${entry.protein.roundToInt()} g protein",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-        )
-        Text(
-            text = "${entry.kcal.roundToInt()} kcal · ${entry.protein.roundToInt()} g protein",
-            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Spacer(Modifier.height(1.dp))
 }

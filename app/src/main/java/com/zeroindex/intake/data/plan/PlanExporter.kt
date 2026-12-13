@@ -87,6 +87,8 @@ object PlanExporter {
                 servingTitle = extras.servingTitle,
                 variations = extras.variations,
                 recipes = recipes,
+                mealTime = extras.mealTime,
+                mealSlot = extras.mealSlot,
             )
         }
 
