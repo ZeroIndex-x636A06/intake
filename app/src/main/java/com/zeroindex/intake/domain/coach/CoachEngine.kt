@@ -236,7 +236,7 @@ object CoachEngine {
             val to = max(i.currentKcal - step, floor)
             if (!i.canReduceCalories || to >= i.currentKcal) {
                 val why = if (!i.canReduceCalories) {
-                    "Intake does not plan a calorie cut under 18."
+                    i.noCutWhy
                 } else {
                     "You are already at your calorie floor of ${floor.grouped()} kcal, so Intake will not go lower."
                 }

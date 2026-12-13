@@ -29,7 +29,8 @@ class GoalBuilderUnitsTest {
         val plan = GoalBuilder.build(inputs())
         assertThat(plan.waterCard.headline).isEqualTo("3,050 ml a day")
         assertThat(plan.waterCard.why).contains("35 ml per kg x 87.1 kg = 3,050 ml")
-        assertThat(plan.macroCard.detail).contains("87.1 kg")
+        // Above BMI 25 with no body fat known, protein is counted on the weight at BMI 25 for 180 cm (81.0 kg).
+        assertThat(plan.macroCard.detail).contains("reference weight (BMI 25 for your height) (81.0 kg)")
     }
 
     @Test
@@ -47,7 +48,7 @@ class GoalBuilderUnitsTest {
             assertThat(Regex("""\d\s?ml\b""").containsMatchIn(it)).isFalse()
             assertThat(Regex("""\d\s?kg\b""").containsMatchIn(it)).isFalse()
         }
-        assertThat(plan.macroCard.detail).contains("192 lb")
+        assertThat(plan.macroCard.detail).contains("(178.5 lb)")
     }
 
     @Test

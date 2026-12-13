@@ -154,6 +154,7 @@ object GoalBuilder {
         val height = profile.heightCm!!
         val bodyFat = profile.bodyFatPercent?.takeIf { it in 3.0..60.0 }
         val leanMass = bodyFat?.let { weight * (1 - it / 100.0) }
+        val bmi = weight / (height / 100.0) / (height / 100.0)
 
         val bmr = EnergyModel.bmr(weight, height, age, sex, bodyFat)
         val activity = EnergyModel.activityFactor(profile.activity, profile.trainingDaysPerWeek, inputs.averageSteps)
@@ -180,6 +181,7 @@ object GoalBuilder {
             allowBelowFloor = advanced && profile.allowBelowFloor,
             manualKcal = overrides.kcal,
             burnLabel = burnLabel,
+            bmi = bmi,
         )
 
         val macros = MacroPlanner.plan(
@@ -189,6 +191,7 @@ object GoalBuilder {
             phase = profile.phase,
             proteinPerKg = overrides.proteinPerKg ?: profile.proteinPerKg.takeIf { advanced } ?: inputs.proteinPerKg,
             fatPerKg = overrides.fatPerKg ?: profile.fatPerKg.takeIf { advanced } ?: inputs.fatPerKg,
+            referenceKg = MacroPlanner.referenceWeightKg(weight, height),
         )
 
         val floorKcal = (bmr.kcal * PhasePlanner.FLOOR_OF_BMR).roundToInt()
@@ -222,6 +225,17 @@ object GoalBuilder {
 
         val warnings = buildList {
             addAll(calories.warnings.map { it.copy(text = units(it.text)) })
+            val lowIntake = if (sex == Sex.FEMALE) PhasePlanner.LOW_INTAKE_FEMALE else PhasePlanner.LOW_INTAKE_MALE
+            if (calories.kcal < lowIntake) {
+                add(
+                    PlanWarning(
+                        WarningLevel.WARN,
+                        "${calories.kcal.grouped()} kcal is under ${lowIntake.grouped()} a day. At this level it is hard to get " +
+                            "enough vitamins and minerals from food, so favour protein, vegetables, fruit and whole grains, " +
+                            "and talk to a doctor or dietitian before eating this little for long.",
+                    ),
+                )
+            }
             macros.notes.forEach { add(PlanWarning(WarningLevel.INFO, units(it))) }
             week?.warnings?.let(::addAll)
             week?.notes?.forEach { add(PlanWarning(WarningLevel.INFO, it)) }

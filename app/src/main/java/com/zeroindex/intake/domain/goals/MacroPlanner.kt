@@ -9,6 +9,8 @@ import kotlin.math.roundToInt
 enum class ProteinBasis(val label: String) {
     BODY_WEIGHT("body weight"),
     LEAN_MASS("lean mass"),
+    /** The weight at BMI 25 for the person's height, used above it when body fat is not known. */
+    REFERENCE_WEIGHT("reference weight (BMI 25 for your height)"),
 }
 
 /** Protein, fat and carbs for one ordinary day, with a "why" for each. */
@@ -44,6 +46,21 @@ object MacroPlanner {
     const val PROTEIN_MIN_PER_KG = 0.8
     const val PROTEIN_MAX_PER_KG = 3.5
 
+    /** Above this BMI, with no body fat known, protein and the fat floor use the weight at this BMI instead. */
+    const val REFERENCE_BMI = 25.0
+
+    /**
+     * The weight protein and the fat floor are counted on when body fat is not known: the body weight, but no more
+     * than the weight at [REFERENCE_BMI] for [heightCm]. Grams per kg of total weight overshoot for people with a lot
+     * of body fat (a 130 kg person at 2 g/kg would get 260 g), so their reference weight is used. Continuous at the
+     * threshold, so a small weight change never jumps the numbers.
+     */
+    fun referenceWeightKg(weightKg: Double, heightCm: Double?): Double? {
+        val h = heightCm?.takeIf { it > 0 }?.div(100.0) ?: return null
+        val reference = REFERENCE_BMI * h * h
+        return reference.takeIf { weightKg > it }
+    }
+
     fun proteinRange(phase: Phase): ClosedFloatingPointRange<Double> = when (phase) {
         Phase.CUT, Phase.CONTEST_PREP -> 2.2..2.6
         Phase.RECOMP -> 2.0..2.4
@@ -64,10 +81,11 @@ object MacroPlanner {
     }
 
     /**
-     * @param weightKg body weight, which the fat floor always uses
+     * @param weightKg body weight, which the fat floor uses unless there is a reference weight
      * @param leanMassKg known only when body fat is; protein then uses it as the basis
      * @param proteinPerKg Advanced override
      * @param fatPerKg Advanced override
+     * @param referenceKg from [referenceWeightKg]: used for protein and the fat floor when [leanMassKg] is unknown
      */
     fun plan(
         kcal: Int,
@@ -76,18 +94,30 @@ object MacroPlanner {
         phase: Phase,
         proteinPerKg: Double? = null,
         fatPerKg: Double? = null,
+        referenceKg: Double? = null,
     ): MacroPlan {
         require(kcal > 0) { "kcal must be positive" }
         require(weightKg > 0) { "weight must be positive" }
         val notes = mutableListOf<String>()
 
-        val basis = if (leanMassKg != null && leanMassKg > 0) ProteinBasis.LEAN_MASS else ProteinBasis.BODY_WEIGHT
-        val basisKg = if (basis == ProteinBasis.LEAN_MASS) leanMassKg!! else weightKg
+        val reference = referenceKg?.takeIf { it > 0 && it < weightKg }
+        val basis = when {
+            leanMassKg != null && leanMassKg > 0 -> ProteinBasis.LEAN_MASS
+            reference != null -> ProteinBasis.REFERENCE_WEIGHT
+            else -> ProteinBasis.BODY_WEIGHT
+        }
+        val basisKg = when (basis) {
+            ProteinBasis.LEAN_MASS -> leanMassKg!!
+            ProteinBasis.REFERENCE_WEIGHT -> reference!!
+            ProteinBasis.BODY_WEIGHT -> weightKg
+        }
+        // The fat floor follows body weight, or the reference weight when there is one.
+        val fatBasisKg = reference ?: weightKg
         val pPerKg = (proteinPerKg ?: defaultProteinPerKg(phase)).coerceIn(PROTEIN_MIN_PER_KG, PROTEIN_MAX_PER_KG)
         var protein = (basisKg * pPerKg).roundToInt()
 
         val fPerKg = max(fatPerKg ?: defaultFatPerKg(phase), FAT_FLOOR_PER_KG)
-        val fatFromWeight = weightKg * fPerKg
+        val fatFromWeight = fatBasisKg * fPerKg
         val fatFromShare = FAT_FLOOR_SHARE_OF_KCAL * kcal / 9.0
         val fat = max(fatFromWeight, fatFromShare).roundToInt()
         val fatByShare = fatFromShare > fatFromWeight
@@ -114,7 +144,8 @@ object MacroPlanner {
             "$fat g, set by the rule that fat is at least 20% of calories " +
                 "(your ${fmt1(fPerKg)} g/kg would be ${fatFromWeight.roundToInt()} g)."
         } else {
-            "$fat g = ${fmt1(fPerKg)} g per kg of body weight. Fat never drops below 0.6 g/kg or 20% of calories."
+            "$fat g = ${fmt1(fPerKg)} g per kg of ${if (reference != null) ProteinBasis.REFERENCE_WEIGHT.label else "body weight"}. " +
+                "Fat never drops below 0.6 g/kg or 20% of calories."
         }
         val carbsWhy = "$carbs g = what is left of ${kcal.grouped()} kcal after protein and fat. " +
             "Carbs fuel training, so they take the remainder."

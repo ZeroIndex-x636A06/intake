@@ -228,6 +228,8 @@ data class WeekInputs(
     val floorKcal: Int?,
     /** False under 18: the coach never suggests eating less. */
     val canReduceCalories: Boolean = true,
+    /** The sentence shown when [canReduceCalories] is false. */
+    val noCutWhy: String = "Intake does not plan a calorie cut under 18.",
     /** Burn to climb to in a reverse diet, if known. */
     val maintenanceKcal: Int? = null,
     val currentKcal: Int,

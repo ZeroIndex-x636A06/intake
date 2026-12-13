@@ -145,12 +145,18 @@ Shown as plain warnings, not blocks, except where noted.
   Gentle is under the floor), so a pace that changes nothing is never shown as if it applied.
 - A loss faster than **1% of body weight a week** shows a warning.
 - **Under 18**: no deficit, whatever the phase. The target is the burn, with a warning.
+- **Underweight** (BMI under 18.5): no deficit either, the same way as under 18. The coach will not suggest eating less.
+- Under **1,200 kcal (women) or 1,500 kcal (men)** a day the plan warns that vitamins and minerals are hard to get from
+  food. It does not change the number.
 - Pregnancy, breastfeeding, eating disorders and medical conditions are out of scope. The profile
   screen says so.
 
 ## 7. Macros
 
-1. **Protein** in g/kg of body weight, or of **lean mass** when body fat is known. Ranges follow
+1. **Protein** in g/kg of body weight, or of **lean mass** when body fat is known. Above BMI 25 with body fat
+   unknown, it is per kg of a **reference weight**, the weight at BMI 25 for the person's height (the fat floor uses
+   it too), because grams per kg of total weight overshoot for people with a lot of body fat. The saved plan uses the
+   Settings g/kg (default 2.0 protein, 0.8 fat); the phase defaults below apply only without them. Ranges follow
    the ISSN position stand on protein (Jager et al., 2017) and Helms et al. (2014) for lean people
    in a deficit:
 

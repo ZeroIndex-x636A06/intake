@@ -31,6 +31,8 @@ data class CalorieTarget(
     val uncappedKcal: Int = kcal,
     /** Even the gentlest pace is under the floor, so every pace gives the same number. */
     val everyPaceCapped: Boolean = false,
+    /** Why no deficit may be planned for this person ("under 18"), or null when one may be. */
+    val noDeficitWhy: String? = null,
 )
 
 object PhasePlanner {
@@ -42,6 +44,13 @@ object PhasePlanner {
     const val FAST_LOSS_PERCENT = 1.0
 
     const val ADULT_AGE = 18
+
+    /** Under this BMI no deficit is planned: an underweight body needs food, not a diet. */
+    const val UNDERWEIGHT_BMI = 18.5
+
+    /** Below these daily intakes it is hard to get enough vitamins and minerals from food, so the plan says so. */
+    const val LOW_INTAKE_FEMALE = 1_200
+    const val LOW_INTAKE_MALE = 1_500
 
     const val CONTEST_MIN_PCT = 0.5
     const val CONTEST_MAX_PCT = 1.0
@@ -77,6 +86,8 @@ object PhasePlanner {
         manualKcal: Int? = null,
         /** "measured burn", "estimated burn" or just "burn": how the why line names the number. */
         burnLabel: String = "burn",
+        /** Body mass index, when known. Under [UNDERWEIGHT_BMI] no deficit is planned. */
+        bmi: Double? = null,
     ): CalorieTarget {
         val warnings = mutableListOf<PlanWarning>()
         val burn = tdee.roundToInt()
@@ -97,15 +108,23 @@ object PhasePlanner {
             else -> tdee * (1 + offsetFraction(phase, pace))
         }
 
-        // Under 18: never plan a deficit, whatever the phase says.
+        // Under 18, or underweight: never plan a deficit, whatever the phase says.
         val minor = ageYears < ADULT_AGE
-        if (minor && raw < tdee) {
+        val underweight = !minor && bmi != null && bmi < UNDERWEIGHT_BMI
+        val noDeficit = minor || underweight
+        val noDeficitWhy = if (minor) "under 18" else if (underweight) "with a BMI under ${fmt1(UNDERWEIGHT_BMI)}" else null
+        if (noDeficit && raw < tdee) {
             raw = tdee
             reverse = emptyList()
             warnings += PlanWarning(
                 WarningLevel.WARN,
-                "Under 18: Intake does not plan a calorie deficit for growing bodies. Your target is your " +
-                    "daily burn. Talk to a doctor or a coach before trying to lose weight.",
+                if (minor) {
+                    "Under 18: Intake does not plan a calorie deficit for growing bodies. Your target is your " +
+                        "daily burn. Talk to a doctor or a coach before trying to lose weight."
+                } else {
+                    "Your BMI is ${fmt1(bmi!!)}, under ${fmt1(UNDERWEIGHT_BMI)}, which is underweight, so Intake does not " +
+                        "plan a calorie deficit. Your target is your daily burn. Talk to a doctor before trying to lose weight."
+                },
             )
         }
 
@@ -114,7 +133,7 @@ object PhasePlanner {
         val uncapped = kcal
         var capped = false
         // Only the pace phases are capped by pace; a typed number or a reverse diet is not a pace choice.
-        val paceChoice = manualKcal == null && !minor && phase in PACE_PHASES
+        val paceChoice = manualKcal == null && !noDeficit && phase in PACE_PHASES
         val everyPaceCapped = paceChoice && !allowBelowFloor &&
             (tdee * (1 + offsetFraction(phase, Pace.GENTLE))).roundToInt() < floor.roundToInt()
         if (kcal < floor.roundToInt()) {
@@ -165,13 +184,14 @@ object PhasePlanner {
             why = if (capped && paceChoice) {
                 cappedWhy(phase, pace, kcal, uncapped, burn, burnLabel)
             } else {
-                whyLine(phase, pace, kcal, burn, pctOffset, reverse, contestWeeklyLossPct, minor, manualKcal != null, burnLabel)
+                whyLine(phase, pace, kcal, burn, pctOffset, reverse, contestWeeklyLossPct, noDeficitWhy, manualKcal != null, burnLabel)
             },
             warnings = warnings,
             reverseSchedule = reverse,
             cappedByFloor = capped,
             uncappedKcal = uncapped,
             everyPaceCapped = everyPaceCapped,
+            noDeficitWhy = noDeficitWhy,
         )
     }
 
@@ -219,17 +239,19 @@ object PhasePlanner {
         pct: Double,
         reverse: List<Int>,
         contestPct: Double,
-        minor: Boolean,
+        /** Why no deficit is planned ("under 18"), or null when one may be. */
+        noDeficitWhy: String?,
         manual: Boolean,
         burnLabel: String,
     ): String {
         val sign = if (pct < 0) "−" else "+"
         val pctText = "${abs(pct).roundToInt()}%"
         return when {
-            manual && !(minor && phase.losesWeight) ->
+            manual && !(noDeficitWhy != null && phase.losesWeight) ->
                 "${kcal.grouped()} kcal is the number you chose, $pctText ${if (pct < 0) "below" else "above"} " +
                     "your daily burn of ${burn.grouped()}."
-            minor && phase.losesWeight -> "${kcal.grouped()} kcal = your daily burn, because Intake does not plan a deficit under 18."
+            noDeficitWhy != null && phase.losesWeight ->
+                "${kcal.grouped()} kcal = your daily burn, because Intake does not plan a deficit $noDeficitWhy."
             phase == Phase.MAINTAIN -> "${kcal.grouped()} kcal = your daily burn ${burn.grouped()}, to hold your weight."
             phase == Phase.CONTEST_PREP ->
                 "${kcal.grouped()} kcal = your $burnLabel ${burn.grouped()} $sign $pctText, aiming at " +
