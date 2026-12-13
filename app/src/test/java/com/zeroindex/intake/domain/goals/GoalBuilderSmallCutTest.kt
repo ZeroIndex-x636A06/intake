@@ -22,6 +22,14 @@ class GoalBuilderSmallCutTest {
         GoalInputs(profile = profile.copy(activity = activity, pace = pace, trainingDaysPerWeek = days), weightKg = 57.2, currentYear = 2026),
     )
 
+    /** As the app builds it: ProfileRepository passes the Settings protein and fat (defaults 2.0 and 0.8 g/kg). */
+    private fun appPlan(activity: ActivityLevel, pace: Pace) = GoalBuilder.build(
+        GoalInputs(
+            profile = profile.copy(activity = activity, pace = pace), weightKg = 57.2, currentYear = 2026,
+            proteinPerKg = 2.0, fatPerKg = 0.8,
+        ),
+    )
+
     @Test
     fun `prints every pace and activity for the report`() {
         for (activity in listOf(ActivityLevel.SITTING, ActivityLevel.MIXED, ActivityLevel.STANDING)) {
@@ -105,5 +113,17 @@ class GoalBuilderSmallCutTest {
         assertThat(m.proteinG).isEqualTo((57.2 * 2.4).roundToInt())
         assertThat(m.fatG).isEqualTo((57.2 * 0.7).roundToInt())
         assertThat(m.gramsKcal).isWithin(4).of(1_402)
+    }
+
+    @Test
+    fun `with the app's default Settings protein and fat`() {
+        for (activity in listOf(ActivityLevel.SITTING, ActivityLevel.MIXED)) {
+            val p = appPlan(activity, Pace.GENTLE)
+            println("App defaults, ${activity.label} / Gentle: kcal ${p.kcal}, P ${p.macros.proteinG} C ${p.macros.carbsG} F ${p.macros.fatG}")
+            p.warnings.forEach { println("    ${it.level}: ${it.text}") }
+        }
+        val m = appPlan(ActivityLevel.MIXED, Pace.GENTLE).macros
+        assertThat(m.proteinG).isEqualTo(114) // 2.0 x 57.2
+        assertThat(m.fatG).isEqualTo(46) // 0.8 x 57.2
     }
 }
