@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.plan
 
+import androidx.lifecycle.repeatOnLifecycle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -289,7 +290,8 @@ private fun CookPager(
 
     // Remaining time comes from each timer's deadline; this only repaints it.
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(250) } }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { now = SystemClock.elapsedRealtime(); delay(250) } } }
 
     // A timer seen running that is no longer in the service has finished or been cancelled.
     val seen = remember { mutableMapOf<String, CookTimer>() }

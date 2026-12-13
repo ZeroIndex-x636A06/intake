@@ -1,5 +1,6 @@
 package com.zeroindex.intake.ui.screens.workout
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,10 +82,14 @@ fun SessionBar(session: RunningSession, onResume: () -> Unit, modifier: Modifier
     val pauseModel: SessionBarViewModel = hiltViewModel()
     val pauseState by pauseModel.pause.collectAsStateWithLifecycle()
     val pause = pauseState?.takeIf { it.sessionId == session.id }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    // The tick runs only while the screen is on and the app is visible; it restarts (and repaints at once) on return.
     val elapsed by produceState(0L, session.startedAt, pause) {
-        while (true) {
-            value = WorkoutClock.trainedMs(session.startedAt, pause, System.currentTimeMillis())
-            delay(1_000)
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                value = WorkoutClock.trainedMs(session.startedAt, pause, System.currentTimeMillis())
+                delay(1_000)
+            }
         }
     }
     val resting = timer.running && timer.remainingSeconds > 0

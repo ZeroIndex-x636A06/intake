@@ -16,6 +16,8 @@ import com.zeroindex.intake.data.health.HealthSync
 import com.zeroindex.intake.data.settings.AppSettings
 import com.zeroindex.intake.data.settings.SettingsRepository
 import com.zeroindex.intake.data.settings.ThemeMode
+import com.zeroindex.intake.domain.display.DisplayModeInfo
+import com.zeroindex.intake.domain.display.RefreshRatePolicy
 import com.zeroindex.intake.domain.nfc.RawRecord
 import com.zeroindex.intake.domain.nfc.TagTap
 import com.zeroindex.intake.domain.nfc.TagTapRouter
@@ -48,6 +50,45 @@ class MainActivity : ComponentActivity() {
      * from a tag) waits for the sheet to be composed and survives rotation.
      */
     private val tagTap: TagTapViewModel by viewModels()
+
+    /** Battery saver on or off: drop the high refresh-rate request (or make it again). */
+    private val powerSaveReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) = applyRefreshRate()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Registered only while the activity is visible, and dropped in onStop, so it never outlives the screen.
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, powerSaveReceiver,
+            android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        applyRefreshRate()
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(powerSaveReceiver) }
+        super.onStop()
+    }
+
+    /**
+     * Asks for the display's highest refresh rate at the current resolution (many phones keep an app at 60 Hz unless it asks),
+     * except while battery saver is on, when the system default is restored. The choice is [RefreshRatePolicy.choose]. Only a
+     * request: the system may still pick another rate (for example its own adaptive or battery rules).
+     */
+    private fun applyRefreshRate() {
+        runCatching {
+            val display = if (android.os.Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+            display ?: return
+            val power = getSystemService(android.os.PowerManager::class.java)
+            val modes = display.supportedModes.map { DisplayModeInfo(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
+            val id = RefreshRatePolicy.choose(modes, display.mode.modeId, power?.isPowerSaveMode == true)
+            if (window.attributes.preferredDisplayModeId != id) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = id }
+            }
+        }
+    }
 
     override fun onResume() {
         super.onResume()

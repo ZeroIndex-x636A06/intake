@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.cardio
 
+import androidx.lifecycle.repeatOnLifecycle
 import com.zeroindex.intake.ui.components.rememberIs24Hour
 import com.zeroindex.intake.domain.time.ClockLabel
 import com.zeroindex.intake.domain.text.NumberInput
@@ -135,10 +136,13 @@ fun CardioScreen(
 
 @Composable
 private fun RunningTimer(row: CardioSessionEntity, onStop: () -> Unit, onDiscard: () -> Unit) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val elapsed by produceState(0L, row.startedAt) {
-        while (true) {
-            value = ((System.currentTimeMillis() - row.startedAt) / 1000).coerceAtLeast(0)
-            delay(1_000)
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                value = ((System.currentTimeMillis() - row.startedAt) / 1000).coerceAtLeast(0)
+                delay(1_000)
+            }
         }
     }
     var confirm by remember { mutableStateOf(false) }

@@ -2,6 +2,7 @@
 
 package com.zeroindex.intake.ui.screens.train
 
+import androidx.lifecycle.repeatOnLifecycle
 import com.zeroindex.intake.ui.onboarding.tourTarget
 import com.zeroindex.intake.domain.onboarding.TourIds
 import com.zeroindex.intake.domain.time.DateText
@@ -347,10 +348,13 @@ fun WorkoutSection(
 /** A session is running: say so, and one big button to go back into it. The lime card: the one thing that needs attention. */
 @Composable
 private fun RunningCard(running: RunningWorkout, onResume: () -> Unit) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val elapsed by produceState(0L, running.startedAt) {
-        while (true) {
-            value = System.currentTimeMillis() - running.startedAt
-            delay(1_000)
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis() - running.startedAt
+                delay(1_000)
+            }
         }
     }
     AccentCard {
