@@ -166,6 +166,8 @@ def make_handler(relay):
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 return self._send(400, {"ok": False, "error": "bad length"})
+            if length < 0:
+                return self._send(400, {"ok": False, "error": "bad length"})
             if length > relay.max_bytes:
                 return self._send(413, {"ok": False, "error": "too large"})
             raw = self.rfile.read(length)
